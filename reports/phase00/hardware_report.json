@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.0.0",
+  "system": {
+    "os": {
+      "system": "Windows",
+      "release": "11",
+      "version": "10.0.26300",
+      "platform": "Windows-11-10.0.26300-SP0",
+      "architecture": "AMD64"
+    },
+    "python": {
+      "version": "3.12.9",
+      "implementation": "CPython",
+      "executable_name": "python.exe",
+      "in_venv": true
+    },
+    "cpu": {
+      "model": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+      "physical_cores": 4,
+      "logical_cores": 8
+    },
+    "memory": {
+      "total_bytes": 8362713088,
+      "available_bytes": 1717907456,
+      "total_gb": 7.788,
+      "available_gb": 1.6,
+      "available_mb": 1638.3,
+      "percent_used": 79.5
+    },
+    "disk": {
+      "path": "C:\\",
+      "total_bytes": 509721178112,
+      "free_bytes": 165828378624,
+      "total_gb": 474.71,
+      "free_gb": 154.44
+    },
+    "power": {
+      "available": true,
+      "power_plugged": true,
+      "percent": 100.0
+    }
+  },
+  "gpu": {
+    "pytorch_version": "2.11.0+cu128",
+    "pytorch_cuda_runtime": "12.8",
+    "cuda_available": true,
+    "cuda_error": null,
+    "torch_device": {
+      "cuda_available": true,
+      "device_count": 1,
+      "name": "NVIDIA GeForce GTX 1650",
+      "compute_capability": "7.5",
+      "vram_total_mb": 4095.8,
+      "vram_free_mb": 3299.3,
+      "arch_list": [
+        "sm_75",
+        "sm_80",
+        "sm_86",
+        "sm_90",
+        "sm_100",
+        "sm_120"
+      ],
+      "fp16_supported": true,
+      "bf16_supported": false,
+      "tensor_core_expected": false
+    },
+    "telemetry": {
+      "source": "nvml",
+      "device_count": 1,
+      "name": "NVIDIA GeForce GTX 1650",
+      "driver_version": "610.47",
+      "vram_total_mb": 4096.0,
+      "vram_used_mb": 385.1,
+      "vram_free_mb": 3710.9,
+      "temperature_c": 58.0,
+      "utilization_percent": 0.0,
+      "compute_capability": "7.5"
+    },
+    "telemetry_error": null,
+    "gpu_present": true
+  },
+  "assessment": {
+    "primary_capability": "CUDA_GPU",
+    "selected_device": "cuda",
+    "supported_precisions": [
+      "float32",
+      "float16"
+    ],
+    "warning_flags": [
+      "CONSTRAINED_TOTAL_RAM_8GB_CLASS",
+      "NO_NATIVE_BF16",
+      "NO_TENSOR_CORES"
+    ],
+    "blocking_reasons": []
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "audit_timestamp_local": "2026-12-07T09:39:18+05:30",
+  "workspace": {
+    "target_path": "C:\\INDIAN_AI_LAB",
+    "preexisting": false,
+    "writable": true
+  },
+  "operating_system": {
+    "caption": "Microsoft Windows 11 Home Single Language",
+    "version": "10.0.26300",
+    "build": "26300",
+    "architecture": "64-bit (x64)",
+    "powershell_version": "5.1.26100.9818",
+    "is_admin": false,
+    "wsl": {
+      "available": true,
+      "default_distribution": "Ubuntu",
+      "default_version": 2
+    }
+  },
+  "python_inventory": {
+    "default_on_path": {
+      "version": "3.12.9",
+      "executable": "<LOCALAPPDATA>\\Programs\\Python\\Python312\\python.exe",
+      "pip_version": "24.3.1",
+      "venv_supported": true
+    },
+    "py_launcher_list": [
+      {
+        "tag": "-V:3.14[-64]",
+        "default": true,
+        "description": "Python 3.14.2"
+      },
+      {
+        "tag": "-V:3.12",
+        "default": false,
+        "description": "Python 3.12 (64-bit)"
+      }
+    ],
+    "path_conflict_notes": [
+      "py.exe defaults to Python 3.14.2 while 'python' on PATH resolves to Python 3.12.9.",
+      "Dedicated project virtual environment (.venv) built with Python 3.12.9 avoids PATH ambiguity."
+    ],
+    "preexisting_global_torch_312": "2.11.0+cu128"
+  },
+  "development_tools": {
+    "git": {
+      "available": true,
+      "version": "2.52.0.windows.1",
+      "global_author_configured": true
+    },
+    "vscode": {
+      "available": true,
+      "version": "1.149.0",
+      "architecture": "x64"
+    },
+    "winget": {
+      "available": true,
+      "version": "v1.29.380"
+    },
+    "node": {
+      "available": true,
+      "version": "v24.12.0",
+      "note": "Inventory only; not required for Phase 00"
+    },
+    "npm": {
+      "available": true,
+      "version": "11.14.1"
+    },
+    "codex_cli": {
+      "available": true
+    },
+    "opencode_cli": {
+      "available": false
+    }
+  },
+  "gpu": {
+    "nvidia_smi_available": true,
+    "name": "NVIDIA GeForce GTX 1650",
+    "driver_version": "610.47",
+    "cuda_umd_driver_max_version": "13.3",
+    "note_cuda_driver_vs_toolkit": "nvidia-smi reports the maximum CUDA version supported by the NVIDIA driver (13.3), not a standalone CUDA Toolkit installation.",
+    "vram_total_mib": 4096,
+    "vram_used_mib": 175,
+    "vram_free_mib": 3764,
+    "temperature_c": 57,
+    "utilization_percent": 0,
+    "compute_capability": "7.5",
+    "power_draw_w": 3.25,
+    "power_limit_w": 50.0
+  },
+  "system_resources": {
+    "cpu_model": "11th Gen Intel(R) Core(TM) i5-11300H @ 3.10GHz",
+    "cpu_physical_cores": 4,
+    "cpu_logical_processors": 8,
+    "ram_total_gb": 7.79,
+    "ram_free_gb_at_audit": 0.77,
+    "ram_pressure_warning": true,
+    "disk_c_total_gb": 474.71,
+    "disk_c_free_gb": 157.86,
+    "power": {
+      "battery_status_code": 2,
+      "battery_status_meaning": "AC Power Connected",
+      "charge_remaining_percent": 96
+    }
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0.0",
+  "overall_status": "PHASE 00 FULL PASS (CPU + CUDA VERIFIED)",
+  "hardware_assessment": {
+    "primary_capability": "CUDA_GPU",
+    "selected_device": "cuda",
+    "supported_precisions": [
+      "float32",
+      "float16"
+    ],
+    "warning_flags": [
+      "CONSTRAINED_TOTAL_RAM_8GB_CLASS",
+      "NO_NATIVE_BF16",
+      "NO_TENSOR_CORES"
+    ],
+    "blocking_reasons": []
+  },
+  "cpu_smoke": {
+    "status": "PASS",
+    "device": "cpu",
+    "matmul_max_err": 0.0,
+    "autograd_grad_err": 0.0,
+    "loss": 0.800893,
+    "grad_norm": 0.279512,
+    "max_weight_delta": 0.010035
+  },
+  "cuda_smoke": {
+    "status": "PASS",
+    "device": "cuda",
+    "device_name": "NVIDIA GeForce GTX 1650",
+    "matmul_max_cpu_diff": 1.33514404296875e-05,
+    "train_step_loss_diff": 1.1920928955078125e-07,
+    "train_step_param_max_diff": 1.4901161193847656e-08,
+    "peak_vram_allocated_mb": 17.308,
+    "peak_vram_reserved_mb": 22.0
+  },
+  "benchmark_present": true,
+  "training_summary": {
+    "device_used": "cuda",
+    "learned": true,
+    "baseline_val": {
+      "loss": 1.272866,
+      "accuracy": 0.488281
+    },
+    "final_val": {
+      "loss": 3.8e-05,
+      "accuracy": 1.0
+    },
+    "final_test": {
+      "loss": 3.6e-05,
+      "accuracy": 1.0
+    },
+    "runtime_seconds": 1.7749
+  },
+  "dependency_validation": {
+    "schema_version": "1.0.0",
+    "validated_at_local": "2026-12-07T09:54:00+05:30",
+    "venv_python": "C:\\INDIAN_AI_LAB\\.venv\\Scripts\\python.exe",
+    "python_version": "3.12.9",
+    "pytorch_index_url": "https://download.pytorch.org/whl/cu128",
+    "pip_check_passed": true,
+    "imports_verified": true,
+    "cuda_detected_in_venv": true,
+    "direct_packages": {
+      "torch": "2.11.0+cu128",
+      "numpy": "2.5.5",
+      "psutil": "7.2.2",
+      "safetensors": "0.8.0",
+      "matplotlib": "3.11.2",
+      "nvidia-ml-py": "13.615.71",
+      "pytest": "9.2.0",
+      "pytest-cov": "7.1.0",
+      "ruff": "0.17.6",
+      "indian-ai-lab": "0.1.0"
+    }
+  },
+  "environment_audit_present": true,
+  "git": {
+    "initialized": false,
+    "branch": "unavailable",
+    "commit": "uncommitted",
+    "dirty_entries": []
+  }
+}

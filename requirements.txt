@@ -1,0 +1,10 @@
+# Phase 00 Direct Runtime Dependencies
+# PyTorch CUDA 12.8 build verified for Windows x64 + GTX 1650 (sm_75)
+--extra-index-url https://download.pytorch.org/whl/cu128
+
+torch==2.11.0+cu128
+numpy>=2.0,<3.0
+psutil>=6.0,<8.0
+safetensors>=0.5,<1.0
+matplotlib>=3.9,<4.0
+nvidia-ml-py>=12.560,<14.0

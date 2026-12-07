@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "indian-ai-lab"
+version = "0.1.0"
+description = "INDIAN AI LAB — Phase 00 workstation foundation, hardware verification, and scratch training smoke test"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+authors = [
+  { name = "INDIAN AI LAB Founder" }
+]
+dependencies = [
+  "torch==2.11.0+cu128",
+  "numpy>=2.0,<3.0",
+  "psutil>=6.0,<8.0",
+  "safetensors>=0.5,<1.0",
+  "matplotlib>=3.9,<4.0",
+  "nvidia-ml-py>=12.560,<14.0"
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3,<10.0",
+  "pytest-cov>=6.0,<8.0",
+  "ruff>=0.9,<1.0"
+]
+
+[project.scripts]
+indian-ai-lab = "indian_ai_lab.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra -q"
+markers = [
+  "cuda: tests requiring a working NVIDIA CUDA GPU (explicitly reported if skipped or unavailable)",
+  "slow: slower integration or end-to-end tests"
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]
+ignore = ["E501"]

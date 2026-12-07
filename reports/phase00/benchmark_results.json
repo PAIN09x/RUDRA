@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.0.0",
+  "device_mode": "auto",
+  "configuration": {
+    "cpu_matrix_size": 512,
+    "gpu_matrix_size": 1024,
+    "transfer_tensor_elements": 4194304,
+    "warmup_iterations": 5,
+    "timed_trials": 20,
+    "max_benchmark_seconds": 30.0
+  },
+  "metadata": {
+    "pytorch_version": "2.11.0+cu128",
+    "pytorch_cuda_runtime": "12.8",
+    "cpu_model": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "ram_available_mb": 941.4,
+    "thermal_note": "GPU temperature 58.0C < limit 82.0C."
+  },
+  "disclaimer": "Measured micro-benchmarks on small bounded tensors. Synthetic matrix throughput does NOT represent LLM token generation or training throughput.",
+  "cpu": {
+    "status": "PASS",
+    "matmul_fp32": {
+      "trials": 20,
+      "median_ms": 1.306,
+      "iqr_ms": 0.3161,
+      "stdev_ms": 0.327,
+      "min_ms": 1.1264,
+      "max_ms": 2.1991,
+      "median_throughput_per_sec": 205.54,
+      "matrix_shape": [
+        512,
+        512
+      ],
+      "dtype": "float32",
+      "throughput_unit": "GFLOP/s (synthetic dense matmul, NOT LLM token throughput)"
+    },
+    "train_step_fp32": {
+      "trials": 20,
+      "median_ms": 2.5018,
+      "iqr_ms": 1.2822,
+      "stdev_ms": 0.8452,
+      "min_ms": 1.5632,
+      "max_ms": 4.3962,
+      "median_throughput_per_sec": 25581.581,
+      "batch_size": 64,
+      "dtype": "float32",
+      "throughput_unit": "samples/s (small MLP smoke step)"
+    }
+  },
+  "gpu": {
+    "status": "PASS",
+    "device_name": "NVIDIA GeForce GTX 1650",
+    "thermal_check": "GPU temperature 58.0C < limit 82.0C.",
+    "matmul_fp32": {
+      "trials": 20,
+      "median_ms": 1.1212,
+      "iqr_ms": 0.0925,
+      "stdev_ms": 0.0993,
+      "min_ms": 1.0491,
+      "max_ms": 1.4683,
+      "median_throughput_per_sec": 1915.344,
+      "matrix_shape": [
+        1024,
+        1024
+      ],
+      "dtype": "float32",
+      "throughput_unit": "GFLOP/s (synthetic dense matmul, NOT LLM token throughput)"
+    },
+    "train_step_fp32": {
+      "trials": 20,
+      "median_ms": 1.9071,
+      "iqr_ms": 0.5582,
+      "stdev_ms": 0.3875,
+      "min_ms": 1.2607,
+      "max_ms": 2.5812,
+      "median_throughput_per_sec": 33559.686,
+      "batch_size": 64,
+      "dtype": "float32",
+      "throughput_unit": "samples/s (small MLP smoke step)"
+    },
+    "transfers": {
+      "payload_mb": 16.0,
+      "host_to_device": {
+        "trials": 20,
+        "median_ms": 7.7108,
+        "iqr_ms": 0.2664,
+        "stdev_ms": 0.3815,
+        "min_ms": 7.4807,
+        "max_ms": 8.8092,
+        "median_throughput_per_sec": 2.026,
+        "throughput_unit": "GiB/s"
+      },
+      "device_to_host": {
+        "trials": 20,
+        "median_ms": 5.9747,
+        "iqr_ms": 0.3198,
+        "stdev_ms": 0.2365,
+        "min_ms": 5.8647,
+        "max_ms": 6.6393,
+        "median_throughput_per_sec": 2.615,
+        "throughput_unit": "GiB/s"
+      }
+    },
+    "matmul_fp16": {
+      "trials": 20,
+      "median_ms": 7.0584,
+      "iqr_ms": 0.0829,
+      "stdev_ms": 0.0752,
+      "min_ms": 7.0086,
+      "max_ms": 7.3026,
+      "median_throughput_per_sec": 304.247,
+      "matrix_shape": [
+        1024,
+        1024
+      ],
+      "dtype": "float16",
+      "throughput_unit": "GFLOP/s (synthetic dense matmul, NOT LLM token throughput)"
+    },
+    "peak_vram_allocated_mb": 49.25,
+    "peak_vram_reserved_mb": 58.0
+  }
+}

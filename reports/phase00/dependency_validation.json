@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0.0",
+  "validated_at_local": "2026-12-07T09:54:00+05:30",
+  "venv_python": "C:\\INDIAN_AI_LAB\\.venv\\Scripts\\python.exe",
+  "python_version": "3.12.9",
+  "pytorch_index_url": "https://download.pytorch.org/whl/cu128",
+  "pip_check_passed": true,
+  "imports_verified": true,
+  "cuda_detected_in_venv": true,
+  "direct_packages": {
+    "torch": "2.11.0+cu128",
+    "numpy": "2.5.5",
+    "psutil": "7.2.2",
+    "safetensors": "0.8.0",
+    "matplotlib": "3.11.2",
+    "nvidia-ml-py": "13.615.71",
+    "pytest": "9.2.0",
+    "pytest-cov": "7.1.0",
+    "ruff": "0.17.6",
+    "indian-ai-lab": "0.1.0"
+  }
+}

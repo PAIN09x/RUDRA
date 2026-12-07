@@ -1,0 +1,51 @@
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Python caches & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.secret
+
+# Datasets, large models, checkpoints, and logs
+datasets/raw/*
+!datasets/raw/.gitkeep
+datasets/processed/*
+!datasets/processed/.gitkeep
+datasets/manifests/*
+!datasets/manifests/.gitkeep
+models/*
+!models/README.md
+checkpoints/*
+!checkpoints/README.md
+logs/*
+!logs/.gitkeep
+
+# Temporary and review archives
+*.tmp
+*.bak
+*.zip
+reports/phase00/*.zip
+
+# OS / IDE clutter
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/*.log
