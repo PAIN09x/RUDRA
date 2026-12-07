@@ -18,8 +18,9 @@ def model_cli(root, *args):
     result = subprocess.run(
         [sys.executable, "-X", "utf8", "-m", "indian_ai_lab.cli", "model", *map(str, args),
          "--project-root", str(root)],
-        capture_output=True, encoding="utf-8", timeout=60, check=True,
+        capture_output=True, encoding="utf-8", timeout=60,
     )
+    assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 
 

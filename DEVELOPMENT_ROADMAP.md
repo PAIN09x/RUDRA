@@ -9,8 +9,8 @@
 | **Phase 02.1** | Universal Research Foundation | See `CURRENT_STATUS.md` | Versioned corpus records, research adapters and controlled comparison. |
 | **Phase 03** | Configurable Tokenizer & Host Contracts | See `CURRENT_STATUS.md` | Scratch multilingual byte BPE, next-token batches, portable checkpoints and a local coordinator state machine. |
 | **Phase 03.1** | Local Multi-Worker Training | See `CURRENT_STATUS.md` | Train a shared small model with independent local workers and verify planned host migration. |
-| **Phase 04** | Scratch Configurable Foundation Model | Not Authorized | Train from random initialization under a measured consumer hardware budget. |
-| **Phase 05** | Two Physical PCs | Not Authorized | Test shared training over a private internet connection and execute planned host transfer. |
+| **Phase 04** | Scratch Configurable Foundation Model | See `CURRENT_STATUS.md` | Train, checkpoint and generate from a configurable decoder. Verify token-weighted tensor exchange on a local workstation. |
+| **Phase 05** | Two Physical PCs | Not Authorized | Start with the verified small shared workload on two physical PCs over an authenticated private network. Verify planned host transfer before extending to Transformer training. |
 | **Phase 06** | General Distributed Training Engine | Not Authorized | Add versioned aggregation and verify numerical behavior against local baselines. |
 | **Phase 07** | WAN Optimization, Local SGD & DiLoCo | Not Authorized | Measure communication-efficient methods over consumer links. |
 | **Phase 08** | Replicated Coordination and Recovery | Not Authorized | Evaluate and integrate established coordination, automatic failover with quorum, security and failure recovery. |

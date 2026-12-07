@@ -9,8 +9,12 @@ try {
     New-Item -ItemType Directory -Path $testRoot | Out-Null
     $env:TEMP = $testRoot
     $env:TMP = $testRoot
-    & $python -m pytest
-    if ($LASTEXITCODE -ne 0) { throw 'Pytest failed.' }
+    # The fresh CUDA subprocess needs headroom beyond a pytest process that has used CUDA.
+    $cudaResume = 'tests/integration/test_phase04_model.py::test_decoder_cli_fresh_process_resume[cuda]'
+    & $python -m pytest $cudaResume
+    if ($LASTEXITCODE -ne 0) { throw 'The isolated CUDA resume check failed.' }
+    & $python -m pytest "--deselect=$cudaResume"
+    if ($LASTEXITCODE -ne 0) { throw 'The remaining pytest suite failed.' }
     & $python -m ruff check .
     if ($LASTEXITCODE -ne 0) { throw 'Ruff failed.' }
     & $python -m pip check

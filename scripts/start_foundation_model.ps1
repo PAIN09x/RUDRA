@@ -29,7 +29,7 @@ try {
     $tokenizer = Join-Path $OutputRoot 'tokenizer.json'
     $promptText = 'The village library'
     if (!$NonInteractive) { $promptText = Read-Host 'Prompt' }
-    Invoke-Model generate --checkpoint $checkpoint --tokenizer $tokenizer "--prompt=$promptText" --max-new-tokens 24 --text
+    Invoke-Model generate --checkpoint $checkpoint --tokenizer $tokenizer "--prompt=$promptText" --max-new-tokens 24 --temperature 0.7 --top-k 12 --seed 23 --text
 } finally {
     Pop-Location
 }

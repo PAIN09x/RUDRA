@@ -13,7 +13,7 @@ From the repository root, use the existing virtual environment.
 ./scripts/run_phase04_tests.ps1
 ~~~
 
-The interactive launcher prints its configuration, trains to a midpoint, resumes from the verified committed checkpoint and accepts a prompt. The verification launcher writes `experiment.json` and an offline HTML report under its output directory. Omit `-WithExternal` for an offline corpus composed of original fixtures. Supply an unused output directory for each launch.
+The interactive launcher prints its configuration, trains to a midpoint, resumes from the verified committed checkpoint and accepts a prompt. The verification launcher writes `experiment.json` and an offline HTML report under its output directory. The QA launcher runs the fresh-process CUDA resume case in its own pytest process to preserve RAM headroom on the workstation. Omit `-WithExternal` for an offline corpus composed of original fixtures. Supply an unused output directory for each launch.
 
 The same operations are available individually through the installed `rudra` command.
 

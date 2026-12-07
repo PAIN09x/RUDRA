@@ -82,9 +82,10 @@ class TerminalMonitorCallback(TrainingCallback):
         if self.quiet:
             return
         print("-" * 76)
+        count_label = "Valid tokens" if "valid_tokens_processed" in summary else "Samples"
         print(
             f"State: {summary['status']} | Steps: {summary['steps_completed']} | "
-            f"Samples: {summary['samples_processed']} | Time: {summary['runtime_seconds']}s"
+            f"{count_label}: {summary['samples_processed']} | Time: {summary['runtime_seconds']}s"
         )
         for label, field in (("Final Val", "final_val"), ("Final Test", "final_test")):
             metrics = summary[field]

@@ -23,6 +23,6 @@ The long-term objective is to train general-purpose foundation models from rando
 
 ## Current Scope
 
-The local training engine supports deterministic streaming, gradient accumulation, bounded recovery, resumable checkpoints and offline reporting. Phase 02.1 adds research comparisons and versioned general text, source code, conversation, instruction and math records. Phase 03 adds scratch byte BPE, a next-token batch contract and local coordinator transfer and checkpoint portability contracts. The next founder gate covers Phase 03.1, the local multi-worker training and planned host migration prototype.
+The local training engine supports deterministic streaming, gradient accumulation, bounded recovery, resumable checkpoints and offline reporting. Phase 02.1 adds research comparisons and versioned general text, source code, conversation, instruction and math records. Phase 03 adds scratch byte BPE, a next-token batch contract and local coordinator transfer and checkpoint portability contracts. Phase 03.1 verifies independent loopback workers and planned coordinator transfer for its small training tasks. Phase 04 adds a scratch decoder trained on a bounded pretraining corpus, local autoregressive generation and an experimental tensor exchange between independent CPU workers.
 
-See [Phase 02.1 and 03 contracts](documentation/PHASE_03_CONTRACTS.md) and the [development roadmap](DEVELOPMENT_ROADMAP.md).
+See the [decoder architecture and launchers](documentation/PHASE_04_FOUNDATION_MODEL.md), [Phase 02.1 and 03 contracts](documentation/PHASE_03_CONTRACTS.md) and the [development roadmap](DEVELOPMENT_ROADMAP.md).
