@@ -26,3 +26,21 @@ Both engines ran 20 updates and 640 samples with the same 544,260-parameter, FP3
 | GTX 1650 | Phase 01.1 | 1150.61 | 75.386 / 76 | 1.6834 | 4.833 |
 
 The CUDA peak fell in this experiment. The CPU working set and measured training times increased. The replay journal trades per-update model/optimizer copies for lightweight metadata, an initial checkpoint, and occasional replay during a fault.
+
+## Acceptance
+
+| Gate | Status | Evidence |
+| --- | --- | --- |
+| H01 | PASS | 64 passed in the full suite; the added corruption-recovery scenario separately passed. |
+| H02 | PASS | Deterministic interrupts injected during loading, forward, backward, accumulation, optimizer, scheduler and publication; final states matched reference byte-for-byte. |
+| H03 | PASS | Simulated OOM before and after optimizer mutation produced equal final checkpoints, cursor, RNG and counters with an odd micro-batch size. Existing exhaustion tests passed. |
+| H04 | PASS | Input, loss, gradient, gradient norm, post-update parameters and optimizer tensors rejected when non-finite. |
+| H05 | PASS | Ordered full-split fingerprint; mutation of training sample 65 blocked resume. |
+| H06 | PASS | Three fresh CPU interpreters with dropout; exact model/optimizer bytes, scheduler, RNG, cursor, counters and validation at steps 5 and 6. |
+| H07 | PASS | Three fresh GTX 1650 CUDA interpreters with dropout; exact model/optimizer bytes, scheduler, RNG, cursor, counters and validation at steps 5 and 6. |
+| H08 | PASS | CPU and CUDA baseline/final benchmark: 20 updates, 544260 parameters, measured OS peak working set, CUDA peak allocation/reservation and runtime. |
+| H09 | PASS | Independent masked-target task with weighted accumulation and perplexity. |
+| H10 | PASS | Existing checkpoint-corruption tests and engine resume through a damaged generation passed. |
+| H11 | PASS | Phase 00 integration, existing training CLI and both entrypoint checks passed. |
+| H12 | PASS | Implementation checkpoint 5a9113d57c6811b6111497be78f5e7ac21179769 on feature/phase-01-training-engine. |
+| H13 | PASS | Private repo verified; staged diff audit returned zero forbidden paths and zero sensitive-pattern matches; pip check and Ruff clean. |

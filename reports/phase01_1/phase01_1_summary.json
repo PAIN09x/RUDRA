@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.0.0",
+  "phase": "01.1",
+  "status": "PASS",
+  "implementation_commit": "5a9113d57c6811b6111497be78f5e7ac21179769",
+  "baseline": {
+    "pytest_pass": 45,
+    "pytest_seconds": 62.06,
+    "doctor_cpu": "PASS",
+    "doctor_cuda": "PASS"
+  },
+  "qa": {
+    "full_suite_pass": 64,
+    "full_suite_seconds": 121.65,
+    "additional_targeted_pass": 1,
+    "additional_targeted_seconds": 8.45,
+    "ruff": "PASS",
+    "pip_check": "PASS"
+  },
+  "benchmarks": [
+    {
+      "device": "cpu",
+      "old_os_peak_mib": 651.23,
+      "new_os_peak_mib": 707.54,
+      "old_engine_seconds": 0.8817,
+      "new_engine_seconds": 1.1266,
+      "checkpoint_tensor_files_match": true
+    },
+    {
+      "device": "cuda",
+      "old_os_peak_mib": 1166.21,
+      "new_os_peak_mib": 1150.61,
+      "old_allocated_mib": 83.694,
+      "new_allocated_mib": 75.386,
+      "old_reserved_mib": 84,
+      "new_reserved_mib": 76,
+      "old_engine_seconds": 1.5927,
+      "new_engine_seconds": 1.6834,
+      "checkpoint_tensor_files_match": true
+    }
+  ],
+  "gates": {
+    "H01": {
+      "status": "PASS",
+      "evidence": "64 passed in the full suite; the added corruption-recovery scenario separately passed."
+    },
+    "H02": {
+      "status": "PASS",
+      "evidence": "Deterministic interrupts injected during loading, forward, backward, accumulation, optimizer, scheduler and publication; final states matched reference byte-for-byte."
+    },
+    "H03": {
+      "status": "PASS",
+      "evidence": "Simulated OOM before and after optimizer mutation produced equal final checkpoints, cursor, RNG and counters with an odd micro-batch size. Existing exhaustion tests passed."
+    },
+    "H04": {
+      "status": "PASS",
+      "evidence": "Input, loss, gradient, gradient norm, post-update parameters and optimizer tensors rejected when non-finite."
+    },
+    "H05": {
+      "status": "PASS",
+      "evidence": "Ordered full-split fingerprint; mutation of training sample 65 blocked resume."
+    },
+    "H06": {
+      "status": "PASS",
+      "evidence": "Three fresh CPU interpreters with dropout; exact model/optimizer bytes, scheduler, RNG, cursor, counters and validation at steps 5 and 6."
+    },
+    "H07": {
+      "status": "PASS",
+      "evidence": "Three fresh GTX 1650 CUDA interpreters with dropout; exact model/optimizer bytes, scheduler, RNG, cursor, counters and validation at steps 5 and 6."
+    },
+    "H08": {
+      "status": "PASS",
+      "evidence": "CPU and CUDA baseline/final benchmark: 20 updates, 544260 parameters, measured OS peak working set, CUDA peak allocation/reservation and runtime."
+    },
+    "H09": {
+      "status": "PASS",
+      "evidence": "Independent masked-target task with weighted accumulation and perplexity."
+    },
+    "H10": {
+      "status": "PASS",
+      "evidence": "Existing checkpoint-corruption tests and engine resume through a damaged generation passed."
+    },
+    "H11": {
+      "status": "PASS",
+      "evidence": "Phase 00 integration, existing training CLI and both entrypoint checks passed."
+    },
+    "H12": {
+      "status": "PASS",
+      "evidence": "Implementation checkpoint 5a9113d57c6811b6111497be78f5e7ac21179769 on feature/phase-01-training-engine."
+    },
+    "H13": {
+      "status": "PASS",
+      "evidence": "Private repo verified; staged diff audit returned zero forbidden paths and zero sensitive-pattern matches; pip check and Ruff clean."
+    }
+  }
+}

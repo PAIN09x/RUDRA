@@ -2,10 +2,10 @@
 
 - **Last Updated:** 2026-12-07
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Active Phase:** `PHASE 01.1 — Training Engine Hardening` (`AUTHORIZED`)
+- **Active Phase:** `PHASE 02 — Coding Dataset Factory` (`AUTHORIZED`)
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
-- **Phase 02 Authorization:** Conditional on passing the Phase 01.1 mandatory correctness gates
+- **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)
 - **Phase 03+ Authorization:** `NOT AUTHORIZED`
 
 ## Verified Phase 01 Baseline
@@ -19,4 +19,4 @@
 - **Scope Boundary:** RUDRA is currently a verified local training foundation, not yet a distributed WAN network or Coding LLM.
 
 ## Next Gate
-- The founder's 2026-12-07 execution request authorizes Phase 01.1 and permits Phase 02 after its mandatory correctness gates pass. Stop for founder review at the end of Phase 02.
+- The Phase 01.1 [acceptance evidence](reports/phase01_1/PHASE_01_1_REPORT.md) clears the founder's conditional Phase 02 authorization. Develop on `feature/phase-02-dataset-factory` based on the hardened Phase 01 branch. Stop for founder review at the end of Phase 02.
