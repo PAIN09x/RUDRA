@@ -536,9 +536,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     from indian_ai_lab.data_factory.cli import add_dataset_parser
     from indian_ai_lab.phase03_cli import add_phase03_parsers
+    from indian_ai_lab.phase04_cli import add_model_parser
 
     add_dataset_parser(sub)
     add_phase03_parsers(sub)
+    add_model_parser(sub)
     return parser
 
 

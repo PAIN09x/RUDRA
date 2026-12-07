@@ -25,6 +25,8 @@ class TaskData:
     metadata: dict[str, Any]
     batches: BatchProvider
     evaluate: Evaluator
+    count_unit: str = "samples"
+    evaluate_test_during_run: bool = True
 
 
 class TrainingTask(Protocol):
@@ -34,11 +36,11 @@ class TrainingTask(Protocol):
     non-masked target tokens. Evaluation returns a loss and any task metrics.
     """
 
-    def build_model(self, spec: ModelSpec) -> nn.Module: ...
+    def build_model(self, spec: Any) -> nn.Module: ...
 
-    def checkpoint_identity(self, spec: ModelSpec) -> dict[str, Any]: ...
+    def checkpoint_identity(self, spec: Any) -> dict[str, Any]: ...
 
-    def build_data(self, config: Phase01Config) -> TaskData: ...
+    def build_data(self, config: Any) -> TaskData: ...
 
     def weight(self, batch: MicroBatch) -> int: ...
 

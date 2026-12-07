@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import torch
@@ -17,6 +17,7 @@ import torch.nn as nn
 from indian_ai_lab.data.batch_provider import BatchProvider
 from indian_ai_lab.hardware.device_manager import DeviceManager
 from indian_ai_lab.hardware.memory_budget import (
+    ResourceBudgetExceeded,
     check_resource_budget,
     is_cuda_oom_error,
 )
@@ -44,6 +45,9 @@ from indian_ai_lab.utils.validation import (
     get_project_root,
     validate_finite_tensors,
 )
+
+if TYPE_CHECKING:
+    from indian_ai_lab.training.language_model import LMRunConfig
 
 
 class ExperimentalMLP(nn.Module):
@@ -108,6 +112,7 @@ class StepBoundary:
 @dataclass
 class StepResult:
     samples: int
+    loss_weight: int
     micro_batches: int
     loss: float
     accuracy: float | None
@@ -119,12 +124,13 @@ class RudraTrainingEngine:
 
     def __init__(
         self,
-        config: Phase01Config,
+        config: Phase01Config | LMRunConfig,
         project_root: Path | None = None,
         callbacks: list[TrainingCallback] | None = None,
         step_hook: Callable[[int], None] | None = None,
         oom_injector: Callable[[int, int], None] | None = None,
         task: TrainingTask | None = None,
+        memory_estimate: dict[str, int] | None = None,
     ) -> None:
         self.config = config
         self.project_root = project_root or get_project_root()
@@ -132,6 +138,7 @@ class RudraTrainingEngine:
         self.step_hook = step_hook
         self.oom_injector = oom_injector
         self.task = task or ClassificationTask(build_model_from_spec)
+        self.memory_estimate = memory_estimate
 
     def _update_window(
         self,
@@ -192,7 +199,7 @@ class RudraTrainingEngine:
         dev_mgr.synchronize()
 
         return StepResult(
-            window[0].window_total_samples, len(window), round(loss_sum / weight, 6),
+            window[0].window_total_samples, weight, len(window), round(loss_sum / weight, 6),
             None if correct is None else round(correct / weight, 6), grad_norm,
         )
 
@@ -216,6 +223,17 @@ class RudraTrainingEngine:
     def _run_preflight(self, dev_mgr: DeviceManager) -> tuple[dict[str, Any], list[str]]:
         snap = sample_resource_usage(dev_mgr.device, target_path=self.project_root)
         warnings = check_resource_budget(snap, self.config.resources, dev_mgr.device.type)
+        if self.memory_estimate is not None:
+            budget = self.config.resources
+            host_mb = self.memory_estimate["host_bytes"] / 1024**2
+            device_mb = self.memory_estimate["device_bytes"] / 1024**2
+            if host_mb + budget.min_free_ram_mb > snap["system_ram_available_mb"]:
+                raise ResourceBudgetExceeded("Estimated workload exceeds available RAM above the safety floor")
+            vram = snap["vram_free_mb"]
+            if dev_mgr.device.type == "cuda" and (
+                not isinstance(vram, (int, float)) or device_mb + budget.min_free_vram_mb > vram
+            ):
+                raise ResourceBudgetExceeded("Estimated workload exceeds available VRAM above the safety floor")
         return snap, warnings
 
     def run(
@@ -223,6 +241,7 @@ class RudraTrainingEngine:
         run_id: str | None = None,
         resume_from_run_id: str | None = None,
         stop_after_steps: int | None = None,
+        include_model_snapshot: bool = True,
     ) -> dict[str, Any]:
         """Execute a complete or resumed Phase 01 training run."""
         cfg = self.config
@@ -262,6 +281,7 @@ class RudraTrainingEngine:
             restored = restore_training_generation(
                 gen_dir, model, optimizer, scheduler, dev_mgr.device, model_identity,
                 dataset.fingerprint, cfg.resources.max_checkpoint_bytes,
+                expected_training_config=cfg.training.to_dict() if dataset.count_unit == "tokens" else None,
             )
             batch_provider.load_state_dict(restored["batch_cursor"])
             step = int(restored["step"])
@@ -288,7 +308,12 @@ class RudraTrainingEngine:
 
         param_count = sum(p.numel() for p in model.parameters())
         baseline_val = self._evaluate(dataset, model, "validation", dev_mgr.device)
-        baseline_test = self._evaluate(dataset, model, "test", dev_mgr.device)
+        baseline_test = (
+            self._evaluate(dataset, model, "test", dev_mgr.device) if dataset.evaluate_test_during_run else {}
+        )
+        starting_count = progress.samples_processed
+        last_result: StepResult | None = None
+        probe_metrics = None
 
         context = {
             "run_id": active_run_id,
@@ -332,6 +357,17 @@ class RudraTrainingEngine:
         try:
             if progress.last_checkpoint_step is None:
                 publish()
+                if self.memory_estimate is not None:
+                    # Use the real update and restore the committed zero generation before training.
+                    probe = self._update_window(model, optimizer, scheduler, batch_provider, dev_mgr, 1, lambda: None)
+                    probe_snap = sample_resource_usage(dev_mgr.device, target_path=self.project_root)
+                    check_resource_budget(probe_snap, cfg.resources, dev_mgr.device.type)
+                    peak_rss_mb = max(peak_rss_mb, float(probe_snap["process_rss_mb"]))
+                    probe_metrics = {"loss": probe.loss, "grad_norm": probe.grad_norm, "valid_targets": probe.loss_weight}
+                    assert progress.last_checkpoint_generation is not None
+                    restore(run_ckpt_dir / progress.last_checkpoint_generation)
+                    optimizer.zero_grad(set_to_none=True)
+                    t_start = time.perf_counter()
 
             while progress.step < target_step_cap:
                 epoch = max(1, sampler.epoch + (sampler.remaining_in_epoch() == 0))
@@ -356,11 +392,14 @@ class RudraTrainingEngine:
                         model, optimizer, scheduler, batch_provider, dev_mgr, epoch,
                         before_update, progress.step + 1,
                     )
+                    last_result = result
                     journal.append(boundary)
                     progress = replace(
                         progress, step=progress.step + 1, epoch=epoch,
                         micro_batch_count=progress.micro_batch_count + result.micro_batches,
-                        samples_processed=progress.samples_processed + result.samples,
+                        samples_processed=progress.samples_processed + (
+                            result.loss_weight if dataset.count_unit == "tokens" else result.samples
+                        ),
                     )
                     state_verified = True
                 except BaseException as exc:
@@ -458,6 +497,13 @@ class RudraTrainingEngine:
                     "elapsed_seconds": round(elapsed, 3),
                     "resources": res_snap,
                 }
+                if dataset.count_unit == "tokens":
+                    step_record.update(
+                        valid_tokens_processed=progress.samples_processed,
+                        valid_tokens_in_step=result.loss_weight,
+                        tokens_per_sec=round((progress.samples_processed - starting_count) / elapsed, 2),
+                        train_perplexity=math.exp(result.loss) if result.loss < 709 else None,
+                    )
                 for cb in self.callbacks:
                     cb.on_step_end(step_record)
 
@@ -504,7 +550,10 @@ class RudraTrainingEngine:
         peak_rss_mb = max(peak_rss_mb, float(final_snap["process_rss_mb"]))
 
         final_val = self._evaluate(dataset, model, "validation", dev_mgr.device) if not failure_reason else {}
-        final_test = self._evaluate(dataset, model, "test", dev_mgr.device) if not failure_reason else {}
+        final_test = (
+            self._evaluate(dataset, model, "test", dev_mgr.device)
+            if not failure_reason and dataset.evaluate_test_during_run else {}
+        )
 
         summary: dict[str, Any] = {
             "schema_version": "1.0.0",
@@ -541,9 +590,22 @@ class RudraTrainingEngine:
             "resume_fallback_note": resume_fallback_note,
             "preflight_warnings": preflight_warnings,
             "model_state_snapshot": (
-                {k: v.detach().cpu() for k, v in model.state_dict().items()} if not failure_reason else {}
+                {k: v.detach().cpu() for k, v in model.state_dict().items()}
+                if include_model_snapshot and not failure_reason else {}
             ),
         }
+
+        if dataset.count_unit == "tokens":
+            summary.update(
+                valid_tokens_processed=progress.samples_processed,
+                tokens_per_sec=round((progress.samples_processed - starting_count) / max(runtime_s, 1e-6), 2),
+                final_train_loss=last_result.loss if last_result else None,
+                learning_rate=float(optimizer.param_groups[0]["lr"]),
+                memory_estimate=self.memory_estimate,
+                probe=probe_metrics,
+                preflight_available_ram_mb=preflight_snap["system_ram_available_mb"],
+                preflight_available_vram_mb=preflight_snap["vram_free_mb"],
+            )
 
         summary_to_disk = {k: v for k, v in summary.items() if k != "model_state_snapshot"}
         atomic_write_json(run_dir / "summary.json", summary_to_disk)

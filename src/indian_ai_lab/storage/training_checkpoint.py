@@ -376,6 +376,8 @@ def restore_training_generation(
     expected_model_config: dict[str, Any],
     expected_dataset_fingerprint: str,
     max_total_bytes: int = 52_428_800,
+    *,
+    expected_training_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Strictly verify and restore model, optimizer, scheduler, cursor, and RNG state.
 
@@ -388,6 +390,10 @@ def restore_training_generation(
         max_total_bytes=max_total_bytes,
     )
     state = verified["state"]
+    if expected_training_config is not None and state["training_config"] != expected_training_config:
+        raise ValueError("Training configuration differs from the committed generation")
+    if expected_training_config is not None and state["environment"]["device_type"] != device.type:
+        raise ValueError("Deterministic continuation requires the original device type")
 
     model_tensors = load_file(str(gen_dir / "model.safetensors"), device="cpu")
     expected_tensors = model.state_dict()

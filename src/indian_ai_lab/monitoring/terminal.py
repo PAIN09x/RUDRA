@@ -65,11 +65,15 @@ class TerminalMonitorCallback(TrainingCallback):
             if peak_vram is not None
             else "CPU-mode"
         )
+        throughput = (
+            f"{record['tokens_per_sec']:>7.1f} tok/s" if "tokens_per_sec" in record
+            else f"{record['samples_per_sec']:>7.1f} samp/s"
+        )
         print(
             f"[{self.current_state:<10}] Step {step:>4}/{self.max_steps:<4} | "
             f"Ep {record['epoch']:>2} | MB {record['micro_batches']:>4} | "
             f"Loss {record['train_loss']:.4f} | Val {record['val_loss']:.4f} | "
-            f"LR {record['learning_rate']:.5f} | {record['samples_per_sec']:>7.1f} samp/s | "
+            f"LR {record['learning_rate']:.5f} | {throughput} | "
             f"RAM {res['system_ram_percent_used']}% | {vram_str} | "
             f"Ckpt {self.last_checkpoint} | {record['elapsed_seconds']:.1f}s"
         )
