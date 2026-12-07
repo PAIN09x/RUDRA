@@ -25,7 +25,7 @@ Training runtime excludes the initial safety probe. Loss measures cross-entropy 
 | CPU | 864.1000 | — | 634.2000 | — | — |
 | GTX 1650 | 837.2000 | 3,299.3000 | 1,170.2100 | 77.5250 | 80.0000 |
 
-Each first-update probe ran real forward, backward and AdamW operations and restored step zero. Estimates and final learning rates are in the machine-readable summary. Earlier single-invocation QA attempts stopped at 109.8 MiB and 142.7 MiB available RAM. The QA launcher isolates the fresh CUDA subprocess test in a separate pytest process and keeps the 256 MiB floor. The isolated one-document experiment reduced train loss from 5.5864 to 0.0262 after 100 steps. Held-out validation loss for that experiment was 4.2864.
+Each first-update probe ran real forward, backward and AdamW operations and restored step zero. Estimates and final learning rates are in the machine-readable summary. Earlier single-invocation QA attempts stopped at 109.8 MiB and 142.7 MiB available RAM. The QA launcher isolates the fresh CUDA subprocess test in a separate pytest process and keeps the 256 MiB floor. After a Windows file-lock failure during a corpus fixture rebuild, the decoder unit tests reuse one read-only corpus fixture. The isolated one-document experiment reduced train loss from 5.5864 to 0.0262 after 100 steps. Held-out validation loss for that experiment was 4.2864.
 
 ## Checkpoint continuation and sampled text
 

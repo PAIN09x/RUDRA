@@ -22,9 +22,10 @@ from indian_ai_lab.training.generation import generate
 from indian_ai_lab.training.language_model import IGNORE, CausalLMTask, tensors_for_split
 
 
-@pytest.fixture
-def tiny(tmp_path):
-    corpus, tokenizer = prepare(tmp_path, tmp_path / "artifacts")
+@pytest.fixture(scope="module")
+def tiny(tmp_path_factory):
+    root = tmp_path_factory.mktemp("decoder")
+    corpus, tokenizer = prepare(root, root / "artifacts")
     spec = DecoderConfig(tokenizer.identity.vocab_size, model_dim=16, layers=1, heads=2, ff_dim=32)
     return corpus, tokenizer, spec
 
