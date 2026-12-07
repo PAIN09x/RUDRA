@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TEAM HIND · Phase 05 founder review</title>
+<style>body{font:16px/1.6 system-ui;background:#f7f5ed;color:#20251d;max-width:74rem;margin:auto;padding:2rem}
+h1{line-height:1.1}table{border-collapse:collapse;width:100%}td,th{text-align:left;border-bottom:1px solid #878771;padding:.5rem}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:1rem}figure{margin:0}img{width:100%;border:1px solid #878771}
+pre{overflow:auto;background:#eeece1;padding:1rem}a{color:#514519}</style></head>
+<body><h1>TEAM HIND · Phase 05 founder review</h1><p>RUDRA committed Transformer rounds and transferred the debug run between independent local coordinator processes. ARJUN Chat and RUDRA Studio ran against the existing scratch model and training engine. The lightweight private pilot passed TLS verification on one workstation. Physical connectivity, two-PC training, and physical coordinator transfer remain open.</p>
+<p><a href="PHASE_05_FINAL_REPORT.md">Engineering report</a> · <a href="phase05_summary.json">Machine-readable evidence</a></p>
+<h2>Browser evidence</h2><div class="gallery"><figure><img src="screenshots/arjun-1920x1080.png" alt="ARJUN dark theme, desktop 1920 × 1080"><figcaption>ARJUN dark theme, desktop 1920 × 1080</figcaption></figure><figure><img src="screenshots/arjun-1366x768-light.png" alt="ARJUN light theme, desktop 1366 × 768"><figcaption>ARJUN light theme, desktop 1366 × 768</figcaption></figure><figure><img src="screenshots/studio-tablet-820x1180.png" alt="RUDRA Studio, tablet 820 × 1180"><figcaption>RUDRA Studio, tablet 820 × 1180</figcaption></figure><figure><img src="screenshots/arjun-mobile-390x844.png" alt="ARJUN, mobile 390 × 844"><figcaption>ARJUN, mobile 390 × 844</figcaption></figure></div>
+<h2>Acceptance gates</h2><table><thead><tr><th>Gate</th><th>Result</th><th>Evidence or dependency</th></tr></thead>
+<tbody><tr><td>A01</td><td>PASS</td><td>All 139 baseline tests passed in the split regression run.</td></tr><tr><td>A02</td><td>PASS</td><td>Bounded binary round trip and actual multi-megabyte SafeTensors exchange.</td></tr><tr><td>A03</td><td>PASS</td><td>Real three-round persistent runs on both decoder sizes.</td></tr><tr><td>A04</td><td>PASS</td><td>Per-slot valid-token coverage and pooled-reference gradient checks.</td></tr><tr><td>A05</td><td>PASS</td><td>Full immutable optimizer, scheduler and cursor state committed with the ledger.</td></tr><tr><td>A06</td><td>PASS</td><td>Debug local A → B → A with each source stopped.</td></tr><tr><td>A07</td><td>PASS</td><td>Debug migrated and uninterrupted full states compared with exact tensor equality.</td></tr><tr><td>A08</td><td>PASS</td><td>Prior epochs and stale coordinator restarts rejected. Identical updates acknowledged without reapplication.</td></tr><tr><td>A09</td><td>PASS</td><td>Truncated, overlapping, corrupted and oversized binary chunks rejected.</td></tr><tr><td>N01</td><td>PASS</td><td>Verified TLS 1.3 and rejected untrusted CA on loopback.</td></tr><tr><td>N02</td><td>PASS</td><td>Expiring one-time invitation, address binding, role scoping and revocation.</td></tr><tr><td>N03</td><td>PASS</td><td>ZIP checks, extracted module entry, pinned wheel hash and PowerShell syntax verified locally.</td></tr><tr><td>N04</td><td>BLOCKED</td><td>This session had no approved friend endpoint or local overlay address.</td></tr><tr><td>N05</td><td>BLOCKED</td><td>No physical two-PC workload ran.</td></tr><tr><td>N06</td><td>BLOCKED</td><td>Durable cross-host authority transfer is unimplemented.</td></tr><tr><td>N07</td><td>BLOCKED</td><td>No physical transfer with the initial coordinator disconnected.</td></tr><tr><td>N08</td><td>BLOCKED</td><td>Local reconnect passed. Physical path interruption remains untested.</td></tr><tr><td>W01</td><td>PASS</td><td>Original responsive Chat and Studio UI.</td></tr><tr><td>W02</td><td>PASS</td><td>The verified Phase 04 checkpoint generated real output.</td></tr><tr><td>W03</td><td>PASS</td><td>Streamed token events and a separate stop request.</td></tr><tr><td>W04</td><td>PASS</td><td>SQLite history persisted across sessions. Rename, search and deletion passed targeted tests.</td></tr><tr><td>W05</td><td>PASS</td><td>The allowlisted CPU checkpoint passed identity and tokenizer validation.</td></tr><tr><td>W06</td><td>PASS</td><td>Actual machine, GPU and training telemetry.</td></tr><tr><td>W07</td><td>PASS</td><td>Controlled real CPU training and committed stop/resume.</td></tr><tr><td>W08</td><td>PASS</td><td>Local monitoring and confirmed transfer API. Physical transfer controls stay disabled.</td></tr><tr><td>W09</td><td>PASS</td><td>Tokenizer round trip and registered checkpoint metadata.</td></tr><tr><td>W10</td><td>PASS</td><td>Experimental base-completion status and unsupported capabilities disclosed.</td></tr><tr><td>W11</td><td>PASS</td><td>Bound loopback Host checks, login, Origin and CSRF, request size and static-scope checks.</td></tr><tr><td>W12</td><td>PASS</td><td>Runtime budget sampled and a low-RAM training launch rejected.</td></tr><tr><td>W13</td><td>PASS</td><td>Chrome desktop, tablet and mobile verification and screenshots.</td></tr><tr><td>Q01</td><td>PASS</td><td>148 local tests across two isolated CUDA cases and the remaining suite. A later shared-coordinator and web-boundary rerun passed all 14 selected checks.</td></tr><tr><td>Q02</td><td>PASS</td><td>Ruff, pip check and Node syntax checks.</td></tr><tr><td>Q03</td><td>PASS</td><td>Source commits synchronized to the verified private repository.</td></tr><tr><td>Q04</td><td>PASS</td><td>CPU CI passed on the Phase 04.1 and Phase 05 source branches.</td></tr><tr><td>Q05</td><td>PASS</td><td>Review archive contents and the SHA-256 manifest were checked after building.</td></tr></tbody></table><h2>Measured results</h2><pre>{
+  &quot;schema_version&quot;: 1,
+  &quot;date&quot;: &quot;2026-12-07&quot;,
+  &quot;phase&quot;: &quot;05&quot;,
+  &quot;implementation&quot;: &quot;founder_review&quot;,
+  &quot;gates&quot;: {
+    &quot;A01&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;All 139 baseline tests passed in the split regression run.&quot;
+    },
+    &quot;A02&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Bounded binary round trip and actual multi-megabyte SafeTensors exchange.&quot;
+    },
+    &quot;A03&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Real three-round persistent runs on both decoder sizes.&quot;
+    },
+    &quot;A04&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Per-slot valid-token coverage and pooled-reference gradient checks.&quot;
+    },
+    &quot;A05&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Full immutable optimizer, scheduler and cursor state committed with the ledger.&quot;
+    },
+    &quot;A06&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Debug local A → B → A with each source stopped.&quot;
+    },
+    &quot;A07&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Debug migrated and uninterrupted full states compared with exact tensor equality.&quot;
+    },
+    &quot;A08&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Prior epochs and stale coordinator restarts rejected. Identical updates acknowledged without reapplication.&quot;
+    },
+    &quot;A09&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Truncated, overlapping, corrupted and oversized binary chunks rejected.&quot;
+    },
+    &quot;N01&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Verified TLS 1.3 and rejected untrusted CA on loopback.&quot;
+    },
+    &quot;N02&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Expiring one-time invitation, address binding, role scoping and revocation.&quot;
+    },
+    &quot;N03&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;ZIP checks, extracted module entry, pinned wheel hash and PowerShell syntax verified locally.&quot;
+    },
+    &quot;N04&quot;: {
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;evidence&quot;: &quot;This session had no approved friend endpoint or local overlay address.&quot;
+    },
+    &quot;N05&quot;: {
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;evidence&quot;: &quot;No physical two-PC workload ran.&quot;
+    },
+    &quot;N06&quot;: {
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;evidence&quot;: &quot;Durable cross-host authority transfer is unimplemented.&quot;
+    },
+    &quot;N07&quot;: {
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;evidence&quot;: &quot;No physical transfer with the initial coordinator disconnected.&quot;
+    },
+    &quot;N08&quot;: {
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;evidence&quot;: &quot;Local reconnect passed. Physical path interruption remains untested.&quot;
+    },
+    &quot;W01&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Original responsive Chat and Studio UI.&quot;
+    },
+    &quot;W02&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;The verified Phase 04 checkpoint generated real output.&quot;
+    },
+    &quot;W03&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Streamed token events and a separate stop request.&quot;
+    },
+    &quot;W04&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;SQLite history persisted across sessions. Rename, search and deletion passed targeted tests.&quot;
+    },
+    &quot;W05&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;The allowlisted CPU checkpoint passed identity and tokenizer validation.&quot;
+    },
+    &quot;W06&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Actual machine, GPU and training telemetry.&quot;
+    },
+    &quot;W07&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Controlled real CPU training and committed stop/resume.&quot;
+    },
+    &quot;W08&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Local monitoring and confirmed transfer API. Physical transfer controls stay disabled.&quot;
+    },
+    &quot;W09&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Tokenizer round trip and registered checkpoint metadata.&quot;
+    },
+    &quot;W10&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Experimental base-completion status and unsupported capabilities disclosed.&quot;
+    },
+    &quot;W11&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Bound loopback Host checks, login, Origin and CSRF, request size and static-scope checks.&quot;
+    },
+    &quot;W12&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Runtime budget sampled and a low-RAM training launch rejected.&quot;
+    },
+    &quot;W13&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Chrome desktop, tablet and mobile verification and screenshots.&quot;
+    },
+    &quot;Q01&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;148 local tests across two isolated CUDA cases and the remaining suite. A later shared-coordinator and web-boundary rerun passed all 14 selected checks.&quot;
+    },
+    &quot;Q02&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Ruff, pip check and Node syntax checks.&quot;
+    },
+    &quot;Q03&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Source commits synchronized to the verified private repository.&quot;
+    },
+    &quot;Q04&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;CPU CI passed on the Phase 04.1 and Phase 05 source branches.&quot;
+    },
+    &quot;Q05&quot;: {
+      &quot;status&quot;: &quot;PASS&quot;,
+      &quot;evidence&quot;: &quot;Review archive contents and the SHA-256 manifest were checked after building.&quot;
+    }
+  },
+  &quot;debug_transformer&quot;: {
+    &quot;parameters&quot;: 22624,
+    &quot;rounds&quot;: 3,
+    &quot;per_slot_valid_counts&quot;: [
+      [
+        28,
+        32
+      ],
+      [
+        1,
+        41
+      ],
+      [
+        32,
+        25
+      ]
+    ],
+    &quot;reference&quot;: {
+      &quot;gradient_comparison_per_round&quot;: [
+        {
+          &quot;max_abs_delta&quot;: 5.4016709327697754e-08,
+          &quot;close&quot;: true,
+          &quot;atol&quot;: 3e-05,
+          &quot;rtol&quot;: 0.001
+        },
+        {
+          &quot;max_abs_delta&quot;: 6.332993507385254e-08,
+          &quot;close&quot;: true,
+          &quot;atol&quot;: 3e-05,
+          &quot;rtol&quot;: 0.001
+        },
+        {
+          &quot;max_abs_delta&quot;: 7.450580596923828e-08,
+          &quot;close&quot;: true,
+          &quot;atol&quot;: 3e-05,
+          &quot;rtol&quot;: 0.001
+        }
+      ],
+      &quot;final_comparison&quot;: {
+        &quot;model&quot;: {
+          &quot;max_abs_delta&quot;: 2.523884177207947e-07,
+          &quot;close&quot;: true,
+          &quot;atol&quot;: 2e-05,
+          &quot;rtol&quot;: 0.001
+        },
+        &quot;optimizer&quot;: {
+          &quot;max_abs_delta&quot;: 7.450580596923828e-09,
+          &quot;close&quot;: true,
+          &quot;atol&quot;: 2e-05,
+          &quot;rtol&quot;: 0.001
+        }
+      },
+      &quot;next_model_comparison&quot;: {
+        &quot;max_abs_delta&quot;: 2.523884177207947e-07,
+        &quot;close&quot;: true,
+        &quot;atol&quot;: 2e-05,
+        &quot;rtol&quot;: 0.001
+      },
+      &quot;valid_targets&quot;: 159,
+      &quot;scheduler&quot;: {
+        &quot;enabled&quot;: true,
+        &quot;type&quot;: &quot;LambdaLR&quot;,
+        &quot;state_dict&quot;: {
+          &quot;base_lrs&quot;: [
+            0.002
+          ],
+          &quot;last_epoch&quot;: 3,
+          &quot;_step_count&quot;: 4,
+          &quot;_is_initial&quot;: false,
+          &quot;_get_lr_called_within_step&quot;: false,
+          &quot;_last_lr&quot;: [
+            0.0002
+          ],
+          &quot;lr_lambdas&quot;: [
+            null
+          ]
+        }
+      },
+      &quot;validation&quot;: {
+        &quot;loss&quot;: 5.954746718955251,
+        &quot;perplexity&quot;: 385.5792383969392,
+        &quot;valid_tokens&quot;: 113
+      }
+    },
+    &quot;migration&quot;: {
+      &quot;full_state_bitwise_equal&quot;: true,
+      &quot;max_abs_delta&quot;: {
+        &quot;model&quot;: {
+          &quot;max_abs_delta&quot;: 0.0,
+          &quot;close&quot;: true,
+          &quot;atol&quot;: 0.0,
+          &quot;rtol&quot;: 0.0
+        },
+        &quot;optimizer&quot;: {
+          &quot;max_abs_delta&quot;: 0.0,
+          &quot;close&quot;: true,
+          &quot;atol&quot;: 0.0,
+          &quot;rtol&quot;: 0.0
+        }
+      },
+      &quot;compared_state_fields&quot;: [
+        &quot;scheduler&quot;,
+        &quot;optimizer&quot;,
+        &quot;batch_cursor&quot;,
+        &quot;rng_states&quot;,
+        &quot;samples_processed&quot;
+      ],
+      &quot;transfers&quot;: [
+        {
+          &quot;source&quot;: &quot;host_a&quot;,
+          &quot;target&quot;: &quot;host_b&quot;,
+          &quot;round&quot;: 1,
+          &quot;new_epoch&quot;: 2,
+          &quot;seconds&quot;: 5.087842500004626,
+          &quot;checkpoint_bytes&quot;: 317028,
+          &quot;trigger&quot;: &quot;planned&quot;,
+          &quot;stale_restart_rejected&quot;: true
+        },
+        {
+          &quot;source&quot;: &quot;host_b&quot;,
+          &quot;target&quot;: &quot;host_a&quot;,
+          &quot;round&quot;: 2,
+          &quot;new_epoch&quot;: 3,
+          &quot;seconds&quot;: 4.624714199999289,
+          &quot;checkpoint_bytes&quot;: 317029,
+          &quot;trigger&quot;: &quot;planned&quot;,
+          &quot;stale_restart_rejected&quot;: true
+        }
+      ],
+      &quot;resources&quot;: {
+        &quot;peak_tree_rss_mib&quot;: 1218.02,
+        &quot;minimum_available_ram_mib&quot;: 330.71,
+        &quot;gpu_observations&quot;: [
+          {
+            &quot;free_mib&quot;: 3679.46,
+            &quot;used_mib&quot;: 416.54
+          },
+          {
+            &quot;free_mib&quot;: 3808.96,
+            &quot;used_mib&quot;: 287.04
+          }
+        ]
+      },
+      &quot;duration_seconds&quot;: 112.85364710000431,
+      &quot;stale_jobs_rejected&quot;: 2,
+      &quot;duplicate_acknowledgments&quot;: 3
+    },
+    &quot;generation_bytes&quot;: 316999,
+    &quot;resources&quot;: null,
+    &quot;duration_seconds&quot;: null,
+    &quot;traffic_payload_bytes&quot;: 1117688,
+    &quot;mode&quot;: &quot;sequential independent CPU processes&quot;
+  },
+  &quot;initial_transformer&quot;: {
+    &quot;parameters&quot;: 705408,
+    &quot;rounds&quot;: 3,
+    &quot;per_slot_valid_counts&quot;: [
+      [
+        30,
+        32
+      ],
+      [
+        6,
+        44
+      ],
+      [
+        32,
+        28
+      ]
+    ],
+    &quot;reference&quot;: {
+      &quot;gradient_comparison_per_round&quot;: [
+        {
+          &quot;max_abs_delta&quot;: 2.5331974029541016e-07,
+          &quot;close&quot;: true,
+          &quot;atol&quot;: 3e-05,
+          &quot;rtol&quot;: 0.001
+        },
+        {
+          &quot;max_abs_delta&quot;: 1.6737438272684813e-05,
+          &quot;close&quot;: true,
+          &quot;atol&quot;: 3e-05,
+          &quot;rtol&quot;: 0.001
+        },
+        {
+          &quot;max_abs_delta&quot;: 4.84958291053772e-05,
+          &quot;close&quot;: true,
+          &quot;atol&quot;: 3e-05,
+          &quot;rtol&quot;: 0.001
+        }
+      ],
+      &quot;final_comparison&quot;: {
+        &quot;model&quot;: {
+          &quot;max_abs_delta&quot;: 5.929451435804367e-05,
+          &quot;close&quot;: false,
+          &quot;atol&quot;: 2e-05,
+          &quot;rtol&quot;: 0.001
+        },
+        &quot;optimizer&quot;: {
+          &quot;max_abs_delta&quot;: 8.025381248444319e-07,
+          &quot;close&quot;: true,
+          &quot;atol&quot;: 2e-05,
+          &quot;rtol&quot;: 0.001
+        }
+      },
+      &quot;next_model_comparison&quot;: {
+        &quot;max_abs_delta&quot;: 5.929265171289444e-05,
+        &quot;close&quot;: false,
+        &quot;atol&quot;: 2e-05,
+        &quot;rtol&quot;: 0.001
+      },
+      &quot;valid_targets&quot;: 172,
+      &quot;scheduler&quot;: {
+        &quot;enabled&quot;: true,
+        &quot;type&quot;: &quot;LambdaLR&quot;,
+        &quot;state_dict&quot;: {
+          &quot;base_lrs&quot;: [
+            0.002
+          ],
+          &quot;last_epoch&quot;: 3,
+          &quot;_step_count&quot;: 4,
+          &quot;_is_initial&quot;: false,
+          &quot;_get_lr_called_within_step&quot;: false,
+          &quot;_last_lr&quot;: [
+            0.0002
+          ],
+          &quot;lr_lambdas&quot;: [
+            null
+          ]
+        }
+      },
+      &quot;validation&quot;: {
+        &quot;loss&quot;: 6.131832217382005,
+        &quot;perplexity&quot;: 460.2787192389651,
+        &quot;valid_tokens&quot;: 121
+      }
+    },
+    &quot;migration&quot;: null,
+    &quot;generation_bytes&quot;: 8520659,
+    &quot;resources&quot;: null,
+    &quot;duration_seconds&quot;: null,
+    &quot;traffic_payload_bytes&quot;: 33904979,
+    &quot;mode&quot;: &quot;sequential independent CPU processes&quot;
+  },
+  &quot;decoder_failure_recovery&quot;: {
+    &quot;crash_before_commit_exit&quot;: 71,
+    &quot;crash_after_commit_exit&quot;: 72,
+    &quot;interrupted_transfer_kept_epoch&quot;: 1,
+    &quot;corrupt_checkpoint_kept_epoch&quot;: 1,
+    &quot;verified_retry_epoch&quot;: 2,
+    &quot;recovered_round&quot;: 2,
+    &quot;applied_updates&quot;: 4,
+    &quot;scheduler_step&quot;: 2
+  },
+  &quot;private_loopback&quot;: {
+    &quot;transport&quot;: &quot;TLSv1.3&quot;,
+    &quot;network&quot;: &quot;loopback&quot;,
+    &quot;physical_pcs&quot;: 1,
+    &quot;rounds&quot;: 5,
+    &quot;accepted_updates&quot;: 10,
+    &quot;samples&quot;: 76801,
+    &quot;bitwise_reference_state_equal&quot;: true,
+    &quot;application_bytes&quot;: 22991,
+    &quot;seconds&quot;: 1.9923439999984112,
+    &quot;wrong_ca_rejected&quot;: true,
+    &quot;one_time_replay_rejected&quot;: true,
+    &quot;revoked_credential_rejected&quot;: true,
+    &quot;reconnected_worker&quot;: &quot;worker_a&quot;
+  },
+  &quot;browser&quot;: {
+    &quot;browser&quot;: &quot;Chrome/158.0.8127.108&quot;,
+    &quot;verified_url&quot;: &quot;http://127.0.0.1:58538&quot;,
+    &quot;checkpoints&quot;: [
+      &quot;sign-in&quot;,
+      &quot;history replay&quot;,
+      &quot;model information&quot;,
+      &quot;theme&quot;,
+      &quot;Studio navigation&quot;,
+      &quot;tokenizer round trip&quot;
+    ],
+    &quot;prompt&quot;: &quot;The village library&quot;,
+    &quot;completion&quot;: &quot;ssssssssssssssssssss&quot;,
+    &quot;tokens&quot;: 20,
+    &quot;cancellation&quot;: 1,
+    &quot;training&quot;: {
+      &quot;stopped_at&quot;: 1,
+      &quot;resumed_to&quot;: 2,
+      &quot;metrics&quot;: {
+        &quot;step&quot;: 2,
+        &quot;train_loss&quot;: 6.24494,
+        &quot;val_loss&quot;: 6.153010786072282,
+        &quot;tokens_per_sec&quot;: 1820.51
+      }
+    },
+    &quot;before_inference&quot;: {
+      &quot;cpu_percent&quot;: 0,
+      &quot;logical_cpus&quot;: 8,
+      &quot;ram_available_mib&quot;: 1204.140625,
+      &quot;server_rss_mib&quot;: 170.52734375,
+      &quot;tree_rss_mib&quot;: 170.52734375,
+      &quot;gpu&quot;: {
+        &quot;source&quot;: &quot;nvml&quot;,
+        &quot;device_count&quot;: 1,
+        &quot;name&quot;: &quot;NVIDIA GeForce GTX 1650&quot;,
+        &quot;driver_version&quot;: &quot;610.47&quot;,
+        &quot;vram_total_mb&quot;: 4096,
+        &quot;vram_used_mb&quot;: 304.1,
+        &quot;vram_free_mb&quot;: 3791.9,
+        &quot;temperature_c&quot;: 58,
+        &quot;utilization_percent&quot;: 0,
+        &quot;compute_capability&quot;: &quot;7.5&quot;
+      }
+    },
+    &quot;after_inference&quot;: {
+      &quot;cpu_percent&quot;: 0,
+      &quot;logical_cpus&quot;: 8,
+      &quot;ram_available_mib&quot;: 909.93359375,
+      &quot;server_rss_mib&quot;: 428.0625,
+      &quot;tree_rss_mib&quot;: 428.0390625,
+      &quot;gpu&quot;: {
+        &quot;source&quot;: &quot;nvml&quot;,
+        &quot;device_count&quot;: 1,
+        &quot;name&quot;: &quot;NVIDIA GeForce GTX 1650&quot;,
+        &quot;driver_version&quot;: &quot;610.47&quot;,
+        &quot;vram_total_mb&quot;: 4096,
+        &quot;vram_used_mb&quot;: 352.5,
+        &quot;vram_free_mb&quot;: 3743.5,
+        &quot;temperature_c&quot;: 58,
+        &quot;utilization_percent&quot;: 0,
+        &quot;compute_capability&quot;: &quot;7.5&quot;
+      }
+    }
+  },
+  &quot;private_worker_sha256&quot;: &quot;ed9c781996217fd0e9de767a08b637f3dbb5033119d8af653b1f9e72b483cb59&quot;,
+  &quot;test_summary&quot;: {
+    &quot;local_passed&quot;: 148,
+    &quot;isolated_cuda_cases&quot;: 2,
+    &quot;remaining_suite_passed&quot;: 146
+  },
+  &quot;source_ci&quot;: {
+    &quot;47791705373&quot;: {
+      &quot;conclusion&quot;: &quot;success&quot;,
+      &quot;headSha&quot;: &quot;46e7a16d0bc9e0bec32d95ccd819a048be454b96&quot;,
+      &quot;status&quot;: &quot;completed&quot;,
+      &quot;url&quot;: &quot;https://github.com/PAIN09x/RUDRA/actions/runs/47791705373&quot;
+    },
+    &quot;47792159702&quot;: {
+      &quot;conclusion&quot;: &quot;success&quot;,
+      &quot;headSha&quot;: &quot;683fb9b929677f17b7910bd6a907408ba6145841&quot;,
+      &quot;status&quot;: &quot;completed&quot;,
+      &quot;url&quot;: &quot;https://github.com/PAIN09x/RUDRA/actions/runs/47792159702&quot;
+    },
+    &quot;47793132250&quot;: {
+      &quot;conclusion&quot;: &quot;success&quot;,
+      &quot;headSha&quot;: &quot;889329db558da37b08a726e96fcc8388ca7a22e4&quot;,
+      &quot;status&quot;: &quot;completed&quot;,
+      &quot;url&quot;: &quot;https://github.com/PAIN09x/RUDRA/actions/runs/47793132250&quot;
+    },
+    &quot;47793537806&quot;: {
+      &quot;conclusion&quot;: &quot;success&quot;,
+      &quot;headSha&quot;: &quot;1b17a4214fd119d85b07780670a2b3163a1bae0f&quot;,
+      &quot;status&quot;: &quot;completed&quot;,
+      &quot;url&quot;: &quot;https://github.com/PAIN09x/RUDRA/actions/runs/47793537806&quot;
+    },
+    &quot;verified_cpu_test_count_on_recovery_source&quot;: 144
+  },
+  &quot;screenshots&quot;: [
+    &quot;arjun-1920x1080.png&quot;,
+    &quot;arjun-1366x768-light.png&quot;,
+    &quot;studio-tablet-820x1180.png&quot;,
+    &quot;arjun-mobile-390x844.png&quot;
+  ]
+}</pre></body></html>

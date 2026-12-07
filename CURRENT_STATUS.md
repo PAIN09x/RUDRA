@@ -2,7 +2,7 @@
 
 - **Last Updated:** 2026-12-07
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Active Scope:** Phase 05 (Private Shared Training and Local Web Platform) — `AUTHORIZED` by the founder handoff
+- **Active Scope:** Phase 05 (Private Shared Training and Local Web Platform) — `READY FOR FOUNDER REVIEW` for local work. Physical two-PC gates are `BLOCKED`.
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)
@@ -47,6 +47,13 @@
 - Local QA passed 139 tests across the isolated CUDA resume case and the remaining suite. Ruff and dependency checks passed. The private [source CPU CI](https://github.com/PAIN09x/RUDRA/actions/runs/47777937632) passed 135 tests.
 - [Final report](reports/phase04/PHASE_04_FINAL_REPORT.md), [machine-readable summary](reports/phase04/phase04_summary.json), [offline report](reports/phase04/RUDRA_FOUNDATION_MODEL_REPORT.html) and local `reports/phase04/RUDRA_PHASE_04_REVIEW.zip`.
 
-## Next Gate
+## Phase 04.1 and Phase 05 handoff
+
 - Phase 04.1 verified three committed rounds on the 22,624- and 705,408-parameter scratch decoders. Debug Host A → B → A preserved model, AdamW, scheduler, RNG and cursor. The 705K pooled gradient comparison passed. Its final model exceeded the selected pooled-reference tolerance. [Phase 04.1 verification](documentation/PHASE_04_1_TRANSFORMER_DISTRIBUTED.md).
-- Phase 05 physical Transformer training and physical host transfer remain gated. The lightweight private pilot requires an approved friend PC, overlay access and TLS credentials. Stop for founder review after the Phase 05 handoff.
+- The lightweight pilot verified five TLS 1.3 loopback rounds, enrollment, reconnection and revocation. An approved friend PC, private overlay access and TLS provisioning are needed for physical testing. Physical transfer requires durable cross-host fencing.
+- ARJUN Chat and RUDRA Studio ran on loopback against the real Phase 04 checkpoint and training engine. Chrome verified four viewport sizes, streamed generation, cancellation, committed training stop and resume.
+- 148 local tests passed across isolated CUDA and remaining-suite runs. Ruff, dependency checks and frontend syntax checks passed. [Phase 05 review](reports/phase05/PHASE_05_FINAL_REPORT.md) · [Launch and private setup](documentation/PHASE_05_PRIVATE_WEB.md).
+
+## Next Gate
+
+- Founder review of Phase 05 local work. Physical Transformer training and physical host transfer remain gated. Phase 06 and later remain unapproved.
