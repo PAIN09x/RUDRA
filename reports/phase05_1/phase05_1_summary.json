@@ -1,0 +1,539 @@
+{
+  "schema_version": 1,
+  "phase": "05.1",
+  "date": "2026-12-07",
+  "gates": {
+    "M01": {
+      "status": "PASS",
+      "evidence": "The historical three gradient deltas and final FP32 weight delta reproduced."
+    },
+    "M02": {
+      "status": "PASS",
+      "evidence": "FP32 execution-order effects and first-step AdamW epsilon sensitivity were isolated."
+    },
+    "M03": {
+      "status": "PASS",
+      "evidence": "Same-state, independent-trajectory and persistent checkpoint comparisons were recorded."
+    },
+    "M04": {
+      "status": "FAIL",
+      "evidence": "The final FP32 pooled-reference comparison exceeded the original tolerance."
+    },
+    "M05": {
+      "status": "PASS",
+      "evidence": "Three seeds ran for eight rounds with per-tensor scale-aware metrics."
+    },
+    "M06": {
+      "status": "PASS",
+      "evidence": "The full 705K model completed same-machine A → B → A across three commits."
+    },
+    "M07": {
+      "status": "PASS",
+      "evidence": "Final optimizer tensors and metadata, scheduler and cursor matched the uninterrupted run."
+    },
+    "M08": {
+      "status": "PASS",
+      "evidence": "Two stale submissions were rejected and three replayed submissions were acknowledged idempotently."
+    },
+    "H01": {
+      "status": "BLOCKED",
+      "evidence": "A physical cross-host authority design has yet to meet the deployment safety requirements."
+    },
+    "H02": {
+      "status": "BLOCKED",
+      "evidence": "Local stale coordinator fencing passed. Physical restart with stale authority still needs verification."
+    },
+    "H03": {
+      "status": "BLOCKED",
+      "evidence": "Local interrupted replication recovery passed. Physical handoff remains disabled."
+    },
+    "H04": {
+      "status": "BLOCKED",
+      "evidence": "The local unavailable-authority regression passed. A deployed physical authority is required."
+    },
+    "N01": {
+      "status": "PASS",
+      "evidence": "Windows x64 worker v1.1 passed archive, manifest and isolated import checks."
+    },
+    "N02": {
+      "status": "PASS",
+      "evidence": "TLS 1.3 loopback and certificate, enrollment, replay and revocation checks passed."
+    },
+    "N03": {
+      "status": "BLOCKED",
+      "evidence": "The friend PC's overlay setup and approved endpoints are pending."
+    },
+    "N04": {
+      "status": "BLOCKED",
+      "evidence": "The verified lightweight workload is ready for the first two-PC run."
+    },
+    "N05": {
+      "status": "BLOCKED",
+      "evidence": "A private tensor path, two-PC access and the applicable mathematical acceptance are required."
+    },
+    "N06": {
+      "status": "BLOCKED",
+      "evidence": "Planned physical transfer requires durable cross-host fencing."
+    },
+    "N07": {
+      "status": "BLOCKED",
+      "evidence": "Original-host disconnect after handoff requires deployed physical authority."
+    },
+    "N08": {
+      "status": "BLOCKED",
+      "evidence": "Physical interruption and reconnect require the configured second PC."
+    },
+    "W01": {
+      "status": "PASS",
+      "evidence": "Chrome recorded ARJUN V2 with original mark, navigation, settings and responsive layout."
+    },
+    "W02": {
+      "status": "PASS",
+      "evidence": "The founder launcher established a session through short-lived local approval and rejected replay."
+    },
+    "W03": {
+      "status": "PASS",
+      "evidence": "The approved real checkpoint streamed and cancelled inference."
+    },
+    "W04": {
+      "status": "PASS",
+      "evidence": "Token-budget and history UI use the application's actual tokenizer and context limit."
+    },
+    "W05": {
+      "status": "PASS",
+      "evidence": "Studio rendered measured resource charts and verified step-boundary training stop and resume."
+    },
+    "W06": {
+      "status": "PASS",
+      "evidence": "Studio rendered registered local pilot nodes and the committed contribution ledger."
+    },
+    "W07": {
+      "status": "PASS",
+      "evidence": "The authenticated, confirmed same-machine host request is supported by the real authority."
+    },
+    "W08": {
+      "status": "PASS",
+      "evidence": "Physical transfer is disabled in Studio and the private coordinator supports the lightweight task."
+    },
+    "W09": {
+      "status": "PASS",
+      "evidence": "Chrome verified desktop, tablet and 390-pixel-wide mobile layouts."
+    },
+    "W10": {
+      "status": "PASS",
+      "evidence": "Host, Origin and CSRF checks, logout, request bounds and idle eviction were exercised."
+    },
+    "Q01": {
+      "status": "PASS",
+      "evidence": "149 local tests passed across the regular suite and isolated CUDA checks."
+    },
+    "Q02": {
+      "status": "PASS",
+      "evidence": "Targeted auth, context, local migration and TLS checks passed."
+    },
+    "Q03": {
+      "status": "PASS",
+      "evidence": "Both isolated CUDA resume cases executed."
+    },
+    "Q04": {
+      "status": "PASS",
+      "evidence": "Ruff, dependency consistency and JavaScript syntax passed."
+    },
+    "Q05": {
+      "status": "PASS",
+      "evidence": "The scoped and audited implementation was pushed to the private RUDRA repository."
+    },
+    "Q06": {
+      "status": "PASS",
+      "evidence": "Private CPU CI succeeded for source commit `3d696e0a808a55c62f80c518d3993284f3dc1768`."
+    },
+    "Q07": {
+      "status": "PASS",
+      "evidence": "The review ZIP includes source, tests, numerical and migration evidence, sanitized CI metadata, screen captures and verified SHA-256 hashes."
+    }
+  },
+  "totals": {
+    "PASS": 26,
+    "FAIL": 1,
+    "BLOCKED": 10
+  },
+  "baseline_commit": "03f8ab94a44b5cd39f0173873682213b108e7afb",
+  "source_commit": "3d696e0a808a55c62f80c518d3993284f3dc1768",
+  "source_ci": {
+    "url": "https://github.com/PAIN09x/RUDRA/actions/runs/47816777460",
+    "conclusion": "success",
+    "passed": 145,
+    "deselected": 4
+  },
+  "local_qa": {
+    "passed": 149,
+    "isolated_cuda_passed": 2,
+    "remaining_suite_passed": 147,
+    "ruff": "pass",
+    "pip_check": "pass",
+    "frontend_syntax": "pass"
+  },
+  "input_identity": {
+    "dataset_fingerprint": "02da9d9a1095589ad7c9f6dabd3c6943494213ef61b5b2ccbd7705a250302bab",
+    "tokenizer_fingerprint": "63d01dd50a97c8fb9421d288e9e8e1525c413ab81b05213aff809f589efffd44",
+    "context_length": 32
+  },
+  "numerics": {
+    "original": {
+      "gradient_comparison_per_round": [
+        {
+          "max_abs_delta": 2.5331974029541016e-07,
+          "close": true,
+          "atol": 3e-05,
+          "rtol": 0.001
+        },
+        {
+          "max_abs_delta": 1.6737438272684813e-05,
+          "close": true,
+          "atol": 3e-05,
+          "rtol": 0.001
+        },
+        {
+          "max_abs_delta": 4.84958291053772e-05,
+          "close": true,
+          "atol": 3e-05,
+          "rtol": 0.001
+        }
+      ],
+      "final_comparison": {
+        "model": {
+          "max_abs_delta": 5.929451435804367e-05,
+          "close": false,
+          "atol": 2e-05,
+          "rtol": 0.001
+        },
+        "optimizer": {
+          "max_abs_delta": 8.025381248444319e-07,
+          "close": true,
+          "atol": 2e-05,
+          "rtol": 0.001
+        }
+      },
+      "next_model_comparison": {
+        "max_abs_delta": 5.929265171289444e-05,
+        "close": false,
+        "atol": 2e-05,
+        "rtol": 0.001
+      },
+      "valid_targets": 172,
+      "scheduler": {
+        "enabled": true,
+        "type": "LambdaLR",
+        "state_dict": {
+          "base_lrs": [
+            0.002
+          ],
+          "last_epoch": 3,
+          "_step_count": 4,
+          "_is_initial": false,
+          "_get_lr_called_within_step": false,
+          "_last_lr": [
+            0.0002
+          ],
+          "lr_lambdas": [
+            null
+          ]
+        }
+      },
+      "validation": {
+        "loss": 6.131832217382005,
+        "perplexity": 460.2787192389651,
+        "valid_tokens": 121
+      }
+    },
+    "same_weights_max_delta": [
+      2.5331974029541016e-07,
+      1.341104507446289e-07,
+      3.5762786865234375e-07
+    ],
+    "persistent_partition_match": [
+      {
+        "gradient": 0.0,
+        "weights": 0.0,
+        "optimizer": 0.0
+      },
+      {
+        "gradient": 0.0,
+        "weights": 0.0,
+        "optimizer": 0.0
+      },
+      {
+        "gradient": 0.0,
+        "weights": 0.0,
+        "optimizer": 0.0
+      }
+    ],
+    "first_step_epsilon": {
+      "parameter": "blocks.0.qkv.weight",
+      "flat_index": 45000,
+      "clipped_gradients": [
+        -3.6708334150148403e-09,
+        -3.1383275977958647e-09
+      ],
+      "measured_update_delta": 5.9295445680618286e-05,
+      "predicted_update_delta_by_epsilon": {
+        "1e-08": 5.929516395850493e-05,
+        "1e-07": 9.960420587774036e-06,
+        "1e-06": 1.057796740004122e-06
+      }
+    },
+    "fp64_final_weight_max_delta": 2.1067522726347931e-13,
+    "multi_seed": [
+      {
+        "seed": 101,
+        "rounds": 8,
+        "final_fp32_max_absolute": 6.684288382530212e-05,
+        "final_fp64_max_absolute": 2.1020251511627563e-13,
+        "final_fp32_tolerance_ratio": 2.1963648897496033
+      },
+      {
+        "seed": 202,
+        "rounds": 8,
+        "final_fp32_max_absolute": 4.191882908344269e-05,
+        "final_fp64_max_absolute": 6.276229536084088e-14,
+        "final_fp32_tolerance_ratio": 1.0318835160697786
+      },
+      {
+        "seed": 303,
+        "rounds": 8,
+        "final_fp32_max_absolute": 3.5235658288002014e-05,
+        "final_fp64_max_absolute": 1.1170231406509856e-13,
+        "final_fp32_tolerance_ratio": 0.8575730386841647
+      }
+    ]
+  },
+  "migration": {
+    "full_state_bitwise_equal": true,
+    "max_abs_delta": {
+      "model": {
+        "max_abs_delta": 0.0,
+        "close": true,
+        "atol": 0.0,
+        "rtol": 0.0
+      },
+      "optimizer": {
+        "max_abs_delta": 0.0,
+        "close": true,
+        "atol": 0.0,
+        "rtol": 0.0
+      }
+    },
+    "compared_state_fields": [
+      "scheduler",
+      "optimizer",
+      "batch_cursor",
+      "rng_states",
+      "samples_processed"
+    ],
+    "transfers": [
+      {
+        "source": "host_a",
+        "target": "host_b",
+        "round": 1,
+        "new_epoch": 2,
+        "seconds": 4.065874200001417,
+        "checkpoint_bytes": 8520688,
+        "trigger": "planned",
+        "stale_restart_rejected": true
+      },
+      {
+        "source": "host_b",
+        "target": "host_a",
+        "round": 2,
+        "new_epoch": 3,
+        "seconds": 4.809436399998958,
+        "checkpoint_bytes": 8520689,
+        "trigger": "planned",
+        "stale_restart_rejected": true
+      }
+    ],
+    "verified_identity_fields": [
+      "cluster_id",
+      "run_id",
+      "model_id",
+      "architecture_fingerprint",
+      "dataset_fingerprint",
+      "tokenizer_fingerprint",
+      "assignment_fingerprint",
+      "membership_version",
+      "model_version",
+      "round"
+    ],
+    "verified_round_history": true,
+    "verified_worker_contributions": true,
+    "adamw_steps": [
+      3
+    ],
+    "final_epoch": 3,
+    "generation_bytes": 8520659,
+    "resources": {
+      "peak_tree_rss_mib": 1152.18,
+      "minimum_available_ram_mib": 261.73,
+      "gpu_observations": [
+        {
+          "free_mib": 3634.24,
+          "used_mib": 461.76
+        },
+        {
+          "free_mib": 3752.49,
+          "used_mib": 343.51
+        }
+      ]
+    },
+    "duration_seconds": 82.84383700000035,
+    "stale_jobs_rejected": 2,
+    "duplicate_acknowledgments": 3
+  },
+  "fault_recovery": {
+    "crash_before_commit_exit": 71,
+    "crash_after_commit_exit": 72,
+    "interrupted_transfer_kept_epoch": 1,
+    "corrupt_checkpoint_kept_epoch": 1,
+    "verified_retry_epoch": 2,
+    "recovered_round": 2,
+    "applied_updates": 4,
+    "scheduler_step": 2
+  },
+  "private_loopback": {
+    "transport": "TLSv1.3",
+    "network": "loopback",
+    "physical_pcs": 1,
+    "rounds": 5,
+    "accepted_updates": 10,
+    "samples": 76801,
+    "bitwise_reference_state_equal": true,
+    "application_bytes": 22991,
+    "seconds": 1.8647025000027497,
+    "wrong_ca_rejected": true,
+    "one_time_replay_rejected": true,
+    "revoked_credential_rejected": true,
+    "reconnected_worker": "worker_a"
+  },
+  "tls_provisioning": {
+    "scope": "disposable loopback certificate",
+    "acl_restricted": true,
+    "issuer_and_ip_san_verified": true,
+    "server_and_client_context_loaded": true,
+    "transient_issuer_removed": true
+  },
+  "physical_network": {
+    "status": "blocked",
+    "physical_pair_connected": false,
+    "reason": "Friend PC overlay setup and approved endpoints pending"
+  },
+  "auth_launcher": {
+    "entry_point": "start_arjun_web.ps1",
+    "foreground_approval": true,
+    "session_established": true,
+    "replay_rejected": true,
+    "logout": true
+  },
+  "browser": {
+    "browser": "Chrome/158.0.8127.108",
+    "checkpoints": [
+      "sign-in",
+      "history replay",
+      "model information",
+      "theme",
+      "Studio navigation",
+      "tokenizer round trip"
+    ],
+    "prompt": "The village library",
+    "completion": "ssssssssssssssssssss",
+    "tokens": 20,
+    "cancellation": 1,
+    "training": {
+      "stopped_at": 1,
+      "resumed_to": 2,
+      "metrics": {
+        "step": 2,
+        "train_loss": 6.24494,
+        "val_loss": 6.153010786072282,
+        "tokens_per_sec": 1841.17
+      },
+      "sampled_peak_tree_rss_mib": 762.0390625
+    },
+    "before_inference": {
+      "cpu_percent": 16.7,
+      "logical_cpus": 8,
+      "ram_available_mib": 1530.4140625,
+      "ram_total_mib": 7975.3046875,
+      "server_rss_mib": 50.3359375,
+      "tree_rss_mib": 50.3359375,
+      "gpu": {
+        "source": "nvml",
+        "device_count": 1,
+        "name": "NVIDIA GeForce GTX 1650",
+        "driver_version": "610.47",
+        "vram_total_mb": 4096,
+        "vram_used_mb": 298.6,
+        "vram_free_mb": 3797.4,
+        "temperature_c": 63,
+        "utilization_percent": 35,
+        "compute_capability": "7.5"
+      }
+    },
+    "after_inference": {
+      "cpu_percent": 78.1,
+      "logical_cpus": 8,
+      "ram_available_mib": 796.55078125,
+      "ram_total_mib": 7975.3046875,
+      "server_rss_mib": 681.9921875,
+      "tree_rss_mib": 681.9921875,
+      "gpu": {
+        "source": "nvml",
+        "device_count": 1,
+        "name": "NVIDIA GeForce GTX 1650",
+        "driver_version": "610.47",
+        "vram_total_mb": 4096,
+        "vram_used_mb": 347,
+        "vram_free_mb": 3749,
+        "temperature_c": 63,
+        "utilization_percent": 35,
+        "compute_capability": "7.5"
+      }
+    },
+    "idle": {
+      "cpu_percent": 12.5,
+      "logical_cpus": 8,
+      "ram_available_mib": 856.5546875,
+      "ram_total_mib": 7975.3046875,
+      "server_rss_mib": 142.3203125,
+      "tree_rss_mib": 142.3203125,
+      "gpu": {
+        "source": "nvml",
+        "device_count": 1,
+        "name": "NVIDIA GeForce GTX 1650",
+        "driver_version": "610.47",
+        "vram_total_mb": 4096,
+        "vram_used_mb": 351.6,
+        "vram_free_mb": 3744.4,
+        "temperature_c": 56,
+        "utilization_percent": 0,
+        "compute_capability": "7.5"
+      }
+    },
+    "history_context": {
+      "mode": "history",
+      "limit": 128,
+      "prompt_tokens": 5,
+      "history_tokens": 40,
+      "truncated_turns": 0,
+      "output_budget": 83
+    }
+  },
+  "worker_package": {
+    "version": "1.1",
+    "sha256": "a359c710d89293d5071c1ff114459b9a20465c4080393a07487060fb5c27980d",
+    "import_from_extraction_verified": true
+  },
+  "phase05_web_rss_mib": {
+    "before_inference": 170.52734375,
+    "after_inference": 428.0625
+  }
+}

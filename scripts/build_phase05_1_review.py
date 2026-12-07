@@ -40,6 +40,8 @@ def source_files(tip: str) -> dict[str, bytes]:
     scope.extend(name for name in changed if name.startswith(("scripts/", "documentation/")))
     scope.extend(("scripts/run_phase05.ps1", "scripts/run_phase05_tests.ps1", "scripts/start_arjun_web.ps1",
                   "scripts/stop_arjun_web.ps1", "scripts/verify_decoder_failures.py"))
+    scope.extend(("documentation/ARCHITECTURE.md", "documentation/PHASE_04_1_TRANSFORMER_DISTRIBUTED.md",
+                  "documentation/PHASE_05_PRIVATE_WEB.md"))
     scope.extend(("CURRENT_STATUS.md", "DEVELOPMENT_ROADMAP.md", "README.md"))
     with ZipFile(io.BytesIO(git("archive", "--format=zip", tip, "--", *scope))) as archive:
         return {name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}
@@ -74,6 +76,8 @@ def build(args: argparse.Namespace) -> str:
     for name, caption in SCREENSHOTS.items():
         source = args.browser / f"{name}.png"
         if not source.is_file():
+            if summary["gates"]["Q07"]["status"] == "PASS":
+                raise ValueError(f"Required screenshot missing: {name}")
             continue
         payload = source.read_bytes()
         if not payload.startswith(b"\x89PNG\r\n\x1a\n") or len(payload) > 4 * 1024**2:
@@ -93,6 +97,11 @@ def build(args: argparse.Namespace) -> str:
         if video.stat().st_size > 8 * 1024**2:
             raise ValueError("Browser walkthrough exceeds the review size limit")
         artifacts["browser-walkthrough.webm"] = video.read_bytes()
+        local_video = REPORT / "browser-walkthrough.webm"
+        if not local_video.exists():
+            local_video.write_bytes(artifacts["browser-walkthrough.webm"])
+        elif local_video.read_bytes() != artifacts["browser-walkthrough.webm"]:
+            raise ValueError("The report already has a different walkthrough recording")
         video_link = '<p><a href="browser-walkthrough.webm">Browser walkthrough</a></p>'
 
     rows = "".join("<tr>" + "".join(f"<td>{html.escape(value)}</td>" for value in row) + "</tr>" for row in gates)

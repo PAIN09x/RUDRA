@@ -2,7 +2,7 @@
 
 - **Last Updated:** 2026-12-07
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Active Scope:** Phase 05.1 (Distributed Correctness, Physical Network and Web V2) — `AUTHORIZED` by the founder. Physical two-PC gates require approved endpoints and a participating friend PC.
+- **Active Scope:** Phase 05.1 (Distributed Correctness, Physical Network and Web V2) — `READY FOR FOUNDER REVIEW` for local work. Physical gates remain `BLOCKED` pending the overlay, verified endpoints and cross-host authority.
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)
@@ -54,6 +54,13 @@
 - ARJUN Chat and RUDRA Studio ran on loopback against the real Phase 04 checkpoint and training engine. Chrome verified four viewport sizes, streamed generation, cancellation, committed training stop and resume.
 - 148 local tests passed across isolated CUDA and remaining-suite runs. Ruff, dependency checks and frontend syntax checks passed. [Phase 05 review](reports/phase05/PHASE_05_FINAL_REPORT.md) · [Launch and private setup](documentation/PHASE_05_PRIVATE_WEB.md).
 
-## Next Gate
+## Phase 05.1 handoff
 
-- Founder review of Phase 05 local work. Physical Transformer training and physical host transfer remain gated. Phase 06 and later remain unapproved.
+- The 705K seed-101 run reproduced the Phase 05 pooled FP32 difference of `5.929451435804367e-05`. Partition-matched model generations and AdamW state matched exactly. FP64 reduced the difference between partitioned and pooled trajectories to `2.11e-13`. The original weight tolerance remains failed. The live workload keeps FP32 and its existing AdamW settings.
+- The full 705K model passed same-machine A → B → A at epochs 1 → 2 → 3 with exact final model, AdamW, scheduler, RNG and cursor. The ledger retained coverage of 172 valid targets. The local recovery harness tested interrupted replication, corruption, and crashes before and after commit.
+- Chrome verified ARJUN Web V2 and RUDRA Studio V2 with real local inference, bounded history, measured telemetry and worker topology. The Windows launcher verified one-time approval and replay rejection. The v1.1 worker ZIP and TLS provisioner are ready for a founder-assisted lightweight pilot.
+- [Founder setup and verification](documentation/PHASE_05_1_VERIFICATION.md) · [Numerical derivation](documentation/PHASE_05_1_DECODER_NUMERICS.md) · [Acceptance report](reports/phase05_1/PHASE_05_1_FINAL_REPORT.md).
+
+## Next gate
+
+- Founder review of Phase 05.1 local work and the numerical acceptance contract. The participating friend PC still requires overlay setup. Physical Transformer training and physical handoff remain gated. Phase 06 and later remain unapproved.
