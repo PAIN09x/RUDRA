@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import codecs
 import math
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -48,12 +50,14 @@ def load_decoder(
 def generate(
     model: ScratchDecoder, tokenizer: ByteBPE, prompt: str, *,
     max_new_tokens: int, temperature: float = 0, top_k: int = 0, seed: int = 0,
+    cancelled: Callable[[], bool] | None = None,
+    on_token: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     if tokenizer.identity.vocab_size != model.config.vocab_size:
         raise ValueError("Model vocabulary differs from the tokenizer")
     if type(max_new_tokens) is not int or max_new_tokens < 1:
         raise ValueError("Maximum new tokens must be a positive integer")
-    if not math.isfinite(temperature) or not 0 <= temperature <= 10 or (0 < temperature < 1e-4):
+    if type(temperature) not in (int, float) or not math.isfinite(temperature) or not 0 <= temperature <= 10 or (0 < temperature < 1e-4):
         raise ValueError("Temperature must be zero for greedy or in [0.0001, 10]")
     if type(top_k) is not int or not 0 <= top_k <= model.config.vocab_size - 2:
         raise ValueError("top_k exceeds the number of generatable tokens")
@@ -65,9 +69,19 @@ def generate(
     device = model.embedding.weight.device
     generator = torch.Generator(device="cpu").manual_seed(seed)
     generated = []
+    decoder = codecs.getincrementaldecoder("utf-8")("replace") if on_token else None
+    stopped = False
     for _ in range(max_new_tokens):
+        if cancelled is not None and cancelled():
+            stopped = True
+            break
         tokens = torch.tensor([ids + generated], dtype=torch.long, device=device)
         scores = model(tokens)[0, -1].cpu()
+        if not torch.isfinite(scores).all():
+            raise ValueError("Decoder produced invalid token scores")
+        if cancelled is not None and cancelled():
+            stopped = True
+            break
         scores[[SPECIAL["pad"], SPECIAL["bos"]]] = float("-inf")
         if temperature == 0:
             token = int(scores.argmax().item())
@@ -76,9 +90,14 @@ def generate(
             chosen = int(torch.multinomial((values / temperature).softmax(0), 1, generator=generator).item())
             token = chosen if options is None else int(options[chosen].item())
         generated.append(token)
+        if decoder is not None:
+            on_token(token, decoder.decode(tokenizer.decode_bytes([token], skip_special=True)))
         if token == SPECIAL["eos"]:
             break
-    return {
+    result = {
         "prompt": prompt, "completion": tokenizer.decode_bytes(generated, skip_special=True).decode("utf-8", "replace"),
-        "token_ids": generated, "stopped_at_eos": generated[-1] == SPECIAL["eos"],
+        "token_ids": generated, "stopped_at_eos": bool(generated and generated[-1] == SPECIAL["eos"]),
     }
+    if cancelled is not None:
+        result["cancelled"] = stopped
+    return result

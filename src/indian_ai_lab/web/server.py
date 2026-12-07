@@ -1,0 +1,441 @@
+"""Foreground HTTP service for ARJUN Chat and RUDRA Studio."""
+
+from __future__ import annotations
+
+import argparse
+import hmac
+import json
+import os
+import secrets
+import socket
+import threading
+import time
+import webbrowser
+from collections import defaultdict, deque
+from http import HTTPStatus
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from indian_ai_lab.hardware.memory_budget import ResourceBudgetExceeded
+from indian_ai_lab.utils.validation import atomic_write_json, get_project_root, load_json_config
+from indian_ai_lab.web.state import Workspace, bounded, key
+
+WEB_FILES = {"/": ("index.html", "text/html; charset=utf-8"),
+             "/app.css": ("app.css", "text/css; charset=utf-8"),
+             "/app.js": ("app.js", "text/javascript; charset=utf-8")}
+COOKIE = "arjun_session"
+MAX_BODY = 24_576
+
+
+class RateLimit(Exception):
+    pass
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 12
+
+    def __init__(self, workspace: Workspace, port: int) -> None:
+        self.workspace = workspace
+        self.login_secret = secrets.token_urlsafe(24)
+        self.control_secret = secrets.token_urlsafe(24)
+        self.sessions: dict[str, tuple[str, float]] = {}
+        self.rate = defaultdict(deque)
+        self.session_lock = threading.Lock()
+        self.slots = threading.BoundedSemaphore(12)
+        super().__init__(("127.0.0.1", port), Handler)
+        self.host = f"127.0.0.1:{self.server_port}"
+        self.url = f"http://{self.host}"
+
+    def process_request(self, request: socket.socket, address: tuple) -> None:
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request: socket.socket, address: tuple) -> None:
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.slots.release()
+
+    def limit(self, bucket: str, count: int, seconds: int) -> None:
+        now = time.monotonic()
+        with self.session_lock:
+            items = self.rate[bucket]
+            while items and now - items[0] >= seconds:
+                items.popleft()
+            if len(items) >= count:
+                raise RateLimit
+            items.append(now)
+
+    def session(self, cookie: str) -> str | None:
+        now = time.monotonic()
+        with self.session_lock:
+            item = self.sessions.get(cookie)
+            return item[0] if item and item[1] > now else None
+
+    def login(self) -> tuple[str, str]:
+        now = time.monotonic()
+        with self.session_lock:
+            self.sessions = {session: item for session, item in self.sessions.items() if now < item[1]}
+            if len(self.sessions) >= 16:
+                raise RateLimit
+            session, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+            self.sessions[session] = (csrf, now + 8 * 3600)
+        return session, csrf
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: Server
+
+    def setup(self) -> None:
+        super().setup()
+        self.connection.settimeout(6)
+
+    def log_message(self, *_args) -> None:
+        pass
+
+    def _headers(self, status: int, mime: str, size: int | None = None, cookie: str | None = None) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; "
+                         "connect-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
+        if size is not None:
+            self.send_header("Content-Length", str(size))
+        if cookie is not None:
+            self.send_header("Set-Cookie", f"{COOKIE}={cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800")
+        self.end_headers()
+
+    def _json(self, value, status: int = 200, cookie: str | None = None) -> None:
+        data = json.dumps(value, allow_nan=False).encode("utf-8")
+        self._headers(status, "application/json", len(data), cookie)
+        self.wfile.write(data)
+
+    def _body(self) -> dict:
+        if self.headers.get("Content-Type") != "application/json" or self.headers.get("Transfer-Encoding"):
+            raise ValueError("Expected a bounded JSON request")
+        sizes = self.headers.get_all("Content-Length", [])
+        if len(sizes) != 1 or not sizes[0].isdigit() or not 0 <= int(sizes[0]) <= MAX_BODY:
+            raise ValueError("Invalid request length")
+        request = json.loads(self.rfile.read(int(sizes[0])))
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        return request
+
+    def _csrf(self) -> str | None:
+        cookies = SimpleCookie(self.headers.get("Cookie", ""))
+        token = cookies.get(COOKIE)
+        return self.server.session(token.value) if token else None
+
+    def do_GET(self) -> None:
+        self._run(False)
+
+    def do_POST(self) -> None:
+        self._run(True)
+
+    def _run(self, writing: bool) -> None:
+        try:
+            if self.headers.get_all("Host", []) != [self.server.host]:
+                raise PermissionError
+            path = urlsplit(self.path)
+            if path.scheme or path.netloc or len(self.path) > 1200:
+                raise ValueError("Invalid local request")
+            if not writing and path.path in WEB_FILES:
+                filename, mime = WEB_FILES[path.path]
+                data = files("indian_ai_lab.web").joinpath("assets", filename).read_bytes()
+                self._headers(HTTPStatus.OK, mime, len(data))
+                self.wfile.write(data)
+                return
+            if not writing and path.path == "/appearance.css":
+                colors = self.server.workspace.colors
+                body = (f":root{{--gold:{colors['dark_accent']}}}"
+                        f":root[data-theme=light]{{--gold:{colors['light_accent']}}}").encode("ascii")
+                self._headers(200, "text/css", len(body))
+                self.wfile.write(body)
+                return
+            if writing and path.path == "/control/shutdown":
+                expected = f"Bearer {self.server.control_secret}"
+                if not _matches(self.headers.get("Authorization"), expected):
+                    raise PermissionError
+                self._json({"stopping": True})
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
+                return
+            related_site = self.headers.get("Sec-Fetch-Site")
+            if related_site in ("cross-site", "same-site") or (
+                writing and self.headers.get_all("Origin", []) != [self.server.url]
+            ):
+                raise PermissionError
+            self.server.limit("api", 240, 60)
+            if writing and path.path == "/api/login":
+                self.server.limit("login", 10, 60)
+                if not _matches(self._body().get("secret"), self.server.login_secret):
+                    raise PermissionError
+                session, csrf = self.server.login()
+                self._json({"csrf": csrf}, cookie=session)
+                return
+            csrf = self._csrf()
+            if csrf is None or (writing and not _matches(self.headers.get("X-CSRF-Token"), csrf)):
+                raise PermissionError
+            if writing:
+                self._post(path.path, self._body())
+            elif path.path == "/api/session":
+                self._json({"csrf": csrf})
+            else:
+                self._get(path.path, parse_qs(path.query, max_num_fields=8))
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            return
+        except PermissionError:
+            self._json({"error": "Access denied"}, 403)
+        except RateLimit:
+            self._json({"error": "Too many local requests. Try again shortly."}, 429)
+        except KeyError:
+            self._json({"error": "Requested local item is unavailable"}, 404)
+        except ResourceBudgetExceeded as exc:
+            self._json({"error": str(exc)}, 409)
+        except (ValueError, TypeError, RecursionError) as exc:
+            self._json({"error": str(exc)}, 400)
+        except RuntimeError as exc:
+            self._json({"error": str(exc)}, 409)
+        except OSError:
+            self._json({"error": "A local file or runtime resource is unavailable"}, 503)
+
+    def _get(self, path: str, query: dict) -> None:
+        state = self.server.workspace
+        if path == "/api/chats":
+            value = state.chat.list(query.get("q", [""])[0][:100])
+        elif path.startswith("/api/chat/"):
+            value = state.chat.detail(path.removeprefix("/api/chat/"))
+        elif path == "/api/models":
+            value = state.models()
+        elif path == "/api/studio":
+            value = state.telemetry()
+        elif path == "/api/cluster":
+            value = {"cluster": None}
+            cluster = self._cluster()
+            if cluster:
+                authority, admin, config = cluster
+                snapshot = authority.status(admin)
+                fields = ("cluster_id", "coordinator", "epoch", "round", "model_version", "checkpoint_status",
+                          "workers", "current_work", "last_round", "paused", "stopped")
+                value = {"cluster": {field: snapshot[field] for field in fields},
+                         "bytes": sum(snapshot["traffic"].values()), "mode": config["mode"]}
+        elif path == "/api/artifacts":
+            value = self._artifacts()
+        else:
+            raise KeyError
+        self._json(value)
+
+    def _post(self, path: str, data: dict) -> None:
+        state = self.server.workspace
+        if path == "/api/generate":
+            self.server.limit("generation", 20, 60)
+            self._generate(data)
+            return
+        if path == "/api/chat":
+            result = {"id": state.chat.create()}
+        elif path in ("/api/chat/rename", "/api/chat/delete"):
+            chat = key(data["id"])
+            with state.lock:
+                if state.generating == chat:
+                    raise RuntimeError("Wait for generation to stop")
+                if path.endswith("/rename"):
+                    state.chat.rename(chat, data["title"])
+                else:
+                    state.chat.delete(chat)
+            result = {}
+        elif path == "/api/generate/stop":
+            with state.lock:
+                if state.generating == key(data["id"]):
+                    state.cancel.set()
+            result = {}
+        elif path == "/api/tokenize":
+            from indian_ai_lab.tokenizer import ByteBPE
+
+            config, _ = state.configured(key(data["model"]))
+            raw = load_json_config(config)
+            tokenizer = ByteBPE.load(bounded(state.root, Path(raw["tokenizer_path"])), raw["tokenizer_fingerprint"])
+            if "ids" in data:
+                ids = data["ids"]
+                if (not isinstance(ids, list) or len(ids) > 4096
+                        or any(type(item) is not int or not 0 <= item < tokenizer.identity.vocab_size for item in ids)):
+                    raise ValueError("Token IDs exceed the tokenizer vocabulary or request limit")
+                result = {"ids": ids, "decoded": tokenizer.decode(ids, skip_special=True)}
+            else:
+                text = data["text"]
+                if not isinstance(text, str) or len(text.encode("utf-8")) > 4096:
+                    raise ValueError("Tokenizer input exceeds 4 KiB")
+                tokens = tokenizer.encode(text)
+                decoded = tokenizer.decode(tokens)
+                result = {"ids": tokens, "decoded": decoded, "exact_match": decoded == text}
+        elif path == "/api/training/start":
+            result = {"id": state.begin_training(data["model"], data["device"], data["steps"], data.get("resume"))}
+        elif path == "/api/training/stop":
+            state.stop_training()
+            result = {}
+        elif path.startswith("/api/cluster/"):
+            result = self._cluster_control(path.removeprefix("/api/cluster/"), data)
+        else:
+            raise KeyError
+        self._json(result)
+
+    def _cluster(self) -> tuple | None:
+        from indian_ai_lab.distributed.authority import Authority
+        from indian_ai_lab.distributed.runner import credentials
+
+        state = self.server.workspace
+        selection = state.directory / "cluster.json"
+        if not selection.is_file():
+            return None
+        config = load_json_config(selection)
+        if config.get("mode") not in ("local", "private") or not isinstance(config.get("run"), str):
+            raise ValueError("The cluster selection requires a supported mode and run directory")
+        root = bounded(state.root / "runs", state.root / "runs" / config["run"])
+        return Authority(root), credentials(root)["admin"], config
+
+    def _cluster_control(self, operation: str, data: dict) -> dict:
+        cluster = self._cluster()
+        if cluster is None:
+            raise KeyError
+        authority, admin, config = cluster
+        if operation in ("pause", "resume"):
+            authority.pause(admin, operation == "pause")
+        elif operation == "stop" and data.get("confirm") is True:
+            authority.stop(admin)
+        elif operation == "invite" and config["mode"] == "private":
+            return {"invitation": authority.invite(admin, data["node"], data["peer"], 600)}
+        elif operation == "revoke" and config["mode"] == "private" and data.get("confirm") is True:
+            authority.revoke(admin, data["node"])
+        elif operation == "transfer" and config["mode"] == "local" and data.get("confirm") is True:
+            from indian_ai_lab.distributed.training import integer
+
+            epoch = integer(data["epoch"], 1, 2**63 - 1)
+            step = integer(data["round"], 1, 1000)
+            return authority.prepare(admin, data["target"], expected_epoch=epoch, expected_round=step)
+        else:
+            raise ValueError("Unsupported cluster action or confirmation missing")
+        return {}
+
+    def _artifacts(self) -> dict:
+        from collections import Counter
+
+        from indian_ai_lab.data_factory.universal import UniversalDataset
+
+        state = self.server.workspace
+        approved = []
+        for item in state.models():
+            if not item["available"]:
+                continue
+            config, _ = state.configured(item["id"])
+            raw = load_json_config(config)
+            dataset = bounded(state.root, Path(raw["dataset_path"]))
+            manifest = UniversalDataset(dataset, raw["dataset_fingerprint"]).manifest
+            counts = Counter()
+            for shard in manifest["shards"]:
+                counts[f"{shard['purpose']}/{shard['split']}"] += shard["records"]
+            approved.append({"id": item["id"], "name": manifest["dataset_id"], "version": manifest["version"],
+                             "dataset": raw["dataset_fingerprint"], "tokenizer": raw["tokenizer_fingerprint"],
+                             "manifest": "Verified manifest fingerprint", "statistics": counts,
+                             "sources": [{key: source[key] for key in ("source_id", "license_id", "purpose", "split")}
+                                         for source in manifest["sources"]]})
+        reports = {}
+        for phase, filename in (("Phase 04", "reports/phase04/phase04_summary.json"),
+                                ("Phase 05", "reports/phase05/phase05_summary.json")):
+            path = state.root / filename
+            if path.is_file() and path.stat().st_size < 64 * 1024:
+                data = load_json_config(path)
+                reports[phase] = {key: data[key] for key in ("gates", "resources", "test_summary", "model")
+                                  if key in data}
+        return {"datasets": approved, "reports": reports}
+
+    def _generate(self, data: dict) -> None:
+        state = self.server.workspace
+        chat = key(data["id"])
+        model_id = key(data["model"])
+        detail = state.chat.detail(chat)
+        prompt = data.get("prompt", "")
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt.encode("utf-8")) > 4096:
+            raise ValueError("Prompt must contain text and fit within 4 KiB")
+        regenerate = data.get("regenerate", False)
+        if type(regenerate) is not bool:
+            raise ValueError("Invalid regeneration setting")
+        if regenerate:
+            last_prompt = next((message["text"] for message in reversed(detail["messages"]) if message["role"] == "user"), None)
+            if last_prompt != prompt:
+                raise ValueError("Regeneration must use the conversation's last prompt")
+        options = {"max_new_tokens": data["max_new_tokens"], "temperature": data["temperature"],
+                   "top_k": data["top_k"], "seed": data["seed"]}
+        if type(options["max_new_tokens"]) is not int or not 1 <= options["max_new_tokens"] <= 128:
+            raise ValueError("Maximum new tokens must be between 1 and 128")
+        if len(detail["messages"]) >= 200:
+            raise ValueError("Conversation message limit reached")
+
+        def emit(kind: str, **values) -> None:
+            self.wfile.write(json.dumps({"type": kind, **values}, allow_nan=False).encode("utf-8") + b"\n")
+            self.wfile.flush()
+
+        with state.generation(chat, model_id) as (model, tokenizer):
+            from indian_ai_lab.training.generation import generate
+
+            self._headers(200, "application/x-ndjson")
+            emit("started")
+            try:
+                result = generate(model, tokenizer, prompt, **options, cancelled=state.cancel.is_set,
+                                  on_token=lambda token, text: emit("token", token=token, text=text))
+                state.chat.append(chat, prompt, model_id, result, regenerate)
+                emit("complete", completion=result["completion"], stopped=result["cancelled"],
+                     tokens=len(result["token_ids"]))
+            except (ValueError, RuntimeError) as exc:
+                emit("error", error=str(exc) if isinstance(exc, ValueError) else "Local inference failed")
+            except OSError:
+                state.cancel.set()
+
+
+def _matches(actual: object, expected: str) -> bool:
+    return isinstance(actual, str) and actual.isascii() and hmac.compare_digest(actual, expected)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project-root", type=Path, default=get_project_root())
+    parser.add_argument("--state-root", type=Path)
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--open-browser", action="store_true")
+    parser.add_argument("--studio", action="store_true")
+    args = parser.parse_args()
+    state = Workspace(args.project_root, args.state_root)
+    control = state.directory / "control.secret"
+    from indian_ai_lab.phase04_cli import run_writer
+
+    with run_writer(state.directory / "service.lock"), Server(state, args.port) as server:
+        atomic_write_json(control, {"url": server.url, "token": server.control_secret, "pid": os.getpid()})
+        print(f"ARJUN Chat and RUDRA Studio at {server.url}", flush=True)
+        print(f"Local sign-in key: {server.login_secret}", flush=True)
+        if args.open_browser:
+            webbrowser.open(server.url + ("/#studio" if args.studio else "/"))
+        try:
+            server.serve_forever(poll_interval=0.25)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            state.cancel.set()
+            state.stop_training()
+            if state.job is not None and state.job.process.poll() is None:
+                print("Waiting for the current training step to commit.", flush=True)
+                state.job.process.wait()
+            control.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    main()

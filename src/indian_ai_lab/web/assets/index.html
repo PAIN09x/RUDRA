@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TEAM HIND · ARJUN and RUDRA Studio</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/appearance.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true">H</span><span>TEAM HIND</span></div>
+    <nav aria-label="Application">
+      <a href="#chat" id="nav-chat">ARJUN Chat</a>
+      <a href="#studio" id="nav-studio">RUDRA Studio</a>
+    </nav>
+    <button id="theme" type="button">Light mode</button>
+  </header>
+  <main id="login">
+    <form class="login card" id="login-form">
+      <h1>Local sign-in</h1>
+      <p>Enter the sign-in key printed by the ARJUN launcher.</p>
+      <label>Sign-in key<input name="secret" type="password" autocomplete="off" required></label>
+      <button class="primary" type="submit">Sign in</button>
+      <p id="login-error" role="alert"></p>
+    </form>
+  </main>
+  <main id="workspace" hidden>
+    <section id="chat-view" class="chat">
+      <aside id="history-panel" aria-label="Conversation history">
+        <button id="new-chat" class="primary">New conversation</button>
+        <label class="search">Search history<input id="search" type="search" maxlength="100"></label>
+        <div id="history"></div>
+      </aside>
+      <article class="conversation">
+        <div class="conversation-top">
+          <button id="history-toggle" aria-expanded="true" aria-controls="history-panel">History</button>
+          <label class="pick">Checkpoint<select id="models"></select></label>
+          <button id="information" type="button" aria-controls="model-dialog">Model info</button>
+        </div>
+        <div id="messages" class="messages" role="log" aria-label="Conversation">
+          <div id="intro"><p class="overline">EXPERIMENTAL BASE COMPLETION</p><h1>ARJUN</h1>
+            <p>Send a prompt to continue it with the local model. Saved conversations stay on this computer. Only the current prompt goes to the model.</p></div>
+        </div>
+        <div class="composer-area">
+          <form id="composer" class="composer">
+            <label for="prompt">Your prompt</label>
+            <textarea id="prompt" rows="3" maxlength="4096" placeholder="Begin a passage for ARJUN to continue"></textarea>
+            <div class="composer-actions">
+              <button id="settings" type="button">Generation settings</button>
+              <button id="regenerate" type="button" hidden>Regenerate</button>
+              <button id="stop" type="button" hidden>Stop</button>
+              <button id="send" class="primary" type="submit">Send</button>
+            </div>
+          </form>
+          <p id="chat-status" class="hint" role="status" aria-live="polite">Enter to send · Shift+Enter for a new line</p>
+        </div>
+      </article>
+    </section>
+    <section id="studio-view" class="studio" hidden>
+      <header class="studio-title"><p class="overline">LOCAL WORKSPACE</p><h1>RUDRA Studio</h1></header>
+      <nav id="studio-nav" aria-label="Studio sections">
+        <button data-tab="Overview">Overview</button><button data-tab="Training">Training</button>
+        <button data-tab="Workers">Workers</button><button data-tab="Datasets">Datasets</button>
+        <button data-tab="Tokenizer">Tokenizer</button><button data-tab="Models">Models</button>
+        <button data-tab="Research">Research</button><button data-tab="Reports">Reports</button>
+      </nav>
+      <section id="studio-content" aria-live="off"></section>
+      <p id="studio-status" role="status"></p>
+    </section>
+  </main>
+  <dialog id="model-dialog"><h2>Checkpoint information</h2><dl id="model-info"></dl>
+    <p class="hint">Web search, images, files, voice, tools and code execution are unavailable.</p>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+  <dialog id="settings-dialog"><form method="dialog"><h2>Generation settings</h2>
+    <label>Temperature<input id="temperature" type="number" min="0" max="10" step="0.0001" value="0" required></label>
+    <label>Top-k<input id="top-k" type="number" min="0" max="4094" value="0" required></label>
+    <label>Maximum new tokens<input id="tokens" type="number" min="1" max="128" value="32" required></label>
+    <label>Seed<input id="seed" type="number" min="0" max="9007199254740991" value="0" required></label>
+    <button class="primary">Done</button>
+  </form></dialog>
+</body>
+</html>

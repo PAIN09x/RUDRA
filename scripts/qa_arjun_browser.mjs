@@ -1,0 +1,233 @@
+// Run the production UI against a real checkpoint using Chromium DevTools.
+import {spawn} from "node:child_process";
+import {existsSync} from "node:fs";
+import {mkdir, readFile, writeFile} from "node:fs/promises";
+import path from "node:path";
+import process from "node:process";
+import {setTimeout as wait} from "node:timers/promises";
+
+const [executable, destination] = process.argv.slice(2);
+if (!executable || !destination || !existsSync(executable)) {
+  throw new Error("Supply the Chromium executable and a new directory under runs/.");
+}
+const output = path.resolve(destination);
+await mkdir(output);
+const profile = path.join(output, "browser-profile");
+await mkdir(profile);
+const service = spawn(path.resolve(".venv/Scripts/python.exe"), [
+  "-m", "indian_ai_lab.web.server", "--project-root", process.cwd(), "--state-root", path.join(output, "server"),
+], {windowsHide: true});
+let startup = "";
+let serviceError = "";
+service.stdout.on("data", (bytes) => { startup += bytes.toString(); });
+service.stderr.on("data", (bytes) => { serviceError += bytes.toString().slice(0, 3000); });
+const control = path.join(output, "server", "control.secret");
+let browser;
+let ws;
+
+async function until(operation, limit = 18000) {
+  const deadline = Date.now() + limit;
+  while (Date.now() < deadline) {
+    const answer = await operation();
+    if (answer) return answer;
+    await wait(125);
+  }
+  throw new Error("Browser QA operation timed out.");
+}
+
+try {
+  const url = await until(() => {
+    if (service.exitCode !== null) throw new Error(serviceError || "Local service did not start.");
+    return startup.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+  });
+  const login = await until(() => startup.match(/Local sign-in key: ([A-Za-z0-9_-]+)/)?.[1]);
+  const httpLogin = await fetch(url + "/api/login", {
+    method: "POST", headers: {"Content-Type": "application/json", Origin: url},
+    body: JSON.stringify({secret: login}),
+  });
+  if (!httpLogin.ok) throw new Error("QA sign-in failed.");
+  const session = await httpLogin.json();
+  const cookie = httpLogin.headers.get("set-cookie").split(";", 1)[0];
+  const headers = {
+    "Content-Type": "application/json", Origin: url, Cookie: cookie, "X-CSRF-Token": session.csrf,
+  };
+  const read = async (route) => {
+    const response = await fetch(url + route, {headers});
+    const value = await response.json();
+    if (!response.ok) throw new Error(value.error);
+    return value;
+  };
+  const post = async (route, data) => {
+    const response = await fetch(url + route, {method: "POST", headers, body: JSON.stringify(data)});
+    const value = await response.json();
+    if (!response.ok) throw new Error(value.error);
+    return value;
+  };
+  let training = null;
+  if (process.argv.includes("--training")) {
+    const scheduled = await post("/api/training/start", {model: "phase04_cpu", device: "cpu", steps: 24});
+    await post("/api/training/stop", {});
+    const stopped = await until(async () => {
+      const state = await read("/api/studio");
+      if (state.activity.exit_code === null) return null;
+      const info = state.runs.find((item) => item.id === scheduled.id);
+      if (!info?.checkpoint) throw new Error("Graceful training stop produced no committed checkpoint.");
+      return info.metrics.step;
+    }, 50000);
+    await post("/api/training/start", {
+      model: "phase04_cpu", device: "cpu", steps: stopped + 1, resume: scheduled.id,
+    });
+    const resumed = await until(async () => {
+      const state = await read("/api/studio");
+      if (state.activity.exit_code === null) return null;
+      const info = state.runs.find((item) => item.id === scheduled.id);
+      if (info?.metrics.step !== stopped + 1) throw new Error("Resume did not commit the next step.");
+      return {stopped_at: stopped, resumed_to: info.metrics.step, metrics: info.metrics};
+    }, 50000);
+    training = resumed;
+  }
+  const initial = await fetch(url + "/api/studio", {headers}).then((response) => response.json());
+  const prompt = "The village library";
+  const chat = await fetch(url + "/api/chat", {method: "POST", headers, body: "{}"}).then((response) => response.json());
+  const completion = await fetch(url + "/api/generate", {
+    method: "POST", headers,
+    body: JSON.stringify({
+      id: chat.id, model: "phase04_cpu", prompt, max_new_tokens: 20, temperature: 0, top_k: 0, seed: 101,
+    }),
+  });
+  if (!completion.ok) throw new Error((await completion.json()).error);
+  const events = (await completion.text()).trim().split("\n").map(JSON.parse);
+  const generated = events.find((event) => event.type === "complete");
+  if (!generated || !events.some((event) => event.type === "token")) throw new Error("No actual stream completed.");
+  const warm = await fetch(url + "/api/studio", {headers}).then((response) => response.json());
+  const cancelChat = await post("/api/chat", {});
+  const pendingGeneration = await fetch(url + "/api/generate", {
+    method: "POST", headers,
+    body: JSON.stringify({
+      id: cancelChat.id, model: "phase04_cpu", prompt, max_new_tokens: 110, temperature: 0, top_k: 0, seed: 101,
+    }),
+  });
+  const streaming = pendingGeneration.body.getReader();
+  const firstPiece = await streaming.read();
+  await post("/api/generate/stop", {id: cancelChat.id});
+  const chunks = [Buffer.from(firstPiece.value)];
+  for (;;) {
+    const piece = await streaming.read();
+    if (piece.done) break;
+    chunks.push(Buffer.from(piece.value));
+  }
+  const stoppedGeneration = Buffer.concat(chunks).toString("utf8").trim().split("\n").map(JSON.parse)
+    .find((event) => event.type === "complete");
+  if (!stoppedGeneration?.stopped || stoppedGeneration.tokens >= 110) throw new Error("Stop did not cancel generation.");
+  await post("/api/chat/delete", {id: cancelChat.id});
+
+  browser = spawn(executable, [
+    "--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
+    "--disable-background-networking", "--disable-extensions", "--mute-audio", "--no-first-run",
+    "--no-default-browser-check", "--user-data-dir=" + profile, "about:blank",
+  ], {windowsHide: true, stdio: "ignore"});
+  const debugPort = await until(async () => {
+    if (browser.exitCode !== null) throw new Error("Chromium exited before opening its localhost control socket.");
+    try { return (await readFile(path.join(profile, "DevToolsActivePort"), "utf8")).split(/\r?\n/)[0]; }
+    catch { return null; }
+  });
+  const target = await fetch("http://127.0.0.1:" + debugPort + "/json/list").then((response) => response.json());
+  ws = new WebSocket(target.find((item) => item.type === "page").webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener("open", resolve, {once: true});
+    ws.addEventListener("error", reject, {once: true});
+  });
+  const pending = new Map();
+  let sequence = 0;
+  ws.addEventListener("message", ({data}) => {
+    const message = JSON.parse(data);
+    const handler = pending.get(message.id);
+    if (handler) {
+      pending.delete(message.id);
+      if (message.error) handler.reject(new Error(message.error.message));
+      else handler.resolve(message.result);
+    }
+  });
+  function cdp(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const id = ++sequence;
+      pending.set(id, {resolve, reject});
+      ws.send(JSON.stringify({id, method, params}));
+      const timeout = setTimeout(() => {
+        if (pending.delete(id)) reject(new Error("DevTools timed out: " + method));
+      }, 12000);
+      timeout.unref();
+    });
+  }
+  async function evaluate(expression) {
+    const value = await cdp("Runtime.evaluate", {expression, awaitPromise: true, returnByValue: true});
+    if (value.exceptionDetails) throw new Error("UI assertion failed: " + expression.slice(0, 200));
+    return value.result.value;
+  }
+  await cdp("Page.enable");
+  await cdp("Page.navigate", {url});
+  await until(() => evaluate("document.readyState === 'complete' && typeof api === 'function'"));
+  await evaluate("document.querySelector('[name=secret]').value=" + JSON.stringify(login) +
+                 ";document.querySelector('#login-form').requestSubmit()");
+  await until(async () => {
+    const error = await evaluate("document.querySelector('#login-error').textContent");
+    if (error) throw new Error("Browser login: " + error);
+    return evaluate("document.querySelectorAll('.history-item').length > 0");
+  });
+  await evaluate("document.querySelector('.history-item button').click()");
+  await until(() => evaluate("document.querySelector('.message.model p')?.textContent.length > 0"));
+  await evaluate("document.querySelector('#information').click()");
+  await until(() => evaluate("document.querySelector('#model-info').innerText.includes('705408')"));
+  await evaluate("document.querySelector('#model-dialog').close()");
+
+  async function screenshot(name, width, height) {
+    const mobile = width <= 700;
+    await cdp("Emulation.setDeviceMetricsOverride", {width, height, deviceScaleFactor: 1, mobile});
+    if (mobile) await evaluate("document.querySelector('#history-panel').hidden=true");
+    await wait(250);
+    if (await evaluate("document.documentElement.scrollWidth > innerWidth + 1")) throw new Error("Viewport overflow.");
+    const image = await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false});
+    await writeFile(path.join(output, name + ".png"), Buffer.from(image.data, "base64"));
+  }
+  await screenshot("arjun-1920x1080", 1920, 1080);
+  await evaluate("document.querySelector('#theme').click()");
+  await until(() => evaluate("document.documentElement.dataset.theme === 'light'"));
+  await screenshot("arjun-1366x768-light", 1366, 768);
+  await evaluate("document.querySelector('#nav-studio').click()");
+  await until(() => evaluate("document.querySelector('#studio-content').innerText.includes('Available RAM')"));
+  await screenshot("studio-tablet-820x1180", 820, 1180);
+  for (const name of ["Training", "Workers", "Datasets", "Models", "Research", "Reports"]) {
+    await evaluate("document.querySelector('button[data-tab=" + name + "]').click()");
+    await until(() => evaluate("Boolean(document.querySelector('#studio-content').children.length)"));
+  }
+  await evaluate("document.querySelector('button[data-tab=Tokenizer]').click()");
+  await until(() => evaluate("Boolean(document.querySelector('#studio-content textarea'))"));
+  await evaluate("document.querySelector('#studio-content textarea').value='Hindi हिन्दी';" +
+                 "document.querySelector('#studio-content button').click()");
+  await until(() => evaluate("document.querySelector('#studio-content pre').innerText.includes('true')"));
+  await evaluate("document.querySelector('#nav-chat').click()");
+  await screenshot("arjun-mobile-390x844", 390, 844);
+  await writeFile(path.join(output, "browser-qa.json"), JSON.stringify({
+    browser: (await cdp("Browser.getVersion")).product,
+    checkpoints: ["sign-in", "history replay", "model information", "theme", "Studio navigation", "tokenizer round trip"],
+    prompt, completion: generated.completion, tokens: generated.tokens, cancellation: stoppedGeneration.tokens,
+    training,
+    before_inference: initial.resources, after_inference: warm.resources,
+  }, null, 2));
+  console.log("Browser QA passed. Screenshots and measured results saved in " + output);
+} finally {
+  if (browser?.exitCode === null) browser.kill();
+  ws?.close();
+  if (service.exitCode === null && existsSync(control)) {
+    const state = JSON.parse(await readFile(control, "utf8"));
+    if (startup.includes(state.url)) {
+      await fetch(state.url + "/control/shutdown", {
+        method: "POST", headers: {Authorization: "Bearer " + state.token},
+      }).catch(() => {});
+    }
+  }
+  if (service.exitCode === null) {
+    await Promise.race([new Promise((resolve) => service.once("exit", resolve)), wait(4000)]);
+    if (service.exitCode === null) service.kill();
+  }
+}

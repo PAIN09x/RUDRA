@@ -1,0 +1,575 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const node = (tag, text = "", css = "") => {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  if (css) element.className = css;
+  return element;
+};
+const action = (title, handler, css = "") => {
+  const button = node("button", title, css);
+  button.type = "button";
+  button.addEventListener("click", handler);
+  return button;
+};
+
+let csrf = "";
+let active = null;
+let catalog = [];
+let streaming = false;
+let tab = "Overview";
+let refresh;
+let searchTimer;
+let currentMessages = [];
+let modelDisplay = "ARJUN";
+const intro = $("intro").cloneNode(true);
+const compact = matchMedia("(max-width:700px)");
+
+async function api(path, body, raw = false) {
+  const options = body === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": csrf},
+    body: JSON.stringify(body)
+  };
+  const response = await fetch(path, options);
+  if (!response.ok) {
+    const reason = await response.json().catch(() => ({}));
+    throw new Error(reason.error || "The local service did not complete the request.");
+  }
+  return raw ? response : response.json();
+}
+
+function status(id, text, failed = false) {
+  const target = $(id);
+  target.textContent = text;
+  target.dataset.error = String(failed);
+}
+
+function toggleHistory(show) {
+  $("history-panel").hidden = !show;
+  $("history-toggle").setAttribute("aria-expanded", String(show));
+  $("chat-view").classList.toggle("collapsed", !show);
+}
+
+function theme(value) {
+  document.documentElement.dataset.theme = value;
+  localStorage.setItem("arjun-theme", value);
+  $("theme").textContent = value === "dark" ? "Light mode" : "Dark mode";
+}
+
+function chooseModels(select, keep) {
+  select.replaceChildren();
+  for (const item of catalog) {
+    const option = node("option", item.id + " · " + item.checkpoint + (item.available ? "" : " · unavailable"));
+    option.value = item.id;
+    option.disabled = !item.available;
+    select.append(option);
+  }
+  if (catalog.some((item) => item.id === keep && item.available)) select.value = keep;
+}
+
+async function models() {
+  const chosen = $("models").value;
+  catalog = await api("/api/models");
+  modelDisplay = catalog[0]?.display_name || "ARJUN";
+  $("nav-chat").textContent = modelDisplay + " Chat";
+  intro.querySelector("h1").textContent = modelDisplay;
+  $("intro")?.querySelector("h1")?.replaceChildren(modelDisplay);
+  chooseModels($("models"), chosen);
+}
+
+function fields(target, entries) {
+  target.replaceChildren();
+  for (const [title, value] of Object.entries(entries)) {
+    target.append(node("dt", title), node("dd", value === undefined || value === null ? "Unavailable" : String(value)));
+  }
+}
+
+function displayModel() {
+  const item = catalog.find((candidate) => candidate.id === $("models").value);
+  if (!item) return;
+  fields($("model-info"), {
+    Model: item.display_name, Architecture: item.architecture, Parameters: item.parameters,
+    "Verified step": item.verified_step, Generation: item.checkpoint, "Context limit": item.context,
+    Tokenizer: item.tokenizer, Device: item.device, Status: item.status
+  });
+  $("model-dialog").showModal();
+}
+
+async function loadHistory() {
+  const chats = await api("/api/chats?q=" + encodeURIComponent($("search").value));
+  $("history").replaceChildren();
+  for (const chat of chats) {
+    const line = node("div", "", "history-item");
+    const open = action(chat.title, () => guarded(() => openChat(chat.id)));
+    if (chat.id === active) open.setAttribute("aria-current", "true");
+    const menu = action("Manage", () => manage(chat));
+    menu.setAttribute("aria-label", "Manage conversation " + chat.title);
+    line.append(open, menu);
+    $("history").append(line);
+  }
+  if (!chats.length) $("history").append(node("p", $("search").value ? "No matching conversations." : "No saved conversations."));
+}
+
+function manage(chat) {
+  const dialog = node("dialog");
+  const name = node("input");
+  name.value = chat.title;
+  name.maxLength = 100;
+  const label = node("label", "Conversation name");
+  label.append(name);
+  dialog.append(node("h2", "Manage conversation"), label,
+    action("Save name", () => guarded(async () => {
+      await api("/api/chat/rename", {id: chat.id, title: name.value});
+      dialog.close();
+      await loadHistory();
+    })),
+    action("Delete conversation", () => guarded(async () => {
+      if (!window.confirm("Delete this conversation and its messages?")) return;
+      await api("/api/chat/delete", {id: chat.id});
+      if (active === chat.id) clearChat();
+      dialog.close();
+      await loadHistory();
+    })),
+    action("Cancel", () => dialog.close()));
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+function message(role, content, copy = false) {
+  const card = node("div", "", "message " + role);
+  const text = node("p", content);
+  card.append(node("span", role === "user" ? "Your prompt" : modelDisplay, "tag"), text);
+  if (copy && role === "model") {
+    card.append(action("Copy response", async () => {
+      try {
+        await navigator.clipboard.writeText(content);
+        status("chat-status", "Response copied.");
+      } catch {
+        status("chat-status", "Clipboard access unavailable.", true);
+      }
+    }));
+  }
+  $("messages").append(card);
+  $("messages").scrollTop = $("messages").scrollHeight;
+  return text;
+}
+
+function clearChat() {
+  active = null;
+  currentMessages = [];
+  $("messages").replaceChildren(intro.cloneNode(true));
+  $("regenerate").hidden = true;
+}
+
+async function showChat(id) {
+  const chat = await api("/api/chat/" + id);
+  if (active !== id) return;
+  $("messages").replaceChildren();
+  currentMessages = chat.messages;
+  if (currentMessages.length) {
+    for (const item of currentMessages) message(item.role, item.text, true);
+  } else {
+    $("messages").append(intro.cloneNode(true));
+  }
+  $("regenerate").hidden = !currentMessages.some((item) => item.role === "user");
+}
+
+async function openChat(id) {
+  if (streaming) throw new Error("Wait for generation to finish or stop it.");
+  active = id;
+  await showChat(id);
+  await loadHistory();
+  if (compact.matches) toggleHistory(false);
+}
+
+async function newChat() {
+  if (streaming) throw new Error("Wait for generation to finish or stop it.");
+  const {id} = await api("/api/chat", {});
+  await openChat(id);
+  $("prompt").focus();
+}
+
+function generationSettings() {
+  const inputs = ["tokens", "temperature", "top-k", "seed"].map($);
+  if (inputs.some((input) => !input.checkValidity())) throw new Error("Review the generation settings.");
+  const [max_new_tokens, temperature, top_k, seed] = inputs.map((input) => input.valueAsNumber);
+  return {max_new_tokens, temperature, top_k, seed};
+}
+
+async function runGeneration(regenerate = false) {
+  if (streaming) return;
+  const input = $("prompt");
+  const prompt = regenerate ? currentMessages.findLast((item) => item.role === "user")?.text : input.value;
+  if (!prompt?.trim()) return;
+  const model = $("models").value;
+  if (!model) throw new Error("No approved checkpoint is available.");
+  const settings = generationSettings();
+  if (!active) await newChat();
+  const id = active;
+  streaming = true;
+  $("send").disabled = true;
+  $("regenerate").disabled = true;
+  $("stop").hidden = false;
+  $("stop").disabled = true;
+  if ($("messages").firstElementChild?.id === "intro") $("messages").replaceChildren();
+  if (!regenerate) message("user", prompt);
+  const completion = message("model", "");
+  status("chat-status", "Loading the checkpoint and generating…");
+  let completed = false;
+  try {
+    const response = await api("/api/generate", {id, model, prompt, regenerate, ...settings}, true);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream: true});
+      let boundary;
+      while ((boundary = buffer.indexOf("\n")) >= 0) {
+        const item = JSON.parse(buffer.slice(0, boundary));
+        buffer = buffer.slice(boundary + 1);
+        if (item.type === "started") $("stop").disabled = false;
+        if (item.type === "token") completion.textContent += item.text;
+        if (item.type === "error") throw new Error(item.error);
+        if (item.type === "complete") {
+          completion.textContent = item.completion;
+          completed = true;
+          status("chat-status", (item.stopped ? "Stopped" : "Generated") + " · " + item.tokens + " tokens");
+        }
+        $("messages").scrollTop = $("messages").scrollHeight;
+      }
+    }
+    if (!completed) throw new Error("The local generation stream ended before completion.");
+    if (!regenerate) input.value = "";
+  } finally {
+    streaming = false;
+    $("send").disabled = false;
+    $("regenerate").disabled = false;
+    $("stop").hidden = true;
+    await showChat(id);
+    await loadHistory();
+    await models();
+  }
+}
+
+function card(title, body, extra) {
+  const panel = node("article", "", "card");
+  panel.append(node("h2", title), node("p", body, "value"));
+  if (extra) panel.append(node("p", extra));
+  return panel;
+}
+
+function cardGrid(content, ...cards) {
+  const grid = node("div", "", "cards");
+  grid.append(...cards);
+  content.append(grid);
+}
+
+function ask(field, input) {
+  const label = node("label", field);
+  label.append(input);
+  return label;
+}
+
+async function telemetryPanel(content, selected) {
+  const data = await api("/api/studio");
+  if (tab !== selected || $("studio-view").hidden) return;
+  const resources = data.resources;
+  if (selected === "Overview") {
+    content.replaceChildren();
+    cardGrid(content, card("CPU utilization", resources.cpu_percent.toFixed(1) + "%",
+      (resources.logical_cpus ?? "Unknown") + " logical CPUs · Live"),
+      card("Available RAM", resources.ram_available_mib.toFixed(0) + " MiB", "Live"),
+      card("Web process", resources.server_rss_mib.toFixed(1) + " MiB",
+        "Process tree " + resources.tree_rss_mib.toFixed(1) + " MiB"),
+      card("GPU", resources.gpu?.name || "Unavailable",
+        resources.gpu?.vram_total_mb ? resources.gpu.vram_used_mb + " / " + resources.gpu.vram_total_mb
+          + " MiB VRAM · " + (resources.gpu.temperature_c ?? "Unavailable") + " °C" : "Live GPU telemetry unavailable"));
+    const run = data.runs.find((item) => item.id === data.activity.training);
+    if (run) {
+      const table = node("dl");
+      fields(table, {"Training run": run.id, Step: run.metrics.step, "Training loss": run.metrics.train_loss,
+        "Validation loss": run.metrics.val_loss, "Tokens/s": run.metrics.tokens_per_sec, Checkpoint: run.checkpoint ? "Recorded" : "Pending"});
+      content.append(table);
+    } else {
+      content.append(node("p", "No Studio training run is active."));
+    }
+  } else {
+    const list = $("training-runs");
+    if (!list) return;
+    list.replaceChildren();
+    for (const run of data.runs) {
+      const panel = card(run.id, run.metrics.step === undefined ? "Awaiting metrics" : "Step " + run.metrics.step);
+      const info = node("dl");
+      fields(info, {"Train loss": run.metrics.train_loss, "Validation loss": run.metrics.val_loss,
+        "Tokens/s": run.metrics.tokens_per_sec, Checkpoint: run.checkpoint ? "Recorded" : "Pending"});
+      panel.append(info);
+      if (run.checkpoint) {
+        panel.append(action("Resume verified checkpoint", () => studioAction(async () => {
+          const settings = $("training-form").elements;
+          await api("/api/training/start", {resume: run.id, model: settings.namedItem("model").value,
+            device: settings.namedItem("device").value, steps: settings.namedItem("steps").valueAsNumber});
+          status("studio-status", "Resume requested.");
+        })));
+      }
+      if (run.log) {
+        const detail = node("details");
+        detail.append(node("summary", "Local run log"), node("pre", run.log));
+        panel.append(detail);
+      }
+      list.append(panel);
+    }
+    if (!data.runs.length) list.append(node("p", "Studio has no recorded training runs."));
+  }
+}
+
+function trainingForm(content) {
+  const form = node("form", "", "card form-grid");
+  form.id = "training-form";
+  const model = node("select");
+  model.name = "model";
+  chooseModels(model);
+  const device = node("select");
+  device.name = "device";
+  for (const value of ["cpu", "cuda"]) {
+    const item = node("option", value.toUpperCase());
+    item.value = value;
+    device.append(item);
+  }
+  const steps = node("input");
+  steps.name = "steps";
+  steps.type = "number";
+  steps.min = "1";
+  steps.max = "24";
+  steps.value = "3";
+  steps.required = true;
+  const launch = node("button", "Start bounded run", "primary");
+  form.append(ask("Model configuration, dataset and tokenizer", model), ask("Device", device),
+    ask("Stop at optimizer step", steps), launch,
+    action("Graceful stop", () => studioAction(async () => {
+      await api("/api/training/stop", {});
+      status("studio-status", "Stop requested at the next committed step.");
+    })));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    studioAction(async () => {
+      const run = await api("/api/training/start", {model: model.value, device: device.value, steps: steps.valueAsNumber});
+      status("studio-status", "Started " + run.id);
+    });
+  });
+  const list = node("div");
+  list.id = "training-runs";
+  content.append(form, list);
+}
+
+function tokenizerPanel(content) {
+  const form = node("div", "", "card form-grid");
+  const model = node("select");
+  chooseModels(model);
+  const input = node("textarea");
+  input.rows = 4;
+  const result = node("pre");
+  form.append(ask("Approved tokenizer", model), ask("Text or numeric token IDs", input),
+    action("Encode and verify round trip", () => studioAction(async () => {
+      const data = await api("/api/tokenize", {model: model.value, text: input.value});
+      result.textContent = JSON.stringify(data, null, 2);
+    }), "primary"),
+    action("Decode token IDs", () => studioAction(async () => {
+      const ids = JSON.parse(input.value);
+      const data = await api("/api/tokenize", {model: model.value, ids});
+      result.textContent = JSON.stringify(data, null, 2);
+    })), result);
+  content.append(form);
+}
+
+function workerPanel(content, data) {
+  if (!data.cluster) {
+    content.append(card("Worker network", "Unavailable", "Configure a local cluster for Studio monitoring."));
+    return;
+  }
+  const cluster = data.cluster;
+  const info = node("dl");
+  fields(info, {Cluster: cluster.cluster_id, Coordinator: cluster.coordinator,
+    Epoch: cluster.epoch, Round: cluster.round, "Model version": cluster.model_version,
+    Checkpoint: cluster.checkpoint_status, "Communication bytes": data.bytes,
+    "Assigned slots": cluster.current_work.assigned, "Completed slots": cluster.current_work.completed,
+    "Last training loss": cluster.last_round?.loss, Scheduling: cluster.stopped ? "Stopped" : cluster.paused ? "Paused" : "Active"});
+  content.append(info);
+  for (const worker of cluster.workers) {
+    content.append(card(worker.node, worker.connected ? "Connected" : "Disconnected",
+      worker.device.toUpperCase() + " · " + worker.task));
+  }
+  content.append(action("Refresh workers", () => studioAction(renderStudio)));
+  if (cluster.stopped) return;
+  const controls = node("div", "", "card form-grid");
+  const adjust = (operation, values) => studioAction(async () => {
+    const result = await api("/api/cluster/" + operation, values);
+    if (result.invitation) {
+      const dialog = node("dialog");
+      dialog.append(node("h2", "One-time worker invitation"), node("pre", result.invitation),
+        action("Close", () => dialog.close()));
+      dialog.addEventListener("close", () => dialog.remove());
+      document.body.append(dialog);
+      dialog.showModal();
+      return;
+    }
+    await renderStudio();
+  });
+  controls.append(action(cluster.paused ? "Resume scheduling" : "Pause scheduling",
+    () => adjust(cluster.paused ? "resume" : "pause", {})));
+  controls.append(action("Stop cluster", () => {
+    if (confirm("Stop cluster " + cluster.cluster_id + "?")) adjust("stop", {confirm: true});
+  }));
+  if (data.mode === "local" && cluster.round > 0 && !cluster.paused) {
+    const target = cluster.coordinator === "host_a" ? "host_b" : "host_a";
+    controls.append(action("Request local host transfer", () => {
+      if (confirm("Transfer to " + target + " after committed round " + cluster.round + " in epoch " + cluster.epoch + "?")) {
+        adjust("transfer", {target, epoch: cluster.epoch, round: cluster.round, confirm: true});
+      }
+    }));
+  } else if (data.mode === "private") {
+    const slot = node("select");
+    for (const value of ["worker_a", "worker_b"]) slot.append(node("option", value));
+    const ip = node("input");
+    ip.maxLength = 15;
+    controls.append(ask("Worker slot", slot), ask("Approved overlay address", ip),
+      action("Generate one-time invitation", () => adjust("invite", {node: slot.value, peer: ip.value})),
+      action("Revoke worker", () => {
+        if (confirm("Revoke the worker assigned to " + slot.value + "?")) {
+          adjust("revoke", {node: slot.value, confirm: true});
+        }
+      }));
+    controls.append(node("p", "Physical host transfer is unavailable for this pilot."));
+  }
+  content.append(controls);
+}
+
+async function renderStudio() {
+  clearInterval(refresh);
+  const selected = tab;
+  for (const button of $("studio-nav").querySelectorAll("button")) {
+    button.setAttribute("aria-selected", String(button.dataset.tab === selected));
+  }
+  const content = $("studio-content");
+  content.replaceChildren();
+  if (selected === "Overview" || selected === "Training") {
+    if (selected === "Training") trainingForm(content);
+    await telemetryPanel(content, selected);
+    refresh = setInterval(() => studioAction(() => telemetryPanel(content, selected)), 3000);
+  } else if (selected === "Tokenizer") {
+    tokenizerPanel(content);
+  } else if (selected === "Models") {
+    await models();
+    for (const item of catalog) {
+      const panel = card(item.display_name + " · " + item.id, item.available ? item.checkpoint : "Unavailable");
+      const info = node("dl");
+      fields(info, {Architecture: item.architecture, Parameters: item.parameters, Context: item.context,
+        Device: item.device, Tokenizer: item.tokenizer, Status: item.status});
+      panel.append(info);
+      content.append(panel);
+    }
+  } else if (selected === "Workers") {
+    workerPanel(content, await api("/api/cluster"));
+  } else {
+    const data = await api("/api/artifacts");
+    if (selected === "Datasets") {
+      for (const item of data.datasets) {
+        const panel = card(item.name + " · " + item.version, item.manifest);
+        const info = node("dl");
+        fields(info, {Fingerprint: item.dataset, Tokenizer: item.tokenizer});
+        panel.append(info);
+        if (item.statistics) panel.append(node("pre", JSON.stringify(item.statistics, null, 2)));
+        const sources = node("ul");
+        for (const source of item.sources) {
+          sources.append(node("li", source.source_id + " · " + source.license_id + " · " + source.split));
+        }
+        panel.append(sources);
+        content.append(panel);
+      }
+      if (!data.datasets.length) content.append(node("p", "No approved datasets are available."));
+    } else {
+      for (const [phase, report] of Object.entries(data.reports)) {
+        const panel = card(phase, "Historical evidence");
+        panel.append(node("pre", JSON.stringify(report, null, 2)));
+        content.append(panel);
+      }
+      if (!Object.keys(data.reports).length) content.append(node("p", "Local experiment summaries are unavailable."));
+    }
+  }
+}
+
+async function studioAction(operation) {
+  try { await operation(); } catch (error) { status("studio-status", error.message, true); }
+}
+
+async function guarded(operation) {
+  try { await operation(); } catch (error) { status("chat-status", error.message, true); }
+}
+
+function route() {
+  if (!csrf) return;
+  const studio = location.hash === "#studio";
+  $("studio-view").hidden = !studio;
+  $("chat-view").hidden = studio;
+  $("nav-studio").toggleAttribute("aria-current", studio);
+  $("nav-chat").toggleAttribute("aria-current", !studio);
+  if (studio) studioAction(renderStudio);
+  else clearInterval(refresh);
+}
+
+async function enter() {
+  $("login").hidden = true;
+  $("workspace").hidden = false;
+  await models();
+  await loadHistory();
+  route();
+}
+
+theme(localStorage.getItem("arjun-theme") === "light" ? "light" : "dark");
+toggleHistory(!compact.matches);
+$("theme").addEventListener("click", () => theme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+addEventListener("hashchange", route);
+$("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const field = event.currentTarget.elements.secret;
+  try {
+    csrf = (await api("/api/login", {secret: field.value})).csrf;
+    field.value = "";
+    await enter();
+  } catch (error) {
+    status("login-error", error.message, true);
+  }
+});
+$("history-toggle").addEventListener("click", () => toggleHistory($("history-panel").hidden));
+$("new-chat").addEventListener("click", () => guarded(newChat));
+$("search").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => guarded(loadHistory), 200);
+});
+$("information").addEventListener("click", () => guarded(async () => { await models(); displayModel(); }));
+$("settings").addEventListener("click", () => $("settings-dialog").showModal());
+$("prompt").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $("composer").requestSubmit();
+  }
+});
+$("composer").addEventListener("submit", (event) => {
+  event.preventDefault();
+  guarded(() => runGeneration());
+});
+$("regenerate").addEventListener("click", () => guarded(() => runGeneration(true)));
+$("stop").addEventListener("click", () => guarded(async () => {
+  await api("/api/generate/stop", {id: active});
+  status("chat-status", "Stopping generation…");
+}));
+$("studio-nav").addEventListener("click", (event) => {
+  if (!event.target.dataset.tab) return;
+  tab = event.target.dataset.tab;
+  status("studio-status", "");
+  studioAction(renderStudio);
+});
+api("/api/session").then((session) => { csrf = session.csrf; return enter(); }).catch(() => {});

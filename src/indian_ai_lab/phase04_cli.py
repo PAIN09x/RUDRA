@@ -152,9 +152,15 @@ def train(args: argparse.Namespace, root: Path) -> dict[str, Any]:
         raise ValueError("Stop step must be within the configured run")
     _, tokenizer = load_artifacts(config)
     task = CausalLMTask(tokenizer, config.context_length)
+    stop_file = getattr(args, "stop_file", None)
+
+    def stop_at_boundary(_step: int) -> None:
+        if stop_file is not None and stop_file.is_file():
+            raise KeyboardInterrupt
+
     engine = RudraTrainingEngine(
         config, project_root=root, task=task, memory_estimate=config.estimate(),
-        callbacks=[MetricsWriterCallback(), TerminalMonitorCallback(5, quiet=args.json_only)],
+        callbacks=[MetricsWriterCallback(), TerminalMonitorCallback(5, quiet=args.json_only)], step_hook=stop_at_boundary,
     )
     lock = get_runs_root(root) / ".locks" / f"{run_id}.lock"
     with run_writer(lock):
@@ -204,6 +210,7 @@ def add_model_parser(commands: Any) -> None:
     for parser in (start, resume):
         parser.add_argument("--run-id", required=parser is resume)
         parser.add_argument("--stop-after-steps", type=int, help="Stop at a committed optimizer step")
+        parser.add_argument("--stop-file", type=Path, help="Gracefully stop at the next committed step when this file exists")
         parser.add_argument("--json-only", action="store_true")
 
     evaluate = action("evaluate", "Measure loss and perplexity on an explicit split")
