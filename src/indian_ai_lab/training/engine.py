@@ -14,7 +14,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from indian_ai_lab.data.batch_provider import StreamingBatchProvider
+from indian_ai_lab.data.batch_provider import BatchProvider
 from indian_ai_lab.hardware.device_manager import DeviceManager
 from indian_ai_lab.hardware.memory_budget import (
     check_resource_budget,
@@ -138,7 +138,7 @@ class RudraTrainingEngine:
         model: nn.Module,
         optimizer: torch.optim.Optimizer,
         scheduler: Any,
-        batches: StreamingBatchProvider,
+        batches: BatchProvider,
         dev_mgr: DeviceManager,
         epoch: int,
         before_update: Callable[[], None],
@@ -562,7 +562,7 @@ class RudraTrainingEngine:
         scheduler: Any,
         device: torch.device,
         progress: RunProgress,
-        batch_provider: StreamingBatchProvider,
+        batch_provider: BatchProvider,
         dataset_fingerprint: str,
         model_identity: dict[str, Any],
     ) -> None:

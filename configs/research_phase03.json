@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "experiment_id": "phase03_label_smoothing",
+  "hypothesis": "Label smoothing reduces held-out cross-entropy after eight steps on synthetic multiring classification.",
+  "baseline": "classification_v1",
+  "variant": "label_smoothed_classification_v1",
+  "seed": 101,
+  "smoothing": 0.1,
+  "max_steps": 8
+}

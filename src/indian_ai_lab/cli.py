@@ -535,8 +535,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_p00.set_defaults(func=_cmd_phase00_report)
 
     from indian_ai_lab.data_factory.cli import add_dataset_parser
+    from indian_ai_lab.phase03_cli import add_phase03_parsers
 
     add_dataset_parser(sub)
+    add_phase03_parsers(sub)
     return parser
 
 

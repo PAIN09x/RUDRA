@@ -9,19 +9,22 @@ from typing import Any, Protocol
 import torch
 from torch import nn
 
-from indian_ai_lab.data.batch_provider import MicroBatch, StreamingBatchProvider
+from indian_ai_lab.data.batch_provider import BatchProvider, MicroBatch, StreamingBatchProvider
 from indian_ai_lab.data.sampler import DeterministicEpochSampler
 from indian_ai_lab.data.synthetic import build_synthetic_dataset
 from indian_ai_lab.training.config import ModelSpec, Phase01Config
 from indian_ai_lab.training.metrics import classification_loss_sum, evaluate_split
+
+ModelFactory = Callable[[ModelSpec], nn.Module]
+Evaluator = Callable[[nn.Module, str, torch.device], dict[str, float]]
 
 
 @dataclass(frozen=True)
 class TaskData:
     fingerprint: str
     metadata: dict[str, Any]
-    batches: StreamingBatchProvider
-    evaluate: Callable[[nn.Module, str, torch.device], dict[str, float]]
+    batches: BatchProvider
+    evaluate: Evaluator
 
 
 class TrainingTask(Protocol):
@@ -46,7 +49,7 @@ class TrainingTask(Protocol):
 
 @dataclass(frozen=True)
 class ClassificationTask:
-    model_factory: Callable[[ModelSpec], nn.Module]
+    model_factory: ModelFactory
 
     def build_model(self, spec: ModelSpec) -> nn.Module:
         return self.model_factory(spec)

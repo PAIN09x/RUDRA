@@ -4,7 +4,7 @@
 
 ## Branch Policy
 - **`main`:** Reviewed, verified baseline only. Never push unverified or failing work to `main`.
-- **`feature/phase-01-training-engine`:** Active Phase 01 development branch.
+- **`feature/phase-01-training-engine`:** Historical Phase 01 development branch.
 - **No Force Push / No Public Releases:** Force pushes (`--force`) and automatic public releases are forbidden without explicit founder authorization.
 
 ## Pre-Push Checklist
@@ -15,7 +15,7 @@
 2. Verify `.gitignore` keeps `.venv/`, `runs/`, `checkpoints/`, `logs/`, `.env*`, and `*.zip` untracked.
 3. Run a secret/path scan before pushing (`git grep`).
 
-Phase 02 depends on the hardened `feature/phase-01-training-engine` branch. While PR #1 is open against `main`, the dataset branch is a stacked branch. Any separate Phase 02 pull request should use the hardened Phase 01 branch as its base until the founder approves a merge. Dataset shards, raw downloads, private evaluation material, and checkpoints stay local.
+PR #1 merged into `main`. The Phase 02.1 and 03 branch `feature/phase-03-universal-foundation` is based on Phase 02 commit `3fc7728` on `feature/phase-02-dataset-factory`. While Phase 02 remains outside `main`, that branch is the review base for inspecting the Phase 02.1 and 03 diff independently. Dataset shards, raw downloads, private evaluations, tokenizer models, migration packages, checkpoints and review ZIPs stay local.
 
 ## CPU-Only CI (`.github/workflows/ci.yml`)
 - GitHub Actions runs on `ubuntu-latest` with `requirements-ci.txt` (lightweight CPU PyTorch wheels) so CI never downloads multi-gigabyte CUDA wheels or alters local CUDA requirements.

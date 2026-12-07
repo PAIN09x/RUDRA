@@ -2,11 +2,11 @@
 
 - **Last Updated:** 2026-12-07
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Active Phase:** `PHASE 02 — Coding Dataset Factory` (`COMPLETED — READY FOR FOUNDER REVIEW`)
+- **Active Scope:** Phase 02.1 (Universal Research Foundation) and Phase 03 (Configurable Tokenizer and Dynamic Host Contracts) — `AUTHORIZED`
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)
-- **Phase 03+ Authorization:** `NOT AUTHORIZED`
+- **Phase 03.1+ Authorization:** `NOT AUTHORIZED`
 
 ## Historical Phase 01 baseline
 - **GitHub Repository:** `https://github.com/PAIN09x/RUDRA` (Private, owner `PAIN09x`, `main` preserved at Phase 00 commit `428d53a`, Phase 01 on `feature/phase-01-training-engine`).
@@ -26,4 +26,4 @@
 - D01–D24 passed. See the [final report](reports/phase02/PHASE_02_FINAL_REPORT.md), [machine-readable summary](reports/phase02/phase02_summary.json), and local review ZIP at `reports/phase02/RUDRA_PHASE_02_REVIEW.zip`.
 
 ## Next Gate
-- Stop at the Phase 02 founder review gate. Phase 03 requires founder authorization.
+- Founder authorization in the Phase 02.1 + Phase 03 execution brief supersedes the Phase 02 review gate. Stop for founder review before Phase 03.1.

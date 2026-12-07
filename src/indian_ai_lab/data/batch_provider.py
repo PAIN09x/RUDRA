@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 import torch
 
@@ -22,6 +22,32 @@ class MicroBatch:
     is_window_end: bool
     epoch: int
     cursor_after: int
+
+
+class BatchProvider(Protocol):
+    """Replayable accumulation windows with a checkpointable cursor."""
+
+    @property
+    def sampler(self) -> DeterministicEpochSampler: ...
+
+    @property
+    def micro_batch_size(self) -> int: ...
+
+    @property
+    def accumulation_steps(self) -> int: ...
+
+    @property
+    def effective_batch_size(self) -> int: ...
+
+    def reconfigure_batching(
+        self, micro_batch_size: int, accumulation_steps: int, *, effective_batch_size: int | None = None,
+    ) -> None: ...
+
+    def iter_accumulation_windows(self) -> Iterator[list[MicroBatch]]: ...
+
+    def state_dict(self) -> dict[str, Any]: ...
+
+    def load_state_dict(self, state: dict[str, Any]) -> None: ...
 
 
 class StreamingBatchProvider:

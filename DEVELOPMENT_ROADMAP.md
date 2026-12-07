@@ -5,15 +5,19 @@
 | **Phase 00** | Workstation, Project Foundation & AI Training Smoke Test | **COMPLETED** | Environment audit, `.venv`, hardware detection, CPU/CUDA smoke tests, bounded benchmarks, scratch MLP smoke test, SafeTensors checkpointing, QA, learning guide (`428d53a`). |
 | **Phase 01** | Official Rebranding, GitHub Integration & Local AI Training Engine | **COMPLETED** | TEAM HIND / RUDRA branding, `rudra` CLI, private GitHub repo + CPU CI, modular training engine, gradient accumulation, resource budgets, bounded OOM recovery, immutable resumable checkpoints, terminal monitor & offline HTML report. |
 | **Phase 01.1** | Training Engine Hardening | **COMPLETED** | Optimizer-step transactions, rollback/replay, numerical checks, full dataset identity, fresh-process verification and a task adapter. |
-| **Phase 02** | Coding Dataset Factory | **COMPLETED — FOUNDER REVIEW** | Reviewed Python sources, deduplication, quality filtering, deterministic grouped train/validation/test sharding and verified manifests. |
-| **Phase 03** | Custom Tokenizer | Not Authorized | Scratch-trained BPE/code tokenizer tailored for Python syntax, indentation, and symbols. |
-| **Phase 04** | Scratch Coding Transformer | Not Authorized | Decoder-only Transformer from random weights, sized and tuned for 4 GB VRAM training & validation. |
-| **Phase 05** | Host-Worker Communication Engine | Not Authorized | Authenticated host/worker protocol over WAN between founder PC and trusted peer PC. |
-| **Phase 06** | Mathematically Verified Distributed Training | Not Authorized | Gradient/weight synchronization verified numerically against single-node baseline. |
-| **Phase 07** | WAN Optimization, Local SGD & DiLoCo | Not Authorized | Communication-efficient outer/inner optimization for consumer internet links. |
-| **Phase 08** | Reliability, Security & Fault Tolerance | Not Authorized | Peer dropout recovery, Byzantine/corruption checks, signed artifacts, strict sandboxing. |
-| **Phase 09** | Private Four-to-Five-PC Cluster | Not Authorized | Multi-peer trusted cluster runs with observability and heterogeneous pacing. |
-| **Phase 10** | One-Click Contributor Application | Not Authorized | Simple, safe, consent-driven desktop contributor app (only after core training works). |
-| **Phase 11** | Cloud & Heterogeneous Computing | Not Authorized | Optional cloud burst nodes alongside consumer contributors. |
-| **Phase 12** | Post-Training, Coding Evaluation & Agent Integration | Not Authorized | SFT/instruction tuning from verified recipes, HumanEval-style local benchmarks, CLI/IDE integration. |
-| **Phase 13** | Controlled Community Pilot & Public Release | Not Authorized | Public pilot governance, contributor onboarding, transparent model/system release. |
+| **Phase 02** | Coding Dataset Factory | **COMPLETED** | Reviewed Python sources, deduplication, quality filtering, deterministic grouped train/validation/test sharding and verified manifests. |
+| **Phase 02.1** | Universal Research Foundation | See `CURRENT_STATUS.md` | Versioned corpus records, research adapters and controlled comparison. |
+| **Phase 03** | Configurable Tokenizer & Host Contracts | See `CURRENT_STATUS.md` | Scratch multilingual byte BPE, next-token batches, portable checkpoints and a local coordinator state machine. |
+| **Phase 03.1** | Local Multi-Worker Training | Not Authorized | Train a shared small model with local workers and prototype planned host migration. |
+| **Phase 04** | Scratch Configurable Foundation Model | Not Authorized | Train from random initialization under a measured consumer hardware budget. |
+| **Phase 05** | Two Physical PCs | Not Authorized | Test shared training over a private internet connection and execute planned host transfer. |
+| **Phase 06** | General Distributed Training Engine | Not Authorized | Add versioned aggregation and verify numerical behavior against local baselines. |
+| **Phase 07** | WAN Optimization, Local SGD & DiLoCo | Not Authorized | Measure communication-efficient methods over consumer links. |
+| **Phase 08** | Replicated Coordination and Recovery | Not Authorized | Evaluate and integrate established coordination, automatic failover with quorum, security and failure recovery. |
+| **Phase 09** | Private Four-to-Five-PC Cluster | Not Authorized | Validate shared training, observability and variable worker throughput. |
+| **Phase 10** | RUDRA One-Click Application | Not Authorized | Ship a consent-driven contributor application after private validation. |
+| **Phase 11** | Heterogeneous Compute | Not Authorized | Add compatible compute across different devices and environments. |
+| **Phase 12** | Advanced AI Research, Post-Training & Agents | Not Authorized | Investigate reasoning, training objectives, post-training, evaluations and agent integration. |
+| **Phase 13** | Controlled Public Platform | Not Authorized | Establish pilot governance, contributor onboarding and founder release approval. |
+
+Shared training starts with the small models in Phase 03.1 and proceeds alongside foundation model experiments.

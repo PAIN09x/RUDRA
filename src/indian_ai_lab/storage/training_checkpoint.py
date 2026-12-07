@@ -272,6 +272,11 @@ def verify_generation_directory(
         raise ValueError("Checkpoint directory name does not match manifest")
     if expected_model_config is not None and state.get("model_config") != expected_model_config:
         raise ValueError("Incompatible model_config in checkpoint state.json")
+    model_config = state.get("model_config")
+    if isinstance(model_config, dict) and "tokenizer" in model_config:
+        from indian_ai_lab.data.token_batches import checkpoint_tokenizer_identity
+
+        checkpoint_tokenizer_identity(model_config)
     if (
         expected_dataset_fingerprint is not None
         and state.get("dataset_fingerprint") != expected_dataset_fingerprint

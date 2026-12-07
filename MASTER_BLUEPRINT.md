@@ -3,15 +3,15 @@
 **Team Identity:** TEAM HIND  
 **Platform Name:** RUDRA *(legacy Phase 00 working name: INDIAN AI LAB)*  
 **Long-Term Mission:** Built in India. Powered by its people.  
-**Future Coding Model Name:** Undecided *(use neutral internal identifiers until finalized)*
+**Future Foundation Model Name:** Undecided *(use neutral internal identifiers until finalized)*
 
 ## Dual-Product Vision
 
-### Product A — RUDRA Distributed AI Computing & Training Network
-A secure, consent-based distributed training platform enabling trusted participants (starting with 2 consumer PCs over WAN, scaling to 4–5 PCs, and later controlled community contributors) to collaboratively train shared neural network models over standard internet connections without assuming unified physical VRAM or datacenter InfiniBand.
+### Product A — RUDRA Research, Training & Distributed Computing
+RUDRA supports local experiments and is designed to let trusted participants train shared models. The sequence starts with local multi-worker engineering, then two consumer PCs over a private internet connection, then a larger private cluster. An authorized compatible node can coordinate a run. The coordinator role is independent of GPU ownership, the administrator's identity and worker placement.
 
-### Product B — Scratch-Trained Coding Language Model
-An original coding-specialized language model trained from randomly initialized weights—initially specializing in Python, with future expansion to JavaScript, TypeScript, HTML, CSS, SQL, C, C++, Rust, Go, Java, and additional languages. External APIs or pretrained weights are never substituted for our scratch-training objective.
+### Product B — Scratch-Trained Foundation Models
+The long-term objective is to train general-purpose foundation models from random initialization and investigate new reasoning and model capabilities. Early experiments cover synthetic classification, Python sources and multilingual text. Research can extend architecture, objectives, dataset modalities, optimization, distributed algorithms, reasoning, evaluation and inference through versioned interfaces and explicit compatibility checks. Some extensions will require changes to core contracts and a controlled migration.
 
 ## Architectural Guardrails
 1. **Consumer Hardware First:** Every design choice respects `4 GB` VRAM (`sm_75` Turing) and `8 GB` RAM constraints via bounded allocations, gradient accumulation, explicit precision handling (FP32 default), and strict memory/thermal checks.
@@ -21,5 +21,8 @@ An original coding-specialized language model trained from randomly initialized 
    - **Reproducibility:** Fixed seeds, pinned dependencies, dataset fingerprints, full RNG/optimizer/scheduler/cursor state saving, and Git/GitHub workflows.
    - **Learnability:** Clear, readable Python modules paired with manual learning guides aligned with *Zero to LLM Engineer*.
 
-## Current Scope (Phase 01)
-RUDRA is currently a verified **local training foundation** with modular training orchestration, deterministic synthetic data streaming, mathematically verified gradient accumulation, resource budgets, bounded OOM recovery, immutable resumable checkpoints, live terminal monitoring, offline HTML reporting, and private GitHub synchronization.
+## Current Scope
+
+The local training engine supports deterministic streaming, gradient accumulation, bounded recovery, resumable checkpoints and offline reporting. Phase 02.1 adds research comparisons and versioned general text, source code, conversation, instruction and math records. Phase 03 adds scratch byte BPE, a next-token batch contract and local coordinator transfer and checkpoint portability contracts. The next founder gate covers Phase 03.1, the local multi-worker training and planned host migration prototype.
+
+See [Phase 02.1 and 03 contracts](documentation/PHASE_03_CONTRACTS.md) and the [development roadmap](DEVELOPMENT_ROADMAP.md).
