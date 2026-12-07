@@ -250,11 +250,13 @@ def work_decoder(root: Path, node: str, token: str, *, one_job: bool, replay: bo
 
     from indian_ai_lab.distributed.decoder_run import DecoderRun, inspect_tensors
     from indian_ai_lab.storage.manifest import compute_sha256
+    from indian_ai_lab.training.language_model import tensors_for_split
     from indian_ai_lab.utils.validation import load_json_config
 
     config = DecoderRun.parse(load_json_config(root / "decoder_worker_config.json"))
-    runtime = config.runtime(root)
-    data = runtime.data("train")
+    task, model, dataset = config.load_compute(root)
+    parameters = dict(sorted(model.named_parameters()))
+    data = tensors_for_split(dataset, task.tokenizer, config.lm.context_length, "train")
     budget = TransferBudget(_binary_limits(root))
     until = time.monotonic() + MAX_PROCESS_SECONDS
     registered = None
@@ -289,19 +291,19 @@ def work_decoder(root: Path, node: str, token: str, *, one_job: bool, replay: bo
                         raise ValueError("Expected binary model download")
                     artifact = Artifact(**reply["artifact"])
                     with receive(stream, root / "incoming", artifact, budget,
-                                 lambda path: inspect_tensors(path, runtime.model.state_dict())) as path:
-                        runtime.model.load_state_dict(load_file(path), strict=True)
+                                 lambda path: inspect_tensors(path, model.state_dict())) as path:
+                        model.load_state_dict(load_file(path), strict=True)
                 x, y = config.batch(data, job["round"], job["slot"])
                 if job["count"] != config.count(job["round"], job["slot"]):
                     raise ValueError("Invalid coordinator target count")
-                runtime.model.zero_grad(set_to_none=True)
+                model.zero_grad(set_to_none=True)
                 started_ns = time.perf_counter_ns()
-                loss = runtime.task.loss(runtime.model, x, y)[0]
+                loss = task.loss(model, x, y)[0]
                 loss.backward()
                 ended_ns = time.perf_counter_ns()
                 with tempfile.TemporaryDirectory(dir=root, prefix=".worker-gradient-") as directory:
                     path = Path(directory) / "gradient.safetensors"
-                    save_file({name: tensor.grad.contiguous() for name, tensor in runtime.parameters.items()}, path)
+                    save_file({name: tensor.grad.contiguous() for name, tensor in parameters.items()}, path)
                     artifact = Artifact(path.stat().st_size, compute_sha256(path))
                     payload = {**reference, "count": job["count"], "loss_sum": loss.item(),
                                "start_ns": started_ns, "end_ns": ended_ns, "artifact": asdict(artifact)}

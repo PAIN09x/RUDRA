@@ -119,12 +119,16 @@ class DecoderRun:
             raise ValueError("Actual valid targets differ from the registered assignment")
         return x[indices], selected
 
-    def runtime(self, target: Path) -> DecoderRuntime:
+    def load_compute(self, target: Path) -> tuple[CausalLMTask, ScratchDecoder, Any]:
         check_resource_budget(sample_resource_usage(CPU, target), self.lm.resources, "cpu")
         dataset, tokenizer = load_artifacts(self.lm)
         task = CausalLMTask(tokenizer, self.lm.context_length)
         seed_all_rngs(self.lm.training.seed, CPU)
         model = task.build_model(self.lm.model).eval()
+        return task, model, dataset
+
+    def runtime(self, target: Path) -> DecoderRuntime:
+        task, model, dataset = self.load_compute(target)
         optimizer = build_optimizer(model, self.lm.training)
         return DecoderRuntime(self, task, model, optimizer, build_scheduler(optimizer, self.lm.training), dataset)
 
