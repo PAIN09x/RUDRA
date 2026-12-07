@@ -53,25 +53,32 @@ class StreamingBatchProvider:
         self.sampler = sampler
         self.micro_batch_size = int(micro_batch_size)
         self.accumulation_steps = int(accumulation_steps)
+        self.effective_batch_size = self.micro_batch_size * self.accumulation_steps
         self.num_workers = int(num_workers)
 
-    def reconfigure_batching(self, micro_batch_size: int, accumulation_steps: int) -> None:
+    def reconfigure_batching(
+        self, micro_batch_size: int, accumulation_steps: int, *, effective_batch_size: int | None = None
+    ) -> None:
         """Update micro-batch size and accumulation steps safely (e.g., on OOM retry)."""
         if micro_batch_size <= 0 or accumulation_steps <= 0:
             raise ValueError("micro_batch_size and accumulation_steps must be positive.")
+        capacity = micro_batch_size * accumulation_steps
+        effective = capacity if effective_batch_size is None else effective_batch_size
+        if type(effective) is not int or not 0 < effective <= capacity:
+            raise ValueError("Effective batch size must be positive and within window capacity.")
         self.micro_batch_size = int(micro_batch_size)
         self.accumulation_steps = int(accumulation_steps)
+        self.effective_batch_size = effective
 
     def iter_accumulation_windows(self) -> Iterator[list[MicroBatch]]:
         """Yield lists of MicroBatch objects forming one optimizer step window."""
         while self.sampler.remaining_in_epoch() > 0:
             window_indices: list[list[int]] = []
-            for _ in range(self.accumulation_steps):
-                if self.sampler.remaining_in_epoch() == 0:
-                    break
-                indices = self.sampler.next_indices(self.micro_batch_size)
-                if indices:
-                    window_indices.append(indices)
+            remaining = min(self.effective_batch_size, self.sampler.remaining_in_epoch())
+            while remaining:
+                indices = self.sampler.next_indices(min(self.micro_batch_size, remaining))
+                window_indices.append(indices)
+                remaining -= len(indices)
 
             if not window_indices:
                 break
@@ -101,10 +108,13 @@ class StreamingBatchProvider:
         return {
             "micro_batch_size": self.micro_batch_size,
             "accumulation_steps": self.accumulation_steps,
+            "effective_batch_size": self.effective_batch_size,
             "sampler": self.sampler.state_dict(),
         }
 
     def load_state_dict(self, state: dict[str, Any]) -> None:
-        self.micro_batch_size = int(state["micro_batch_size"])
-        self.accumulation_steps = int(state["accumulation_steps"])
+        self.reconfigure_batching(
+            int(state["micro_batch_size"]), int(state["accumulation_steps"]),
+            effective_batch_size=state.get("effective_batch_size"),
+        )
         self.sampler.load_state_dict(state["sampler"])

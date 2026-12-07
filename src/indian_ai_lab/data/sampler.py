@@ -17,7 +17,7 @@ class DeterministicEpochSampler:
         self.seed = int(seed)
         self.epoch = 0
         self.cursor = 0
-        self._order: list[int] = self._generate_order(self.epoch)
+        self._ordering = (self.epoch, self._generate_order(self.epoch))
 
     def _generate_order(self, epoch: int) -> list[int]:
         gen = torch.Generator(device="cpu").manual_seed(self.seed + epoch * 1009)
@@ -25,9 +25,9 @@ class DeterministicEpochSampler:
 
     def start_epoch(self, epoch: int) -> None:
         """Initialize sample ordering for a specific epoch starting at cursor 0."""
+        self._ordering = (int(epoch), self._generate_order(epoch))
         self.epoch = int(epoch)
         self.cursor = 0
-        self._order = self._generate_order(self.epoch)
 
     def remaining_in_epoch(self) -> int:
         return max(0, self.num_samples - self.cursor)
@@ -37,12 +37,12 @@ class DeterministicEpochSampler:
         if count <= 0:
             raise ValueError(f"count must be positive, got {count}")
         end = min(self.cursor + count, self.num_samples)
-        batch = self._order[self.cursor : end]
+        batch = self._ordering[1][self.cursor : end]
         self.cursor = end
         return batch
 
     def peek_epoch_order(self) -> list[int]:
-        return list(self._order)
+        return list(self._ordering[1])
 
     def state_dict(self) -> dict[str, Any]:
         return {
@@ -61,8 +61,11 @@ class DeterministicEpochSampler:
             raise ValueError(
                 f"Sampler seed mismatch: expected {self.seed}, got {state['seed']}"
             )
-        self.epoch = int(state["epoch"])
-        self.cursor = int(state["cursor"])
-        if self.cursor < 0 or self.cursor > self.num_samples:
-            raise ValueError(f"Invalid sampler cursor {self.cursor} for {self.num_samples} samples.")
-        self._order = self._generate_order(self.epoch)
+        epoch = int(state["epoch"])
+        cursor = int(state["cursor"])
+        if epoch < 0 or not 0 <= cursor <= self.num_samples:
+            raise ValueError(f"Invalid sampler position epoch={epoch}, cursor={cursor}.")
+        if epoch != self._ordering[0]:
+            self.start_epoch(epoch)
+        self.epoch = epoch
+        self.cursor = cursor

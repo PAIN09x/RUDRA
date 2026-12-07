@@ -9,6 +9,8 @@ from typing import Any
 
 import torch
 
+DATASET_SCHEMA_VERSION = "2.0.0"
+
 
 @dataclass(frozen=True)
 class DatasetBundle:
@@ -62,9 +64,14 @@ def compute_dataset_fingerprint(
     noise_std: float,
     x_train: torch.Tensor,
     y_train: torch.Tensor,
+    x_val: torch.Tensor,
+    y_val: torch.Tensor,
+    x_test: torch.Tensor,
+    y_test: torch.Tensor,
 ) -> str:
-    """Compute a deterministic SHA-256 fingerprint from dataset spec and sample bytes."""
+    """Hash the spec and every split's ordered CPU tensor bytes in bounded chunks."""
     spec = {
+        "schema_version": DATASET_SCHEMA_VERSION,
         "dataset_name": dataset_name,
         "seed": int(seed),
         "num_classes": int(num_classes),
@@ -72,12 +79,21 @@ def compute_dataset_fingerprint(
         "train_samples": int(train_samples),
         "val_samples": int(val_samples),
         "test_samples": int(test_samples),
-        "noise_std": round(float(noise_std), 6),
+        "noise_std": float(noise_std),
     }
     hasher = hashlib.sha256()
     hasher.update(json.dumps(spec, sort_keys=True).encode("utf-8"))
-    hasher.update(x_train[: min(64, len(x_train))].contiguous().numpy().tobytes())
-    hasher.update(y_train[: min(64, len(y_train))].contiguous().numpy().tobytes())
+    for split, features, targets in (
+        ("train", x_train, y_train), ("validation", x_val, y_val), ("test", x_test, y_test)
+    ):
+        for field, tensor in (("features", features), ("targets", targets)):
+            array = tensor.detach().cpu().numpy()
+            dtype = array.dtype.newbyteorder("<")
+            header = (split, field, tuple(array.shape), dtype.str)
+            hasher.update(json.dumps(header, separators=(",", ":")).encode("ascii") + b"\n")
+            for start in range(0, len(array), 256):
+                chunk = array[start : start + 256].astype(dtype, order="C", copy=False)
+                hasher.update(memoryview(chunk).cast("B"))
     return hasher.hexdigest()
 
 
@@ -121,6 +137,10 @@ def build_synthetic_dataset(
         noise_std=noise_std,
         x_train=x_train,
         y_train=y_train,
+        x_val=x_val,
+        y_val=y_val,
+        x_test=x_test,
+        y_test=y_test,
     )
     return DatasetBundle(
         x_train=x_train,

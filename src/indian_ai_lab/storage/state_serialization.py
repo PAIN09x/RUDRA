@@ -33,11 +33,11 @@ def capture_rng_state(device: torch.device) -> dict[str, Any]:
     """Capture Python, NumPy, PyTorch CPU, and optional CUDA RNG states in JSON-safe form."""
     py_ver, py_inner, py_gauss = random.getstate()
     np_name, np_arr, np_pos, np_has_gauss, np_cached = np.random.get_state()
-    cpu_bytes = bytes(torch.get_rng_state().cpu().numpy().tolist())
+    cpu_bytes = torch.get_rng_state().numpy().tobytes()
 
     cuda_hex: str | None = None
     if device.type == "cuda" and torch.cuda.is_available():
-        cuda_bytes = bytes(torch.cuda.get_rng_state(0).cpu().numpy().tolist())
+        cuda_bytes = torch.cuda.get_rng_state(device).numpy().tobytes()
         cuda_hex = cuda_bytes.hex()
 
     return {
@@ -83,7 +83,7 @@ def restore_rng_state(rng_payload: dict[str, Any], device: torch.device) -> None
     if device.type == "cuda" and torch.cuda.is_available() and cuda_hex is not None:
         cuda_bytes = bytes.fromhex(str(cuda_hex))
         cuda_tensor = torch.tensor(list(cuda_bytes), dtype=torch.uint8)
-        torch.cuda.set_rng_state(cuda_tensor, device=0)
+        torch.cuda.set_rng_state(cuda_tensor, device=device)
 
 
 def extract_optimizer_state(

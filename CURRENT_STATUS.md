@@ -1,11 +1,12 @@
 # CURRENT_STATUS.md — Canonical Project Status (TEAM HIND — RUDRA)
 
-**Last Updated:** 2026-12-07  
-**Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*  
-**Active Phase:** `PHASE 01 — Official Rebranding, GitHub Integration & Local AI Training Engine`  
-**Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)  
-**Phase 01 Status:** `COMPLETED — READY FOR FOUNDER REVIEW GATE`  
-**Phase 02+ Authorization:** `NOT YET AUTHORIZED` (Waiting for founder review approval)
+- **Last Updated:** 2026-12-07
+- **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
+- **Active Phase:** `PHASE 01.1 — Training Engine Hardening` (`AUTHORIZED`)
+- **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
+- **Phase 01 Status:** `COMPLETED`
+- **Phase 02 Authorization:** Conditional on passing the Phase 01.1 mandatory correctness gates
+- **Phase 03+ Authorization:** `NOT AUTHORIZED`
 
 ## Verified Phase 01 Baseline
 - **GitHub Repository:** `https://github.com/PAIN09x/RUDRA` (Private, owner `PAIN09x`, `main` preserved at Phase 00 commit `428d53a`, Phase 01 on `feature/phase-01-training-engine`).
@@ -18,4 +19,4 @@
 - **Scope Boundary:** RUDRA is currently a verified local training foundation, not yet a distributed WAN network or Coding LLM.
 
 ## Next Gate
-- Stop at Phase 01 Founder Review Gate. Do not start Phase 02 until authorized by the founder.
+- The founder's 2026-12-07 execution request authorizes Phase 01.1 and permits Phase 02 after its mandatory correctness gates pass. Stop for founder review at the end of Phase 02.

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import torch
 
 from indian_ai_lab.hardware.compatibility import (
@@ -37,6 +39,8 @@ class DeviceManager:
         self.precision = prec
         self.max_cpu_threads = max(1, int(max_cpu_threads))
         self.deterministic = bool(deterministic)
+        if self.deterministic:
+            os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
         system_info = collect_system_info()
         gpu_info = collect_gpu_info()
@@ -51,10 +55,10 @@ class DeviceManager:
 
     def _apply_runtime_settings(self) -> None:
         torch.set_num_threads(self.max_cpu_threads)
-        if self.deterministic:
-            torch.use_deterministic_algorithms(True, warn_only=True)
-            if hasattr(torch.backends, "cudnn"):
-                torch.backends.cudnn.deterministic = True
+        torch.use_deterministic_algorithms(self.deterministic)
+        if hasattr(torch.backends, "cudnn"):
+            torch.backends.cudnn.deterministic = self.deterministic
+            if self.deterministic:
                 torch.backends.cudnn.benchmark = False
 
     def reset_peak_memory(self) -> None:

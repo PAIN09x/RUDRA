@@ -6,6 +6,12 @@ import torch
 import torch.nn as nn
 
 
+def classification_loss_sum(logits: torch.Tensor, targets: torch.Tensor) -> tuple[torch.Tensor, int]:
+    loss = nn.functional.cross_entropy(logits, targets, reduction="sum")
+    correct = int((logits.argmax(dim=-1) == targets).sum().item())
+    return loss, correct
+
+
 def compute_weighted_microbatch_loss(
     logits: torch.Tensor,
     targets: torch.Tensor,
@@ -19,9 +25,8 @@ def compute_weighted_microbatch_loss(
     """
     if window_total_samples <= 0:
         raise ValueError(f"window_total_samples must be positive, got {window_total_samples}")
-    sum_loss = nn.functional.cross_entropy(logits, targets, reduction="sum")
+    sum_loss, correct = classification_loss_sum(logits, targets)
     scaled_loss = sum_loss / float(window_total_samples)
-    correct = int((logits.argmax(dim=-1) == targets).sum().item())
     return scaled_loss, float(sum_loss.item()), correct
 
 

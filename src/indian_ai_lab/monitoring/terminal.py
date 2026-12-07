@@ -82,9 +82,9 @@ class TerminalMonitorCallback(TrainingCallback):
             f"State: {summary['status']} | Steps: {summary['steps_completed']} | "
             f"Samples: {summary['samples_processed']} | Time: {summary['runtime_seconds']}s"
         )
-        print(
-            f"Final Val : loss={summary['final_val']['loss']} acc={summary['final_val']['accuracy']} | "
-            f"Final Test: loss={summary['final_test']['loss']} acc={summary['final_test']['accuracy']}"
-        )
+        for label, field in (("Final Val", "final_val"), ("Final Test", "final_test")):
+            metrics = summary[field]
+            if metrics:
+                print(f"{label}: " + " ".join(f"{name}={value}" for name, value in metrics.items()))
         print(f"Last Verified Checkpoint: {summary.get('last_checkpoint_generation')}")
         print("=" * 76)

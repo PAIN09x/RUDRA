@@ -8,7 +8,8 @@ flowchart TD
     CFG["Phase01Config (training/config.py)"] --> ENG
     ENG --> DEV["DeviceManager (hardware/device_manager.py)"]
     ENG --> RES["ResourceBudget + Monitor (hardware/memory_budget.py, resource_monitor.py)"]
-    ENG --> DATA["build_synthetic_dataset + DeterministicEpochSampler + StreamingBatchProvider"]
+    ENG --> TASK["TrainingTask (model, data, loss weight, loss sum, evaluation)"]
+    TASK --> DATA["Synthetic dataset + deterministic sampler + batch provider"]
     ENG --> OPT["AdamW + LambdaLR Scheduler"]
     ENG --> CKPT["Immutable Generations (storage/training_checkpoint.py, state_serialization.py)"]
     ENG --> MON["TerminalMonitorCallback + MetricsWriterCallback"]
@@ -18,5 +19,9 @@ flowchart TD
 ## Key Capabilities (Verified in Phase 01)
 - **Model-Agnostic Loop:** `RudraTrainingEngine` separates configuration, device/precision validation, data streaming, optimization, callbacks, and immutable checkpoints so Phase 04's scratch Coding Transformer can plug in cleanly.
 - **Exact Gradient Accumulation:** Micro-batch losses are weighted by `micro_batch_samples / window_total_samples`, producing mathematically equivalent gradients across equal, unequal, and partial accumulation windows.
-- **Plugging In Phase 02 Coding Datasets:** Phase 02 will implement a tokenized shard provider matching `StreamingBatchProvider`'s `iter_accumulation_windows()` and `state_dict()`/`load_state_dict()` cursor interface without rewriting the core training loop.
+- **Dataset handoff:** Phase 02 exports raw Python records with a resumable shard cursor. A later token pipeline can pass tensors of token IDs and targets into a task with a valid-token loss weight and task-owned metrics.
 - **Provisional / Deferred Features:** Distributed WAN synchronization, DiLoCo, real code scraping, BPE tokenizers, and Transformers remain unimplemented (Phases 02–09).
+
+## Phase 01.1 transaction boundary
+
+Only a synchronized, finite optimizer and scheduler update advances committed counters. An initial step-zero generation anchors replay. Training tasks must keep mutable replay state in checkpointed model buffers, provider cursor state, or the captured RNGs. Evaluation should be read-only and returns a loss plus task-specific metrics. See the [hardening evidence](../reports/phase01_1/PHASE_01_1_REPORT.md).

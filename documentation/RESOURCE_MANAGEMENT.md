@@ -18,7 +18,7 @@
 When a genuine CUDA OOM occurs (`torch.cuda.OutOfMemoryError` or CUDA OOM `RuntimeError`):
 1. Unrelated errors are re-raised immediately (never misclassified as OOM).
 2. Invalid partial gradients are cleared (`optimizer.zero_grad(set_to_none=True)`, `torch.cuda.empty_cache()`).
-3. Model, optimizer, scheduler, RNG, and batch cursor are restored to the pre-step boundary.
-4. `micro_batch_size` is halved (`>= 1`) and `gradient_accumulation_steps` is doubled to preserve the effective batch objective.
+3. Before optimizer mutation the engine restores the cursor, RNG and mutable buffers. After mutation it restores the durable generation and replays completed updates under deterministic settings. If replay is unavailable, the durable generation is the restart point.
+4. The engine halves `micro_batch_size` and rounds up the required accumulation count. It caps each window at the original effective size, including when the new micro-batch size is an uneven divisor. Different partitions can change dropout masks and floating-point reduction order.
 5. Retries stop cleanly with `FAILED` once `max_oom_retries` is exhausted or `micro_batch_size == 1` still OOMs.
 6. Never silently switches a CUDA run to CPU mid-step.
