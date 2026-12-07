@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import socket
 import socketserver
 import sqlite3
+import ssl
 import struct
+import tempfile
 import time
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +21,15 @@ import psutil
 from indian_ai_lab.data_factory.config import canonical, is_hash
 from indian_ai_lab.distributed.artifacts import MAX_MESSAGE, decode, read, verify_generation
 from indian_ai_lab.distributed.authority import Authority, Conflict, Fence
-from indian_ai_lab.distributed.training import SCHEMA, RunConfig, compute, integer
+from indian_ai_lab.distributed.binary_transport import (
+    Artifact,
+    Limits,
+    TransferBudget,
+    receive,
+    send,
+)
+from indian_ai_lab.distributed.private_network import PeerRate, PrivateListener, PrivatePeer
+from indian_ai_lab.distributed.training import DECODER_TASK, SCHEMA, RunConfig, compute, integer
 
 HOST = "127.0.0.1"
 MIB = 1024**2
@@ -25,6 +37,9 @@ MIN_AVAILABLE = 128 * MIB
 TORCH_PREFLIGHT = 600 * MIB
 MAX_PROCESS_SECONDS = 240
 JOB_KEYS = ("round", "epoch", "version", "slot", "attempt")
+DECODER_FLOOR = 256 * MIB
+DECODER_CEILING = 1000 * MIB
+DECODER_PREFLIGHT = 460 * MIB
 
 
 class ResourcePause(RuntimeError):
@@ -36,9 +51,9 @@ def check_memory(floor: int, process_ceiling: int) -> None:
         raise ResourcePause("Process or available RAM exceeds the shared training budget")
 
 
-def _recv_exact(stream: socket.socket, size: int) -> bytes:
+def _recv_exact(stream: socket.socket, size: int, timeout: float = 2.0) -> bytes:
     data = bytearray()
-    until = time.monotonic() + 2.0
+    until = time.monotonic() + timeout
     while len(data) < size:
         remaining = until - time.monotonic()
         if remaining <= 0:
@@ -51,11 +66,11 @@ def _recv_exact(stream: socket.socket, size: int) -> bytes:
     return bytes(data)
 
 
-def recv_frame(stream: socket.socket) -> bytes:
-    size = struct.unpack("!I", _recv_exact(stream, 4))[0]
+def recv_frame(stream: socket.socket, timeout: float = 2.0) -> bytes:
+    size = struct.unpack("!I", _recv_exact(stream, 4, timeout))[0]
     if not 0 < size <= MAX_MESSAGE:
         raise ValueError("Frame exceeds protocol bounds")
-    return _recv_exact(stream, size)
+    return _recv_exact(stream, size, timeout)
 
 
 def send_frame(stream: socket.socket, raw: bytes) -> None:
@@ -68,10 +83,26 @@ class LoopbackServer(socketserver.TCPServer):
     request_queue_size = 8
     timeout = 0.08
 
-    def __init__(self, authority: Authority) -> None:
+    def __init__(self, authority: Authority, private: PrivateListener | None = None, limits: Limits | None = None) -> None:
         self.authority = authority
         self.fence: Fence
-        super().__init__((HOST, 0), WorkerRequest)
+        self.binary = TransferBudget(limits or Limits())
+        self.private = private
+        self.peer_rate = PeerRate()
+        super().__init__((private.bind, private.port) if private else (HOST, 0), WorkerRequest)
+
+    def get_request(self):
+        stream, address = super().get_request()
+        if self.private is None:
+            return stream, address
+        try:
+            if address[0] not in self.private.peers or not self.peer_rate.allow(address[0]):
+                raise PermissionError("Peer connection rejected")
+            stream.settimeout(2)
+            return self.private.tls.wrap_socket(stream, server_side=True), address
+        except OSError:
+            stream.close()
+            raise
 
 
 class WorkerRequest(socketserver.BaseRequestHandler):
@@ -80,6 +111,7 @@ class WorkerRequest(socketserver.BaseRequestHandler):
 
     def handle(self) -> None:
         incoming = 0
+        outgoing = 0
         try:
             frame = recv_frame(self.request)
             incoming = len(frame) + 4
@@ -89,9 +121,40 @@ class WorkerRequest(socketserver.BaseRequestHandler):
             integer(request["schema_version"], SCHEMA, SCHEMA)
             if not isinstance(request["node"], str) or not isinstance(request["payload"], dict):
                 raise ValueError("Invalid request metadata")
-            authority = self.server.authority
-            result = authority.contact(self.server.fence, request["node"], request["credential"],
-                                       request["action"], request["payload"])
+
+            peer = self.client_address[0] if self.server.private is not None else None
+
+            def contact(*, staged: Path | None = None) -> dict[str, Any]:
+                if request["action"] == "enroll":
+                    if peer is None or request["payload"]:
+                        raise PermissionError("Enrollment requires an approved private peer")
+                    return {"credential": self.server.authority.enroll(
+                        self.server.fence, request["node"], request["credential"], peer,
+                    )}
+                return self.server.authority.contact(self.server.fence, request["node"], request["credential"],
+                                                     request["action"], request["payload"], staged=staged, peer=peer)
+
+            result = contact()
+            if request["action"] == "tensor_submit" and result == {"upload": True}:
+                artifact = Artifact(**request["payload"]["artifact"])
+                budget = self.server.binary
+                if artifact.size_bytes > budget.limits.artifact_bytes:
+                    raise ValueError("Artifact exceeds the upload byte limit")
+                ready = canonical({"status": "upload"})
+                send_frame(self.request, ready)
+                outgoing += len(ready) + 4
+                with receive(self.request, self.server.authority.root / "incoming", artifact, budget, lambda _: None) as path:
+                    incoming += artifact.size_bytes
+                    result = contact(staged=path)
+            if request["action"] == "tensor_model":
+                artifact = Artifact(**result["artifact"])
+                budget = self.server.binary
+                with budget.reserve(artifact), result["path"].open("rb") as source:
+                    ready = canonical({"status": "download", "artifact": asdict(artifact)})
+                    send_frame(self.request, ready)
+                    send(self.request, source, artifact, budget.limits)
+                    self.server.authority.traffic(self.server.fence, incoming, len(ready) + 4 + artifact.size_bytes)
+                return
             envelope = {"status": "ok", "result": result}
         except PermissionError:
             envelope = {"status": "unauthorized"}
@@ -101,7 +164,9 @@ class WorkerRequest(socketserver.BaseRequestHandler):
             envelope = {"status": "unavailable"}
         except (ValueError, KeyError, TypeError, RecursionError):
             envelope = {"status": "invalid"}
-        except OSError:
+        except OSError as exc:
+            if incoming and self.server.authority.root.joinpath("decoder_worker_config.json").is_file():
+                print(f"Decoder connection interrupted: {type(exc).__name__}", flush=True)
             return
         raw = canonical(envelope)
         try:
@@ -109,17 +174,26 @@ class WorkerRequest(socketserver.BaseRequestHandler):
         except OSError:
             return
         try:
-            self.server.authority.traffic(self.server.fence, incoming, len(raw) + 4)
+            self.server.authority.traffic(self.server.fence, incoming, outgoing + len(raw) + 4)
         except (sqlite3.Error, Conflict):
             return
 
 
-def request(port: int, node: str, token: str, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+def request(port: int, node: str, token: str, action: str, payload: dict[str, Any],
+            *, peer: PrivatePeer | None = None) -> dict[str, Any]:
     integer(port, 1, 65535)
-    with socket.create_connection((HOST, port), timeout=2.0) as stream:
-        send_frame(stream, canonical({"schema_version": SCHEMA, "node": node, "credential": token,
-                                     "action": action, "payload": payload}))
+    with (peer.connect() if peer is not None else socket.create_connection((HOST, port), timeout=2.0)) as stream:
+        _send_request(stream, node, token, action, payload)
         response = decode(recv_frame(stream))
+    return _result(response)
+
+
+def _send_request(stream: socket.socket, node: str, token: str, action: str, payload: dict[str, Any]) -> None:
+    send_frame(stream, canonical({"schema_version": SCHEMA, "node": node, "credential": token,
+                                 "action": action, "payload": payload}))
+
+
+def _result(response: dict) -> dict[str, Any]:
     status = response.get("status")
     if status == "unauthorized":
         raise PermissionError("Worker authentication rejected")
@@ -130,16 +204,27 @@ def request(port: int, node: str, token: str, action: str, payload: dict[str, An
     return response["result"]
 
 
-def serve(root: Path, node: str, token: str, halt_at: int, crash: str) -> None:
+def serve(root: Path, node: str, token: str, halt_at: int, crash: str,
+          *, private: PrivateListener | None = None) -> None:
     check_memory(MIN_AVAILABLE, 200 * MIB)
     authority = Authority(root)
+    with authority.session() as conn:
+        settings = conn.execute("SELECT config FROM run WHERE singleton=1").fetchone()[0]
+    decoder = json.loads(settings).get("task") == DECODER_TASK
+    if decoder and private is not None:
+        raise ValueError("Private Transformer runs require separately verified physical-pilot provisioning")
+    floor = DECODER_FLOOR if decoder or private is not None else MIN_AVAILABLE
+    ceiling = DECODER_CEILING if decoder else 200 * MIB
+    if decoder:
+        check_memory(DECODER_PREFLIGHT, ceiling)
+        _torch_threads()
     until = time.monotonic() + MAX_PROCESS_SECONDS
-    with LoopbackServer(authority) as server:
+    with LoopbackServer(authority, private, _binary_limits(root) if decoder else None) as server:
         server.fence = authority.activate(node, token, server.server_address[1])
         while time.monotonic() < until:
             server.handle_request()
             try:
-                check_memory(MIN_AVAILABLE, 200 * MIB)
+                check_memory(floor, ceiling)
                 authority.advance(server.fence, halt_at=halt_at, crash=crash)
             except Conflict:
                 return
@@ -147,58 +232,171 @@ def serve(root: Path, node: str, token: str, halt_at: int, crash: str) -> None:
                 raise ResourcePause("Durable authority is unavailable") from exc
 
 
-def _submit(port: int, node: str, token: str, contribution: dict[str, Any], retry: bool) -> None:
+def _torch_threads() -> None:
+    import torch
+
+    torch.set_num_threads(1)
+    torch.set_num_interop_threads(1)
+
+
+def _binary_limits(root: Path) -> Limits:
+    from indian_ai_lab.utils.validation import load_json_config
+
+    path = root / "tensor_limits.json"
+    return Limits(**load_json_config(path)) if path.is_file() else Limits()
+
+
+def work_decoder(root: Path, node: str, token: str, *, one_job: bool, replay: bool) -> None:
+    check_memory(DECODER_PREFLIGHT, DECODER_CEILING)
+    _torch_threads()
+    from safetensors.torch import load_file, save_file
+
+    from indian_ai_lab.distributed.decoder_run import DecoderRun, inspect_tensors
+    from indian_ai_lab.storage.manifest import compute_sha256
+    from indian_ai_lab.utils.validation import load_json_config
+
+    config = DecoderRun.parse(load_json_config(root / "decoder_worker_config.json"))
+    runtime = config.runtime(root)
+    data = runtime.data("train")
+    budget = TransferBudget(_binary_limits(root))
+    until = time.monotonic() + MAX_PROCESS_SECONDS
+    registered = None
+    last_error = None
     try:
-        accepted = request(port, node, token, "submit", contribution)
+        while time.monotonic() < until:
+            check_memory(DECODER_FLOOR, DECODER_CEILING)
+            try:
+                endpoint = decode(read(root / "endpoint.json"))
+                if endpoint["stopped"]:
+                    return
+                port, epoch = endpoint["port"], endpoint["epoch"]
+                if registered != (port, epoch):
+                    result = request(port, node, token, "register",
+                                     {"pid": os.getpid(), "device": "cpu", "task": DECODER_TASK, "schema_version": SCHEMA})
+                    if result != {"epoch": epoch, "identity": config.identity}:
+                        raise Conflict("Coordinator returned an incompatible run identity")
+                    registered = (port, epoch)
+                response = request(port, node, token, "claim", {})
+                if response.get("finished"):
+                    return
+                if (job := response.get("job")) is None:
+                    time.sleep(0.05)
+                    continue
+                reference = {key: job[key] for key in (*JOB_KEYS, "checkpoint_sha256")}
+                reference["identity"] = config.identity
+                with socket.create_connection((HOST, port), timeout=2) as stream:
+                    _send_request(stream, node, token, "tensor_model", reference)
+                    reply = decode(recv_frame(stream, budget.limits.timeout_seconds))
+                    if reply.get("status") != "download":
+                        _result(reply)
+                        raise ValueError("Expected binary model download")
+                    artifact = Artifact(**reply["artifact"])
+                    with receive(stream, root / "incoming", artifact, budget,
+                                 lambda path: inspect_tensors(path, runtime.model.state_dict())) as path:
+                        runtime.model.load_state_dict(load_file(path), strict=True)
+                x, y = config.batch(data, job["round"], job["slot"])
+                if job["count"] != config.count(job["round"], job["slot"]):
+                    raise ValueError("Invalid coordinator target count")
+                runtime.model.zero_grad(set_to_none=True)
+                started_ns = time.perf_counter_ns()
+                loss = runtime.task.loss(runtime.model, x, y)[0]
+                loss.backward()
+                ended_ns = time.perf_counter_ns()
+                with tempfile.TemporaryDirectory(dir=root, prefix=".worker-gradient-") as directory:
+                    path = Path(directory) / "gradient.safetensors"
+                    save_file({name: tensor.grad.contiguous() for name, tensor in runtime.parameters.items()}, path)
+                    artifact = Artifact(path.stat().st_size, compute_sha256(path))
+                    payload = {**reference, "count": job["count"], "loss_sum": loss.item(),
+                               "start_ns": started_ns, "end_ns": ended_ns, "artifact": asdict(artifact)}
+                    try:
+                        accepted = _upload(port, node, token, payload, path, artifact, budget.limits)
+                    except (ConnectionError, TimeoutError):
+                        accepted = _upload(port, node, token, payload, path, artifact, budget.limits)
+                    if replay:
+                        duplicate = _upload(port, node, token, payload, path, artifact, budget.limits)
+                        if duplicate != {**accepted, "duplicate": True}:
+                            raise ValueError("Tensor replay did not return the accepted update ID")
+                        replay = False
+                if one_job:
+                    return
+            except (OSError, Conflict) as exc:
+                if type(exc) is not last_error:
+                    print(f"Decoder worker reconnecting: {type(exc).__name__}", flush=True)
+                    last_error = type(exc)
+                registered = None
+                time.sleep(0.1)
+    finally:
+        if registered is not None:
+            try:
+                request(registered[0], node, token, "disconnect", {})
+            except (OSError, Conflict):
+                pass
+
+
+def _upload(port: int, node: str, token: str, payload: dict, path: Path,
+            artifact: Artifact, limits: Limits) -> dict:
+    with socket.create_connection((HOST, port), timeout=2) as stream:
+        _send_request(stream, node, token, "tensor_submit", payload)
+        response = decode(recv_frame(stream, limits.timeout_seconds))
+        if response.get("status") == "upload":
+            with path.open("rb") as source:
+                send(stream, source, artifact, limits)
+            response = decode(recv_frame(stream, limits.timeout_seconds))
+        return _result(response)
+
+
+def _submit(port: int, node: str, token: str, contribution: dict[str, Any], retry: bool,
+            *, peer: PrivatePeer | None = None) -> None:
+    try:
+        accepted = request(port, node, token, "submit", contribution, peer=peer)
     except OSError:
-        accepted = request(port, node, token, "submit", contribution)
+        accepted = request(port, node, token, "submit", contribution, peer=peer)
     if retry:
         # The first acknowledgment is deliberately disregarded in the recovery demonstration.
-        replay = request(port, node, token, "submit", contribution)
+        replay = request(port, node, token, "submit", contribution, peer=peer)
         if replay != {**accepted, "duplicate": True}:
             raise ValueError("Update replay failed to return the original acceptance")
 
 
-def work(root: Path, node: str, token: str, task: str, *, one_job: bool, delay: float, replay: bool) -> None:
+def work(root: Path, node: str, token: str, task: str, *, one_job: bool, delay: float, replay: bool,
+         peer: PrivatePeer | None = None, floor: int = MIN_AVAILABLE) -> None:
     ceiling = 1000 * MIB if task == "torch_mlp_fp32" else 200 * MIB
     if task == "torch_mlp_fp32":
         check_memory(TORCH_PREFLIGHT, ceiling)
-        import torch
-
-        torch.set_num_threads(1)
-        torch.set_num_interop_threads(1)
-        check_memory(MIN_AVAILABLE, ceiling)
+        _torch_threads()
+        check_memory(floor, ceiling)
     until = time.monotonic() + MAX_PROCESS_SECONDS
     registered: tuple[int, int] | None = None
     try:
         while time.monotonic() < until:
-            check_memory(MIN_AVAILABLE, ceiling)
+            check_memory(floor, ceiling)
             try:
-                endpoint = decode(read(root / "endpoint.json"))
+                endpoint = ({"stopped": False, "port": peer.port, "epoch": 0} if peer
+                            else decode(read(root / "endpoint.json")))
                 if endpoint["stopped"]:
                     return
                 port = endpoint["port"]
                 identity = (port, endpoint["epoch"])
                 if registered != identity:
                     accepted = request(port, node, token, "register",
-                                       {"pid": os.getpid(), "device": "cpu", "task": task, "schema_version": SCHEMA})
-                    if accepted["epoch"] != endpoint["epoch"]:
+                                       {"pid": os.getpid(), "device": "cpu", "task": task, "schema_version": SCHEMA}, peer=peer)
+                    if peer is None and accepted["epoch"] != endpoint["epoch"]:
                         raise Conflict("Endpoint changed during registration")
                     config = RunConfig(**accepted["config"])
                     registered = identity
-                response = request(port, node, token, "claim", {})
+                response = request(port, node, token, "claim", {}, peer=peer)
                 if response.get("finished"):
                     return
                 if (job := response.get("job")) is None:
                     time.sleep(0.025)
                     continue
                 reference = {key: job[key] for key in JOB_KEYS}
-                model = request(port, node, token, "model", reference)
+                model = request(port, node, token, "model", reference, peer=peer)
                 checkpoint = verify_generation(model["checkpoint"].encode("utf-8"), config, job["version"],
                                                job["checkpoint_sha256"], job["checkpoint_bytes"])
                 if delay:
                     time.sleep(delay)
-                    status = request(port, node, token, "status", {})
+                    status = request(port, node, token, "status", {}, peer=peer)
                     if status["paused"] or status["round"] != job["version"]:
                         continue
                 time.sleep(max(0.0, min(0.1, (job["start_after_ns"] - time.time_ns()) / 1e9)))
@@ -207,17 +405,19 @@ def work(root: Path, node: str, token: str, task: str, *, one_job: bool, delay: 
                 result = {**reference, "names": list(config.names), "count": job["count"],
                           "gradient_sum": gradient, "loss_sum": loss, "start_ns": started_ns,
                           "end_ns": time.perf_counter_ns()}
-                _submit(port, node, token, result, replay)
+                _submit(port, node, token, result, replay, peer=peer)
                 replay = False
                 if one_job:
                     return
+            except (PermissionError, ssl.SSLCertVerificationError):
+                raise
             except (OSError, Conflict):
                 registered = None
                 time.sleep(0.04)
     finally:
         if registered is not None:
             try:
-                request(registered[0], node, token, "disconnect", {})
+                request(registered[0], node, token, "disconnect", {}, peer=peer)
             except (OSError, Conflict):
                 pass
 
@@ -240,6 +440,8 @@ def main() -> int:
     try:
         if args.role == "host":
             serve(args.root, args.node, token, args.halt_at, args.crash)
+        elif args.task == DECODER_TASK:
+            work_decoder(args.root, args.node, token, one_job=args.one_job, replay=args.replay)
         else:
             work(args.root, args.node, token, args.task, one_job=args.one_job, delay=args.delay, replay=args.replay)
     except ResourcePause:

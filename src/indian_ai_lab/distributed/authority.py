@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from indian_ai_lab.data_factory.config import canonical, digest, identifier, is_hash, sha256
 from indian_ai_lab.distributed.artifacts import (
@@ -25,6 +25,7 @@ from indian_ai_lab.distributed.artifacts import (
 )
 from indian_ai_lab.distributed.training import (
     AGGREGATION,
+    DECODER_TASK,
     SCHEMA,
     Contribution,
     RunConfig,
@@ -32,6 +33,9 @@ from indian_ai_lab.distributed.training import (
     optimizer_step,
 )
 from indian_ai_lab.utils.validation import atomic_write_json
+
+if TYPE_CHECKING:
+    from indian_ai_lab.distributed.decoder_run import DecoderRun
 
 HOSTS = ("host_a", "host_b")
 WORKERS = ("worker_a", "worker_b")
@@ -60,6 +64,10 @@ CREATE TABLE rounds (
 CREATE TABLE transfers (epoch INTEGER PRIMARY KEY, target TEXT NOT NULL, fingerprint TEXT NOT NULL, manifest TEXT NOT NULL);
 CREATE TABLE events (sequence INTEGER PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL);
 CREATE TABLE traffic (singleton INTEGER PRIMARY KEY, request_bytes INTEGER NOT NULL, response_bytes INTEGER NOT NULL);
+CREATE TABLE private_enrollment (
+    node TEXT PRIMARY KEY REFERENCES members(node), peer TEXT NOT NULL, invitation_hash TEXT,
+    expires REAL NOT NULL, enrolled INTEGER NOT NULL CHECK(enrolled IN (0, 1))
+);
 """
 
 
@@ -127,11 +135,15 @@ class Authority:
         self.database = self.root / "authority.sqlite3"
 
     @classmethod
-    def create(cls, root: Path, config: RunConfig) -> tuple[Authority, dict[str, str]]:
+    def create(cls, root: Path, config: RunConfig | DecoderRun) -> tuple[Authority, dict[str, str]]:
         root.mkdir(parents=True, exist_ok=False)
         authority = cls(root)
         credentials = {node: secrets.token_hex(32) for node in ("admin", *HOSTS, *WORKERS)}
-        checksum, size = publish_generation(authority.root, HOSTS[0], config, config.initial_state(), 1)
+        if config.task == DECODER_TASK:
+            checksum, size = config.runtime(root).publish(authority.root, HOSTS[0], 1, 0, 0)
+            atomic_write_json(authority.root / "decoder_worker_config.json", config.settings)
+        else:
+            checksum, size = publish_generation(authority.root, HOSTS[0], config, config.initial_state(), 1)
         conn = sqlite3.connect(authority.database)
         try:
             conn.execute("PRAGMA journal_mode=WAL")
@@ -167,12 +179,28 @@ class Authority:
         finally:
             conn.close()
 
-    def config(self) -> RunConfig:
-        with self.session() as conn:
-            return RunConfig(**json.loads(_row(conn)["config"]))
+    @staticmethod
+    def _config(run: sqlite3.Row) -> RunConfig | DecoderRun:
+        raw = json.loads(run["config"])
+        if raw.get("task") == DECODER_TASK:
+            from indian_ai_lab.distributed.decoder_run import DecoderRun
 
-    def _current(self, conn: sqlite3.Connection, run: sqlite3.Row) -> tuple[bytes, dict[str, Any]]:
-        return verified_pair(self.root, run["host"], RunConfig(**json.loads(run["config"])),
+            return DecoderRun.parse(raw)
+        return RunConfig(**raw)
+
+    def config(self) -> RunConfig | DecoderRun:
+        with self.session() as conn:
+            return self._config(_row(conn))
+
+    def _current(self, run: sqlite3.Row, *, host: str | None = None) -> tuple[bytes | Path, dict[str, Any]]:
+        config = self._config(run)
+        host = host or run["host"]
+        if config.task == DECODER_TASK:
+            from indian_ai_lab.distributed.decoder_run import checkpoint
+
+            path, verified = checkpoint(self.root, host, config, run["committed"], run["checksum"], run["bytes"])
+            return path, {**verified, "committed_epoch": verified["epoch"]}
+        return verified_pair(self.root, host, config,
                              run["committed"], run["checksum"], run["bytes"])
 
     def activate(self, host: str, token: str, port: int) -> Fence:
@@ -186,9 +214,9 @@ class Authority:
                 raise Conflict("Run was stopped")
             previous_epoch = run["epoch"]
             ticket = conn.execute("SELECT * FROM transfers WHERE epoch = ?", (previous_epoch,)).fetchone()
-            config = RunConfig(**json.loads(run["config"]))
+            config = self._config(run)
             if run["host"] == host:
-                self._current(conn, run)
+                self._current(run)
             elif ticket is None or ticket["target"] != host or not run["paused"]:
                 raise PermissionError("Target has no authorized transfer")
         if run["host"] != host:
@@ -196,7 +224,12 @@ class Authority:
             manifest = decode(read(path))
             if manifest != json.loads(ticket["manifest"]) or digest(manifest) != ticket["fingerprint"]:
                 raise ValueError("Migration manifest failed integrity verification")
-            copy_generation(self.root, run["host"], host, config, run["committed"], run["checksum"], run["bytes"])
+            if config.task == DECODER_TASK:
+                from indian_ai_lab.distributed.decoder_run import replicate
+
+                replicate(self.root, run["host"], host, config, run["committed"], run["checksum"], run["bytes"])
+            else:
+                copy_generation(self.root, run["host"], host, config, run["committed"], run["checksum"], run["bytes"])
         with self.session(write=True) as conn:
             _auth(conn, host, token, "host")
             current = _row(conn)
@@ -210,13 +243,13 @@ class Authority:
                         or (current["committed"], current["checksum"], current["bytes"]) !=
                         (manifest["committed_round"], manifest["checkpoint_sha256"], manifest["checkpoint_bytes"])):
                     raise Conflict("Transfer authorization or durable ledger has changed")
-                verified_pair(self.root, host, config, current["committed"], current["checksum"], current["bytes"])
+                self._current(current, host=host)
                 epoch += 1
                 _event(conn, "transferred", source=current["host"], target=host, epoch=epoch,
                        committed_round=current["committed"], pid=os.getpid(), checkpoint_bytes=current["bytes"])
                 conn.execute("UPDATE run SET paused = 0")
             else:
-                self._current(conn, current)
+                self._current(current)
             _event(conn, "coordinator_online", host=host, epoch=epoch, pid=os.getpid(), round=current["committed"])
             conn.execute("UPDATE run SET host = ?, epoch = ?, instance = ?, port = ?", (host, epoch, instance, port))
         self.publish_endpoint(Fence(host, token, epoch, instance))
@@ -227,24 +260,34 @@ class Authority:
             run = _fence(conn, fence)
             atomic_write_json(self.root / "endpoint.json", {"port": run["port"], "epoch": run["epoch"], "stopped": False})
 
-    def prepare(self, token: str, target: str, *, trigger: str = "planned") -> dict[str, Any]:
+    def prepare(self, token: str, target: str, *, trigger: str = "planned",
+                expected_epoch: int | None = None, expected_round: int | None = None) -> dict[str, Any]:
         identifier(target)
         if trigger not in {"planned", "simulated_thermal_warning"}:
             raise ValueError("Unknown transfer trigger")
         with self.session(write=True) as conn:
             _auth(conn, "admin", token, "admin")
             run = _row(conn)
+            if (expected_epoch is not None and run["epoch"] != expected_epoch) or (
+                expected_round is not None and run["committed"] != expected_round
+            ):
+                raise Conflict("The committed boundary changed. Refresh the cluster and confirm again.")
             if (target not in HOSTS or target == run["host"] or run["stopped"] or run["paused"]
                     or run["committed"] == 0 or run["port"] is None):
                 raise Conflict("Transfer requires an active committed boundary and an eligible standby")
-            _, checkpoint = self._current(conn, run)
-            config = RunConfig(**json.loads(run["config"]))
+            _, checkpoint = self._current(run)
+            config = self._config(run)
+            strategy = AGGREGATION.strategy_id
+            if config.task == DECODER_TASK:
+                from indian_ai_lab.distributed.decoder_run import STRATEGY
+
+                strategy = STRATEGY
             manifest = {
                 "schema_version": SCHEMA, "identity": config.identity, "membership_version": 1,
                 "source": run["host"], "target": target, "epoch": run["epoch"], "committed_round": run["committed"],
                 "model_version": run["committed"], "checkpoint_sha256": run["checksum"], "checkpoint_bytes": run["bytes"],
                 "checkpoint_committed_epoch": checkpoint["committed_epoch"], "ledger_sha256": _ledger(conn),
-                "applied_count": run["committed"] * 2, "aggregation": AGGREGATION.strategy_id,
+                "applied_count": run["committed"] * 2, "aggregation": strategy,
             }
             publish(self.root / "migration" / f"epoch_{run['epoch']:04d}.json", canonical(manifest))
             conn.execute("INSERT INTO transfers VALUES (?, ?, ?, ?)",
@@ -254,6 +297,16 @@ class Authority:
             conn.execute("UPDATE run SET paused = 1")
             _event(conn, "quiesced", target=target, round=run["committed"], trigger=trigger, aborted_assignments=unfinished)
             return manifest
+
+    def pause(self, token: str, paused: bool) -> None:
+        with self.session(write=True) as conn:
+            _auth(conn, "admin", token, "admin")
+            run = _row(conn)
+            transfer = conn.execute("SELECT 1 FROM transfers WHERE epoch=?", (run["epoch"],)).fetchone()
+            if run["stopped"] or transfer is not None:
+                raise Conflict("Scheduling is controlled by the active transfer or stop")
+            conn.execute("UPDATE run SET paused=?", (int(paused),))
+            _event(conn, "scheduling_paused" if paused else "scheduling_resumed", round=run["committed"])
 
     def stop(self, token: str) -> None:
         with self.session(write=True) as conn:
@@ -270,11 +323,58 @@ class Authority:
             _auth(conn, "admin", token, "admin")
             _event(conn, "process_restart", node=node, exit_code=exit_code, round=_row(conn)["committed"])
 
-    def contact(self, fence: Fence, node: str, token: str, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def invite(self, admin: str, node: str, peer: str, seconds: int) -> str:
+        from indian_ai_lab.distributed.private_network import overlay_address
+
+        overlay_address(peer)
+        integer(seconds, 30, 3600)
+        if node not in WORKERS:
+            raise ValueError("Select an approved worker slot")
+        invitation = secrets.token_hex(32)
+        with self.session(write=True) as conn:
+            _auth(conn, "admin", admin, "admin")
+            conn.execute("INSERT OR REPLACE INTO private_enrollment VALUES (?, ?, ?, ?, 0)",
+                         (node, peer, sha256(invitation.encode("ascii")), time.time() + seconds))
+            conn.execute("UPDATE workers SET connected=0 WHERE node=?", (node,))
+            _event(conn, "worker_invited", worker=node)
+        return invitation
+
+    def enroll(self, fence: Fence, node: str, invitation: str, peer: str) -> str:
+        credential = secrets.token_hex(32)
+        with self.session(write=True) as conn:
+            run = _fence(conn, fence)
+            row = conn.execute("SELECT * FROM private_enrollment WHERE node = ?", (node,)).fetchone()
+            if (row is None or row["peer"] != peer or row["enrolled"] or row["expires"] <= time.time()
+                    or not is_hash(invitation)
+                    or not hmac.compare_digest(row["invitation_hash"], sha256(invitation.encode("ascii")))):
+                raise PermissionError("Invitation expired or unavailable")
+            conn.execute("UPDATE members SET credential_hash=? WHERE node=? AND role='worker'",
+                         (sha256(credential.encode("ascii")), node))
+            conn.execute("UPDATE private_enrollment SET invitation_hash=NULL, enrolled=1 WHERE node=?", (node,))
+            _event(conn, "worker_enrolled", worker=node, epoch=run["epoch"])
+        return credential
+
+    def revoke(self, admin: str, node: str) -> None:
+        with self.session(write=True) as conn:
+            _auth(conn, "admin", admin, "admin")
+            if node not in WORKERS:
+                raise ValueError("Select an approved worker slot")
+            conn.execute("DELETE FROM private_enrollment WHERE node=?", (node,))
+            conn.execute("UPDATE members SET credential_hash=? WHERE node=? AND role='worker'",
+                         (sha256(secrets.token_bytes(32)), node))
+            conn.execute("UPDATE workers SET connected=0 WHERE node=?", (node,))
+            _event(conn, "worker_revoked", worker=node)
+
+    def contact(self, fence: Fence, node: str, token: str, action: str, payload: dict[str, Any],
+                *, staged: Path | None = None, peer: str | None = None) -> dict[str, Any]:
         with self.session(write=True) as conn:
             _auth(conn, node, token, "worker")
             run = _fence(conn, fence)
-            config = RunConfig(**json.loads(run["config"]))
+            if peer is not None and conn.execute(
+                "SELECT 1 FROM private_enrollment WHERE node=? AND peer=? AND enrolled=1", (node, peer),
+            ).fetchone() is None:
+                raise PermissionError("Worker is not enrolled from this peer")
+            config = self._config(run)
             if action == "register":
                 if set(payload) != {"pid", "device", "task", "schema_version"} or payload["device"] != "cpu":
                     raise ValueError("Worker capabilities are incompatible")
@@ -285,7 +385,8 @@ class Authority:
                 conn.execute("INSERT OR REPLACE INTO workers VALUES (?, ?, 'cpu', ?, ?, ?, 1, ?)",
                              (node, pid, config.task, SCHEMA, time.time(), run["epoch"]))
                 _event(conn, "worker_registered", worker=node, pid=pid, device="cpu", epoch=fence.epoch)
-                return {"epoch": fence.epoch, "config": config.settings}
+                result = {"identity": config.identity} if config.task == DECODER_TASK else {"config": config.settings}
+                return {"epoch": fence.epoch, **result}
             worker = conn.execute("SELECT * FROM workers WHERE node = ?", (node,)).fetchone()
             if worker is None or not worker["connected"] or worker["epoch"] != run["epoch"]:
                 raise Conflict("Worker must register with the current authority")
@@ -297,13 +398,14 @@ class Authority:
             if action == "status":
                 return {"paused": bool(run["paused"]), "round": run["committed"], "epoch": run["epoch"]}
             if action == "claim":
-                return self._claim(conn, run, config, node)
-            if action in {"model", "submit"}:
-                return self._work(conn, run, config, node, action, payload)
+                return self._claim(conn, run, config, node, private=peer is not None)
+            if action in {"model", "submit", "tensor_model", "tensor_submit"}:
+                return self._work(conn, run, config, node, action, payload, staged)
             raise ValueError("Unsupported protocol operation")
 
     def _claim(
-        self, conn: sqlite3.Connection, run: sqlite3.Row, config: RunConfig, node: str,
+        self, conn: sqlite3.Connection, run: sqlite3.Row, config: RunConfig | DecoderRun, node: str,
+        *, private: bool = False,
     ) -> dict[str, Any]:
         step = run["committed"] + 1
         if run["paused"] or step > config.rounds:
@@ -323,22 +425,31 @@ class Authority:
                                    (step, run["epoch"])).fetchone()[0] or time.time_ns() + 50_000_000
         if job is not None:
             _event(conn, "lease_reissued", worker=node, round=step, attempt=attempt)
-        lease_seconds = 12.0 if config.task == "torch_mlp_fp32" else 0.8
+        lease_seconds = 15 if private else {DECODER_TASK: 50.0, "torch_mlp_fp32": 12.0}.get(config.task, 0.8)
         conn.execute("INSERT OR REPLACE INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)",
                      (step, run["epoch"], slot, node, attempt, now + lease_seconds, start_after))
         start, count = config.ranges(step)[slot]
+        if config.task == DECODER_TASK:
+            count = config.count(step, slot)
         _event(conn, "job_assigned", worker=node, round=step, epoch=run["epoch"], attempt=attempt, start=start, count=count)
         return {"job": {"round": step, "epoch": run["epoch"], "version": run["committed"], "slot": slot,
                         "attempt": attempt, "start": start, "count": count, "start_after_ns": start_after,
                         "checkpoint_sha256": run["checksum"], "checkpoint_bytes": run["bytes"]}}
 
     def _work(
-        self, conn: sqlite3.Connection, run: sqlite3.Row, config: RunConfig, node: str,
-        action: str, payload: dict[str, Any],
+        self, conn: sqlite3.Connection, run: sqlite3.Row, config: RunConfig | DecoderRun, node: str,
+        action: str, payload: dict[str, Any], staged: Path | None,
     ) -> dict[str, Any]:
         job_fields = {"round", "epoch", "version", "slot", "attempt"}
         update_fields = {"names", "count", "gradient_sum", "loss_sum", "start_ns", "end_ns"}
-        if set(payload) != (job_fields | update_fields if action == "submit" else job_fields):
+        binary = config.task == DECODER_TASK
+        if action.startswith("tensor_") != binary:
+            raise ValueError("Requested operation is incompatible with the workload")
+        if binary:
+            job_fields |= {"checkpoint_sha256", "identity"}
+            update_fields = (update_fields - {"names", "gradient_sum"}) | {"artifact"}
+        submitting = action in {"submit", "tensor_submit"}
+        if set(payload) != (job_fields | update_fields if submitting else job_fields):
             raise ValueError("Unexpected job message fields")
         integer(payload["epoch"], 1, 2**63 - 1)
         if payload["epoch"] != run["epoch"]:
@@ -352,23 +463,55 @@ class Authority:
             raise Conflict("Unknown assignment or stale job attempt")
         integer(payload["version"], step - 1, step - 1)
         request_hash = digest(payload)
-        if action == "submit" and job["update_id"] is not None:
+        if submitting and job["update_id"] is not None:
             if job["request_hash"] != request_hash:
                 raise Conflict("A different update has already been accepted for this job")
             _event(conn, "duplicate_acknowledged", worker=node, round=step)
             return {"update_id": job["update_id"], "duplicate": True}
         if run["paused"] or step != run["committed"] + 1 or job["expiry"] <= time.time():
             raise Conflict("Job expired or model version is no longer active")
+        if binary and (payload["checkpoint_sha256"] != run["checksum"] or payload["identity"] != config.identity):
+            raise Conflict("Decoder identity or checkpoint version differs from the assignment")
         if action == "model":
-            raw, _ = self._current(conn, run)
+            raw, _ = self._current(run)
             return {"checkpoint": raw.decode("utf-8")}
-        _, count = config.ranges(step)[slot]
-        item = Contribution.parse(payload, config, count)
+        if action == "tensor_model":
+            path, checkpoint = self._current(run)
+            metadata = checkpoint["manifest"]["files"]["model.safetensors"]
+            return {"path": path / "model.safetensors", "artifact": metadata}
         start_ns = integer(payload["start_ns"], 1, 2**63 - 1)
         end_ns = integer(payload["end_ns"], start_ns, 2**63 - 1)
+        if binary:
+            from indian_ai_lab.distributed.binary_transport import Artifact
+            from indian_ai_lab.distributed.decoder_run import (
+                inspect_tensors,
+                parameter_layout,
+                store_gradient,
+            )
+            from indian_ai_lab.distributed.training import scalar
+
+            count = integer(payload["count"], config.count(step, slot), config.count(step, slot))
+            loss = scalar(payload["loss_sum"], limit=1e8)
+            if loss < 0:
+                raise ValueError("Cross-entropy sum cannot be negative")
+            receipt = Artifact(**payload["artifact"])
+            if not config.lm.estimate()["gradient_bytes"] <= receipt.size_bytes <= (
+                config.lm.estimate()["gradient_bytes"] + 64 * 1024
+            ):
+                raise ValueError("Gradient byte count differs from the assigned parameter layout")
+            if staged is None:
+                return {"upload": True}
+            inspect_tensors(staged, parameter_layout(config.lm.model))
+            artifact = store_gradient(self.root, staged)
+            if artifact != payload["artifact"]:
+                raise ValueError("Staged gradient receipt mismatch")
+            data = {"artifact": artifact, "count": count, "loss_sum": loss, "start_ns": start_ns, "end_ns": end_ns}
+        else:
+            _, count = config.ranges(step)[slot]
+            item = Contribution.parse(payload, config, count)
+            data = {"gradient_sum": item.gradient_sum, "loss_sum": item.loss_sum, "count": item.count,
+                    "start_ns": start_ns, "end_ns": end_ns}
         update_id = digest([config.run_id, step, run["epoch"], slot, attempt, request_hash])
-        data = {"gradient_sum": item.gradient_sum, "loss_sum": item.loss_sum, "count": item.count,
-                "start_ns": start_ns, "end_ns": end_ns}
         conn.execute("UPDATE jobs SET update_id = ?, request_hash = ?, result = ? WHERE round = ? AND epoch = ? AND slot = ?",
                      (update_id, request_hash, _encoded(data), step, run["epoch"], slot))
         return {"update_id": update_id, "duplicate": False}
@@ -376,7 +519,7 @@ class Authority:
     def advance(self, fence: Fence, *, halt_at: int, crash: str = "") -> bool:
         with self.session(write=True) as conn:
             run = _fence(conn, fence)
-            config = RunConfig(**json.loads(run["config"]))
+            config = self._config(run)
             step = run["committed"] + 1
             if run["paused"] or step > min(config.rounds, halt_at):
                 return False
@@ -385,15 +528,22 @@ class Authority:
             """, (step, run["epoch"])).fetchall()
             if len(jobs) != 2:
                 return False
-            contributions = []
-            for slot, job in enumerate(jobs):
-                value = json.loads(job["result"])
-                _, count = config.ranges(step)[slot]
-                contributions.append(Contribution.parse({**value, "names": list(config.names)}, config, count))
-            aggregate, loss, count = AGGREGATION.aggregate(contributions)
-            _, checkpoint = self._current(conn, run)
-            state = optimizer_step(checkpoint["state"], aggregate, count)
-            checksum, size = publish_generation(self.root, fence.host, config, state, fence.epoch)
+            previous, checkpoint = self._current(run)
+            if config.task == DECODER_TASK:
+                from indian_ai_lab.distributed.decoder_run import commit_step
+
+                aggregate, loss, count, checksum, size = commit_step(
+                    self.root, fence.host, fence.epoch, config, previous, step, [json.loads(job["result"]) for job in jobs],
+                )
+            else:
+                contributions = []
+                for slot, job in enumerate(jobs):
+                    value = json.loads(job["result"])
+                    _, count = config.ranges(step)[slot]
+                    contributions.append(Contribution.parse({**value, "names": list(config.names)}, config, count))
+                aggregate, loss, count = AGGREGATION.aggregate(contributions)
+                state = optimizer_step(checkpoint["state"], aggregate, count)
+                checksum, size = publish_generation(self.root, fence.host, config, state, fence.epoch)
             if crash == "before_commit":
                 os._exit(71)
             conn.execute("INSERT INTO rounds VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -413,7 +563,7 @@ class Authority:
         with self.session() as conn:
             _auth(conn, "admin", token, "admin")
             run = _row(conn)
-            config = RunConfig(**json.loads(run["config"]))
+            config = self._config(run)
             grant = conn.execute("SELECT target FROM transfers WHERE epoch = ?", (run["epoch"],)).fetchone()
             progress = conn.execute("SELECT count(*) AS assigned, count(update_id) AS completed FROM jobs WHERE round=? AND epoch=?",
                                     (run["committed"] + 1, run["epoch"])).fetchone()
@@ -437,7 +587,11 @@ class Authority:
                 "traffic": dict(conn.execute("SELECT request_bytes, response_bytes FROM traffic").fetchone()),
             }
             if full:
-                result["state"] = self._current(conn, run)[1]["state"]
+                path, checkpoint = self._current(run)
+                result["state"] = checkpoint["state"]
+                if isinstance(path, Path):
+                    result["generation_dir"] = str(path)
+                    result["generation_bytes"] = checkpoint["total_size_bytes"]
                 result["events"] = [{"kind": row["kind"], **json.loads(row["payload"])} for row in
                                     conn.execute("SELECT kind, payload FROM events ORDER BY sequence")]
                 result["rounds"] = []

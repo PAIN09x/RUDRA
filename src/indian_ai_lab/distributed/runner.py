@@ -193,10 +193,13 @@ class ProcessGroup:
                 "gpu_observations": [self.samples[0]["gpu"], self.samples[-1]["gpu"]] if self.samples else []}
 
 
-def _transfer(group: ProcessGroup, target: str, halt_at: int, trigger: str) -> dict[str, Any]:
+def _transfer(group: ProcessGroup, target: str, halt_at: int, trigger: str,
+              *, stop_source: subprocess.Popen | None = None) -> dict[str, Any]:
     start = time.perf_counter()
     prior_port = decode(read(group.root / "endpoint.json"))["port"]
     manifest = group.authority.prepare(group.keys["admin"], target, trigger=trigger)
+    if stop_source is not None:
+        group.terminate(stop_source)
     new_host = group.launch("host", target, "--halt-at", str(halt_at))
     group.wait(lambda state: state["epoch"] == manifest["epoch"] + 1 and state["coordinator"] == target)
     group.wait(lambda _: _endpoint_epoch(group.root) == manifest["epoch"] + 1)
@@ -211,9 +214,10 @@ def _transfer(group: ProcessGroup, target: str, halt_at: int, trigger: str) -> d
     stale = group.launch("host", manifest["source"])
     if stale.wait(timeout=10) != 1 or new_host.poll() is not None:
         raise RuntimeError("Stale coordinator restart was not fenced")
+    checkpoint_bytes = group.status(full=True).get("generation_bytes", manifest["checkpoint_bytes"]) if stop_source else manifest["checkpoint_bytes"]
     return {"source": manifest["source"], "target": target, "round": manifest["committed_round"],
             "new_epoch": manifest["epoch"] + 1, "seconds": transfer_seconds,
-            "checkpoint_bytes": manifest["checkpoint_bytes"], "trigger": trigger, "stale_restart_rejected": True}
+            "checkpoint_bytes": checkpoint_bytes, "trigger": trigger, "stale_restart_rejected": True}
 
 
 def _endpoint_epoch(root: Path) -> int:
@@ -264,7 +268,7 @@ def run_shared(root: Path, config: RunConfig, *, migrate: bool = False, visible:
                         active_target = (target, state["epoch"])
                         host = group.launch("host", target, "--halt-at", str(config.rounds))
                     if state["paused"]:
-                        if state["pending_target"] is None or host.poll() is not None:
+                        if host.poll() is not None:
                             raise RuntimeError("Run paused before a verified continuation was available")
                     else:
                         host = group.restart("host", state["coordinator"], host, "--halt-at", str(config.rounds))

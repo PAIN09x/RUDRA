@@ -11,6 +11,7 @@ from typing import Any, Protocol
 from indian_ai_lab.data_factory.config import digest, identifier
 
 SCHEMA = 1
+DECODER_TASK = "causal_decoder_fp32"
 MAX_ROUNDS = 1000
 MAX_WORKER_SAMPLES = 16_384
 TASKS = {

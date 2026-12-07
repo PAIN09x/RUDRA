@@ -2,11 +2,12 @@
 
 - **Last Updated:** 2026-12-07
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Active Scope:** Phase 04 (Scratch Configurable Foundation Model) — `COMPLETED — READY FOR FOUNDER REVIEW` for the local decoder and tensor bridge
+- **Active Scope:** Phase 05 (Private Shared Training and Local Web Platform) — `AUTHORIZED` by the founder handoff
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)
-- **Phase 05+ Authorization:** `NOT AUTHORIZED`
+- **Phase 05 Authorization:** `AUTHORIZED` for private physical shared training, local ARJUN Chat and RUDRA Studio. Physical Transformer training requires Phase 04.1 local correctness verification first.
+- **Phase 06+ Authorization:** `NOT AUTHORIZED`
 
 ## Historical Phase 01 baseline
 - **GitHub Repository:** `https://github.com/PAIN09x/RUDRA` (private). Phase 00 remains in history at `428d53a`. Phase 01 PR #1 merged to `main` at `2da559c`.
@@ -47,4 +48,5 @@
 - [Final report](reports/phase04/PHASE_04_FINAL_REPORT.md), [machine-readable summary](reports/phase04/phase04_summary.json), [offline report](reports/phase04/RUDRA_FOUNDATION_MODEL_REPORT.html) and local `reports/phase04/RUDRA_PHASE_04_REVIEW.zip`.
 
 ## Next Gate
-- Founder review of the Phase 04 local model and tensor bridge. Phase 05 awaits separate founder authorization.
+- Phase 04.1 verified three committed rounds on the 22,624- and 705,408-parameter scratch decoders. Debug Host A → B → A preserved model, AdamW, scheduler, RNG and cursor. The 705K pooled gradient comparison passed. Its final model exceeded the selected pooled-reference tolerance. [Phase 04.1 verification](documentation/PHASE_04_1_TRANSFORMER_DISTRIBUTED.md).
+- Phase 05 physical Transformer training and physical host transfer remain gated. The lightweight private pilot requires an approved friend PC, overlay access and TLS credentials. Stop for founder review after the Phase 05 handoff.
