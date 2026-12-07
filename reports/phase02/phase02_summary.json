@@ -1,0 +1,331 @@
+{
+  "schema_version": "1.0.0",
+  "phase": "02",
+  "status": "READY_FOR_FOUNDER_REVIEW",
+  "git": {
+    "repo": "PAIN09x/RUDRA",
+    "visibility": "PRIVATE",
+    "main": "428d53afe1b507cb8ae4dc0a7d6af1bff604ea23",
+    "phase01_branch": "feature/phase-01-training-engine",
+    "phase01_head": "d477ddb8c7b99171d3236f74aa22792c88c5c7d4",
+    "phase01_pr": {
+      "number": 1,
+      "state": "OPEN",
+      "url": "https://github.com/PAIN09x/RUDRA/pull/1",
+      "cpu_qa": "SUCCESS"
+    },
+    "phase02_branch": "feature/phase-02-dataset-factory",
+    "phase02_implementation_head": "f626000b1e947f6868dd289f663fe9543a9d2d20",
+    "phase02_cpu_ci": {
+      "status": "SUCCESS",
+      "url": "https://github.com/PAIN09x/RUDRA/actions/runs/47759941914"
+    }
+  },
+  "qa": {
+    "tests_passed": 79,
+    "tests_failed": 0,
+    "tests_skipped": 0,
+    "seconds": 115.45,
+    "pip_check": "PASS",
+    "ruff": "PASS",
+    "pre_push_forbidden_paths": 0,
+    "pre_push_sensitive_matches": 0,
+    "initial_run_resource_guard": {
+      "available_ram_mib": 227.6,
+      "min_ram_mib": 256
+    }
+  },
+  "dataset": {
+    "dataset_id": "python_pilot_v001",
+    "version": "1.0.0",
+    "parser": "Python 3.12.9 ast + tokenize",
+    "fingerprint": "054d88eb2557601b8e983a4e755afe52b620df8a90e71ed4321ff65dceb52c92",
+    "configuration_sha256": "4f16738c7ac2e46dd8d035ed1690e6c5041f6f366c02a287da0228198ea8604b",
+    "verified_artifacts": 12,
+    "verified_shards": 5,
+    "verified_bytes": 78312,
+    "retained_sources": [
+      {
+        "source": "TEAM HIND original collections, numerics and parsing",
+        "license": "LicenseRef-TEAM-HIND-Original-Fixtures",
+        "retained": 6,
+        "notice_sha256": "c3074bd1ba6ec902d27f720b771d11fcbd08f4c19b16f7284e79a10dc6adb853"
+      },
+      {
+        "source": "pallets/itsdangerous",
+        "license": "BSD-3-Clause",
+        "revision": "096c8d42545d3b68ea21a4f890fb2b2d8979c0bd",
+        "retained": 8,
+        "notice_sha256": "63af09891b6be8ad1a4252ed43af0f4efba7fc948e228367bed7f3c5ae0b09d7"
+      }
+    ],
+    "evaluation_scope": "pipeline_only",
+    "private_reference_count": 2
+  },
+  "experiments": {
+    "fixture_only": {
+      "status": "PASS",
+      "dataset_id": "fixture_only",
+      "fingerprint": "971a06342c74972173dd058276fe4773a76d0ca4c99039c067f235e668cb464c",
+      "split_counts": {
+        "train": 2,
+        "validation": 2,
+        "test": 2
+      },
+      "total_bytes": 16913,
+      "processed_count": 7,
+      "accepted_count": 6,
+      "rejected_count": 1,
+      "quarantined_count": 0,
+      "exact_duplicates": 0,
+      "near_duplicates": 0,
+      "split_group_counts": {
+        "train": 1,
+        "validation": 1,
+        "test": 1
+      },
+      "rejection_reasons": {
+        "empty_python": 1
+      },
+      "seconds": 0.281,
+      "input_bytes_read": 4399,
+      "processed_files_per_second": 24.911,
+      "peak_rss_mib": 27.715,
+      "private_references_checked": 0
+    },
+    "licensed_pilot": {
+      "status": "PASS",
+      "dataset_id": "python_pilot_v001",
+      "fingerprint": "054d88eb2557601b8e983a4e755afe52b620df8a90e71ed4321ff65dceb52c92",
+      "split_counts": {
+        "train": 10,
+        "validation": 2,
+        "test": 2
+      },
+      "total_bytes": 78312,
+      "processed_count": 15,
+      "accepted_count": 14,
+      "rejected_count": 1,
+      "quarantined_count": 0,
+      "exact_duplicates": 0,
+      "near_duplicates": 0,
+      "split_group_counts": {
+        "test": 1,
+        "train": 2,
+        "validation": 1
+      },
+      "rejection_reasons": {
+        "empty_python": 1
+      },
+      "input_bytes_read": 48978,
+      "peak_rss_mib": 39.504,
+      "private_references_checked": 2,
+      "processed_files_per_second": 0.1596,
+      "seconds": 93.984
+    },
+    "deterministic_rebuild": {
+      "status": "PASS",
+      "dataset_id": "python_pilot_v001",
+      "fingerprint": "054d88eb2557601b8e983a4e755afe52b620df8a90e71ed4321ff65dceb52c92",
+      "split_counts": {
+        "train": 10,
+        "validation": 2,
+        "test": 2
+      },
+      "total_bytes": 78312,
+      "processed_count": 15,
+      "accepted_count": 14,
+      "rejected_count": 1,
+      "quarantined_count": 0,
+      "exact_duplicates": 0,
+      "near_duplicates": 0,
+      "split_group_counts": {
+        "train": 2,
+        "validation": 1,
+        "test": 1
+      },
+      "rejection_reasons": {
+        "empty_python": 1
+      },
+      "seconds": 96.203,
+      "input_bytes_read": 48978,
+      "processed_files_per_second": 0.1559,
+      "peak_rss_mib": 37.91,
+      "private_references_checked": 2,
+      "manifest_bytes_identical": true
+    },
+    "duplicate_and_leakage": {
+      "status": "PASS",
+      "dataset_id": "dedup",
+      "fingerprint": "26707ce307683b688b2f1f6d5cdb57a779aa38847fb8fbf9eba4f470b5081672",
+      "split_counts": {
+        "train": 3,
+        "validation": 0,
+        "test": 0
+      },
+      "total_bytes": 9729,
+      "processed_count": 5,
+      "accepted_count": 3,
+      "rejected_count": 0,
+      "quarantined_count": 0,
+      "exact_duplicates": 1,
+      "near_duplicates": 1,
+      "split_group_counts": {
+        "train": 1,
+        "validation": 0,
+        "test": 0
+      },
+      "rejection_reasons": {},
+      "seconds": 0.359,
+      "input_bytes_read": 4132,
+      "processed_files_per_second": 13.9276,
+      "peak_rss_mib": 29.77,
+      "private_references_checked": 0
+    },
+    "streaming_reader": {
+      "status": "PASS",
+      "passes": 200,
+      "records_read": 2800,
+      "normalized_code_bytes_read": 9233600,
+      "seconds": 2.893362,
+      "records_per_second": 967.7324,
+      "rss_at_start_mib": 30.207,
+      "peak_rss_mib": 30.281
+    },
+    "interrupted_recovery": {
+      "status": "PASS",
+      "dataset_id": "fixture_only",
+      "fingerprint": "971a06342c74972173dd058276fe4773a76d0ca4c99039c067f235e668cb464c",
+      "split_counts": {
+        "train": 2,
+        "validation": 2,
+        "test": 2
+      },
+      "total_bytes": 16913,
+      "processed_count": 7,
+      "accepted_count": 6,
+      "rejected_count": 1,
+      "quarantined_count": 0,
+      "exact_duplicates": 0,
+      "near_duplicates": 0,
+      "split_group_counts": {
+        "train": 1,
+        "validation": 1,
+        "test": 1
+      },
+      "rejection_reasons": {
+        "empty_python": 1
+      },
+      "seconds": 0.297,
+      "input_bytes_read": 4399,
+      "processed_files_per_second": 23.569,
+      "peak_rss_mib": 30.473,
+      "private_references_checked": 0,
+      "interrupted_seconds": 0.393372
+    },
+    "manifest_tamper": {
+      "status": "PASS",
+      "rejected_as": "Dataset manifest fingerprint mismatch",
+      "seconds": 0.016428,
+      "tampered_manifest_bytes": 5393
+    }
+  },
+  "gates": {
+    "D01": {
+      "status": "PASS",
+      "evidence": "Phase 01.1 H01–H13 passed at the approved hardening gate."
+    },
+    "D02": {
+      "status": "PASS",
+      "evidence": "Phase 00 and Phase 01 regression suites passed, including fresh-process CUDA resume."
+    },
+    "D03": {
+      "status": "PASS",
+      "evidence": "Strict schema 1.0.0, deterministic record IDs, quality fields, and separate attribution."
+    },
+    "D04": {
+      "status": "PASS",
+      "evidence": "Original fixtures, pinned local Git fixture, and eight real pinned GitHub blobs. Byte, size, deadline, and rate-limit handling verified."
+    },
+    "D05": {
+      "status": "PASS",
+      "evidence": "One verified BSD-3-Clause source and three internally authored fixture families; notice hashes and attribution verified."
+    },
+    "D06": {
+      "status": "PASS",
+      "evidence": "AST, compile-only, UTF-8, binary and invalid input paths tested."
+    },
+    "D07": {
+      "status": "PASS",
+      "evidence": "Secret patterns and literal credential assignments drive sanitized quarantine, with redaction tested."
+    },
+    "D08": {
+      "status": "PASS",
+      "evidence": "One normalized exact duplicate removed in the duplicate experiment."
+    },
+    "D09": {
+      "status": "PASS",
+      "evidence": "One near duplicate removed in the duplicate experiment; spacing, renaming, small edits and unrelated code checked."
+    },
+    "D10": {
+      "status": "PASS",
+      "evidence": "The pilot split 14 records across four intact source groups."
+    },
+    "D11": {
+      "status": "PASS",
+      "evidence": "The cross-repository experiment connected three fixture repositories without cross-split aliases."
+    },
+    "D12": {
+      "status": "PASS",
+      "evidence": "Two separate local reference solutions screened. A test quarantined a copied private reference."
+    },
+    "D13": {
+      "status": "PASS",
+      "evidence": "Five deterministic JSONL shards, plus attribution and notices, verified."
+    },
+    "D14": {
+      "status": "PASS",
+      "evidence": "Pinned expected SHA-256 and all artifact hashes verified from the CLI."
+    },
+    "D15": {
+      "status": "PASS",
+      "evidence": "Independent GitHub rebuild reproduced the manifest bytes, all artifact hashes and fingerprint."
+    },
+    "D16": {
+      "status": "PASS",
+      "evidence": "2,800 streamed records at 967.73 records/s; peak sampled process RSS 30.281 MiB."
+    },
+    "D17": {
+      "status": "PASS",
+      "evidence": "Interrupt before publication left no dataset; retry reproduced the fixture fingerprint."
+    },
+    "D18": {
+      "status": "PASS",
+      "evidence": "Manifest, modified and missing shards, incompatible schema and rehashed split overlap rejected."
+    },
+    "D19": {
+      "status": "PASS",
+      "evidence": "All seven dataset commands tested. Installed rudra entrypoint verified the fingerprint and streamed five sample records."
+    },
+    "D20": {
+      "status": "PASS",
+      "evidence": "Offline HTML and five embedded PNG charts generated from verified pilot output."
+    },
+    "D21": {
+      "status": "PASS",
+      "evidence": "79 passed, 0 failed and 0 skipped on the workstation; Ruff and pip check passed."
+    },
+    "D22": {
+      "status": "PASS",
+      "evidence": "Private remote matches f626000b1e947f6868dd289f663fe9543a9d2d20. GitHub cpu-qa run 47759941914 succeeded. PR #1 remains open and the Phase 02 branch is stacked on d477ddb."
+    },
+    "D23": {
+      "status": "PASS",
+      "evidence": "Gujarati learning guide and seven exercises, five technical guides, and architecture decision record."
+    },
+    "D24": {
+      "status": "PASS",
+      "evidence": "66-member review ZIP passed CRC checks and per-member SHA-256 verification against SHA256SUMS.txt."
+    }
+  }
+}
