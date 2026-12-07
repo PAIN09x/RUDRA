@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0.0",
+  "organization": "TEAM HIND",
+  "organization_status": "Project team identity (not claimed as a legally registered corporate entity)",
+  "application": "RUDRA",
+  "repository": "RUDRA",
+  "model_name": null,
+  "model_identifier_policy": "Use neutral identifiers (e.g., experimental_mlp, scratch_python_model, unnamed_coding_model) until the founder finalizes the language model name.",
+  "tagline": "Built in India. Powered by its people.",
+  "legacy_project_name": "INDIAN AI LAB",
+  "workspace_path_note": "C:\\INDIAN_AI_LAB preserved during Phase 01 to avoid breaking .venv paths; indian_ai_lab Python import namespace preserved for backward compatibility.",
+  "version": "0.2.0"
+}

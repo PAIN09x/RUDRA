@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "audit_timestamp_local": "2026-12-07T10:12:00+05:30",
+  "workspace": "C:\\INDIAN_AI_LAB",
+  "git_baseline": {
+    "branch": "main",
+    "commit": "428d53afe1b507cb8ae4dc0a7d6af1bff604ea23",
+    "working_tree_clean": true,
+    "tags": [],
+    "remotes": []
+  },
+  "environment_verified": {
+    "python_version": "3.12.9",
+    "venv_path": "C:\\INDIAN_AI_LAB\\.venv\\Scripts\\python.exe",
+    "pip_check_passed": true,
+    "ruff_passed": true,
+    "pytest_passed": 25,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "doctor_capability": "CUDA_GPU",
+    "doctor_selected_device": "cuda",
+    "doctor_warnings": [
+      "CONSTRAINED_TOTAL_RAM_8GB_CLASS",
+      "LOW_AVAILABLE_SYSTEM_RAM",
+      "NO_NATIVE_BF16",
+      "NO_TENSOR_CORES"
+    ],
+    "cpu_smoke_status": "PASS",
+    "cuda_smoke_status": "PASS"
+  },
+  "historical_phase00_reference": {
+    "model": "SmokeMLP",
+    "parameters": 5508,
+    "cuda_runtime_seconds": 1.7749,
+    "synthetic_test_accuracy": 1.0,
+    "note": "Historical smoke-test metrics only; not Coding LLM performance."
+  }
+}

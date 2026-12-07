@@ -1,0 +1,818 @@
+{
+  "exp01_cpu_baseline": {
+    "schema_version": "1.0.0",
+    "team": "TEAM HIND",
+    "platform": "RUDRA",
+    "run_id": "exp01_cpu_baseline",
+    "experiment_name": "exp01_cpu_baseline",
+    "status": "COMPLETED",
+    "failure_reason": null,
+    "device_used": "cpu",
+    "precision": "float32",
+    "model_type": "experimental_mlp",
+    "parameter_count": 21252,
+    "dataset": {
+      "dataset_name": "synthetic_multiring_v2",
+      "seed": 42,
+      "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+      "train_samples": 1024,
+      "val_samples": 256,
+      "test_samples": 256,
+      "input_dim": 32
+    },
+    "steps_completed": 160,
+    "epochs_completed": 10,
+    "micro_batch_count": 320,
+    "samples_processed": 10240,
+    "final_micro_batch_size": 32,
+    "final_accumulation_steps": 2,
+    "oom_recoveries": 0,
+    "runtime_seconds": 2.1743,
+    "samples_per_sec": 4709.56,
+    "baseline_val": {
+      "loss": 1.431238,
+      "accuracy": 0.199219
+    },
+    "baseline_test": {
+      "loss": 1.427096,
+      "accuracy": 0.210938
+    },
+    "final_val": {
+      "loss": 9.1e-05,
+      "accuracy": 1.0
+    },
+    "final_test": {
+      "loss": 4.4e-05,
+      "accuracy": 1.0
+    },
+    "peak_process_rss_mb": 509.2,
+    "peak_vram_allocated_mb": null,
+    "peak_vram_reserved_mb": null,
+    "last_checkpoint_step": 160,
+    "last_checkpoint_generation": "step_000160",
+    "resumed_from_generation": null,
+    "resume_fallback_note": null,
+    "preflight_warnings": [
+      "LOW_SYSTEM_RAM_PRESSURE (703.8 MiB free)"
+    ]
+  },
+  "exp02_cuda_baseline": {
+    "schema_version": "1.0.0",
+    "team": "TEAM HIND",
+    "platform": "RUDRA",
+    "run_id": "exp02_cuda_baseline",
+    "experiment_name": "exp02_cuda_baseline",
+    "status": "COMPLETED",
+    "failure_reason": null,
+    "device_used": "cuda",
+    "precision": "float32",
+    "model_type": "experimental_mlp",
+    "parameter_count": 21252,
+    "dataset": {
+      "dataset_name": "synthetic_multiring_v2",
+      "seed": 42,
+      "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+      "train_samples": 1024,
+      "val_samples": 256,
+      "test_samples": 256,
+      "input_dim": 32
+    },
+    "steps_completed": 160,
+    "epochs_completed": 10,
+    "micro_batch_count": 320,
+    "samples_processed": 10240,
+    "final_micro_batch_size": 32,
+    "final_accumulation_steps": 2,
+    "oom_recoveries": 0,
+    "runtime_seconds": 10.9548,
+    "samples_per_sec": 934.75,
+    "baseline_val": {
+      "loss": 1.431238,
+      "accuracy": 0.199219
+    },
+    "baseline_test": {
+      "loss": 1.427096,
+      "accuracy": 0.210938
+    },
+    "final_val": {
+      "loss": 9.1e-05,
+      "accuracy": 1.0
+    },
+    "final_test": {
+      "loss": 4.4e-05,
+      "accuracy": 1.0
+    },
+    "peak_process_rss_mb": 940.61,
+    "peak_vram_allocated_mb": 18.109,
+    "peak_vram_reserved_mb": 24.0,
+    "last_checkpoint_step": 160,
+    "last_checkpoint_generation": "step_000160",
+    "resumed_from_generation": null,
+    "resume_fallback_note": null,
+    "preflight_warnings": [
+      "LOW_SYSTEM_RAM_PRESSURE (733.0 MiB free)"
+    ]
+  },
+  "exp03_large_vs_accum": {
+    "large_batch": {
+      "schema_version": "1.0.0",
+      "team": "TEAM HIND",
+      "platform": "RUDRA",
+      "run_id": "exp03_large_batch",
+      "experiment_name": "exp03_large_batch_64x1",
+      "status": "COMPLETED",
+      "failure_reason": null,
+      "device_used": "cuda",
+      "precision": "float32",
+      "model_type": "experimental_mlp",
+      "parameter_count": 21252,
+      "dataset": {
+        "dataset_name": "synthetic_multiring_v2",
+        "seed": 42,
+        "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+        "train_samples": 1024,
+        "val_samples": 256,
+        "test_samples": 256,
+        "input_dim": 32
+      },
+      "steps_completed": 60,
+      "epochs_completed": 4,
+      "micro_batch_count": 60,
+      "samples_processed": 3840,
+      "final_micro_batch_size": 64,
+      "final_accumulation_steps": 1,
+      "oom_recoveries": 0,
+      "runtime_seconds": 3.9817,
+      "samples_per_sec": 964.41,
+      "baseline_val": {
+        "loss": 1.431238,
+        "accuracy": 0.199219
+      },
+      "baseline_test": {
+        "loss": 1.427096,
+        "accuracy": 0.210938
+      },
+      "final_val": {
+        "loss": 0.000267,
+        "accuracy": 1.0
+      },
+      "final_test": {
+        "loss": 0.000148,
+        "accuracy": 1.0
+      },
+      "peak_process_rss_mb": 841.97,
+      "peak_vram_allocated_mb": 18.114,
+      "peak_vram_reserved_mb": 24.0,
+      "last_checkpoint_step": 60,
+      "last_checkpoint_generation": "step_000060",
+      "resumed_from_generation": null,
+      "resume_fallback_note": null,
+      "preflight_warnings": [
+        "LOW_SYSTEM_RAM_PRESSURE (961.9 MiB free)"
+      ]
+    },
+    "grad_accum": {
+      "schema_version": "1.0.0",
+      "team": "TEAM HIND",
+      "platform": "RUDRA",
+      "run_id": "exp03_grad_accum",
+      "experiment_name": "exp03_accum_16x4",
+      "status": "COMPLETED",
+      "failure_reason": null,
+      "device_used": "cuda",
+      "precision": "float32",
+      "model_type": "experimental_mlp",
+      "parameter_count": 21252,
+      "dataset": {
+        "dataset_name": "synthetic_multiring_v2",
+        "seed": 42,
+        "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+        "train_samples": 1024,
+        "val_samples": 256,
+        "test_samples": 256,
+        "input_dim": 32
+      },
+      "steps_completed": 60,
+      "epochs_completed": 4,
+      "micro_batch_count": 240,
+      "samples_processed": 3840,
+      "final_micro_batch_size": 16,
+      "final_accumulation_steps": 4,
+      "oom_recoveries": 0,
+      "runtime_seconds": 4.2283,
+      "samples_per_sec": 908.17,
+      "baseline_val": {
+        "loss": 1.431238,
+        "accuracy": 0.199219
+      },
+      "baseline_test": {
+        "loss": 1.427096,
+        "accuracy": 0.210938
+      },
+      "final_val": {
+        "loss": 0.000267,
+        "accuracy": 1.0
+      },
+      "final_test": {
+        "loss": 0.000148,
+        "accuracy": 1.0
+      },
+      "peak_process_rss_mb": 847.66,
+      "peak_vram_allocated_mb": 18.107,
+      "peak_vram_reserved_mb": 24.0,
+      "last_checkpoint_step": 60,
+      "last_checkpoint_generation": "step_000060",
+      "resumed_from_generation": null,
+      "resume_fallback_note": null,
+      "preflight_warnings": [
+        "LOW_SYSTEM_RAM_PRESSURE (969.5 MiB free)"
+      ]
+    },
+    "max_final_param_abs_diff": 1.1920928955078125e-07
+  },
+  "exp04_cpu_resume": {
+    "continuous": {
+      "schema_version": "1.0.0",
+      "team": "TEAM HIND",
+      "platform": "RUDRA",
+      "run_id": "exp04_cpu_cont",
+      "experiment_name": "exp04_cpu_resume",
+      "status": "COMPLETED",
+      "failure_reason": null,
+      "device_used": "cpu",
+      "precision": "float32",
+      "model_type": "experimental_mlp",
+      "parameter_count": 21252,
+      "dataset": {
+        "dataset_name": "synthetic_multiring_v2",
+        "seed": 42,
+        "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+        "train_samples": 1024,
+        "val_samples": 256,
+        "test_samples": 256,
+        "input_dim": 32
+      },
+      "steps_completed": 100,
+      "epochs_completed": 7,
+      "micro_batch_count": 200,
+      "samples_processed": 6400,
+      "final_micro_batch_size": 32,
+      "final_accumulation_steps": 2,
+      "oom_recoveries": 0,
+      "runtime_seconds": 1.3163,
+      "samples_per_sec": 4862.11,
+      "baseline_val": {
+        "loss": 1.431238,
+        "accuracy": 0.199219
+      },
+      "baseline_test": {
+        "loss": 1.427096,
+        "accuracy": 0.210938
+      },
+      "final_val": {
+        "loss": 0.000129,
+        "accuracy": 1.0
+      },
+      "final_test": {
+        "loss": 6.4e-05,
+        "accuracy": 1.0
+      },
+      "peak_process_rss_mb": 848.51,
+      "peak_vram_allocated_mb": null,
+      "peak_vram_reserved_mb": null,
+      "last_checkpoint_step": 100,
+      "last_checkpoint_generation": "step_000100",
+      "resumed_from_generation": null,
+      "resume_fallback_note": null,
+      "preflight_warnings": [
+        "LOW_SYSTEM_RAM_PRESSURE (895.3 MiB free)"
+      ]
+    },
+    "resumed": {
+      "schema_version": "1.0.0",
+      "team": "TEAM HIND",
+      "platform": "RUDRA",
+      "run_id": "exp04_cpu_res",
+      "experiment_name": "exp04_cpu_resume",
+      "status": "COMPLETED",
+      "failure_reason": null,
+      "device_used": "cpu",
+      "precision": "float32",
+      "model_type": "experimental_mlp",
+      "parameter_count": 21252,
+      "dataset": {
+        "dataset_name": "synthetic_multiring_v2",
+        "seed": 42,
+        "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+        "train_samples": 1024,
+        "val_samples": 256,
+        "test_samples": 256,
+        "input_dim": 32
+      },
+      "steps_completed": 100,
+      "epochs_completed": 7,
+      "micro_batch_count": 200,
+      "samples_processed": 6400,
+      "final_micro_batch_size": 32,
+      "final_accumulation_steps": 2,
+      "oom_recoveries": 0,
+      "runtime_seconds": 0.8408,
+      "samples_per_sec": 7611.8,
+      "baseline_val": {
+        "loss": 0.000181,
+        "accuracy": 1.0
+      },
+      "baseline_test": {
+        "loss": 9.5e-05,
+        "accuracy": 1.0
+      },
+      "final_val": {
+        "loss": 0.000129,
+        "accuracy": 1.0
+      },
+      "final_test": {
+        "loss": 6.4e-05,
+        "accuracy": 1.0
+      },
+      "peak_process_rss_mb": 849.04,
+      "peak_vram_allocated_mb": null,
+      "peak_vram_reserved_mb": null,
+      "last_checkpoint_step": 100,
+      "last_checkpoint_generation": "step_000100",
+      "resumed_from_generation": "step_000040",
+      "resume_fallback_note": null,
+      "preflight_warnings": [
+        "LOW_SYSTEM_RAM_PRESSURE (856.9 MiB free)"
+      ]
+    },
+    "max_param_abs_diff": 0.0,
+    "val_loss_diff": 0.0
+  },
+  "exp05_cuda_resume": {
+    "continuous": {
+      "schema_version": "1.0.0",
+      "team": "TEAM HIND",
+      "platform": "RUDRA",
+      "run_id": "exp05_cuda_cont",
+      "experiment_name": "exp05_cuda_resume",
+      "status": "COMPLETED",
+      "failure_reason": null,
+      "device_used": "cuda",
+      "precision": "float32",
+      "model_type": "experimental_mlp",
+      "parameter_count": 21252,
+      "dataset": {
+        "dataset_name": "synthetic_multiring_v2",
+        "seed": 42,
+        "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+        "train_samples": 1024,
+        "val_samples": 256,
+        "test_samples": 256,
+        "input_dim": 32
+      },
+      "steps_completed": 100,
+      "epochs_completed": 7,
+      "micro_batch_count": 200,
+      "samples_processed": 6400,
+      "final_micro_batch_size": 32,
+      "final_accumulation_steps": 2,
+      "oom_recoveries": 0,
+      "runtime_seconds": 6.4544,
+      "samples_per_sec": 991.57,
+      "baseline_val": {
+        "loss": 1.431238,
+        "accuracy": 0.199219
+      },
+      "baseline_test": {
+        "loss": 1.427096,
+        "accuracy": 0.210938
+      },
+      "final_val": {
+        "loss": 0.000129,
+        "accuracy": 1.0
+      },
+      "final_test": {
+        "loss": 6.4e-05,
+        "accuracy": 1.0
+      },
+      "peak_process_rss_mb": 848.88,
+      "peak_vram_allocated_mb": 18.109,
+      "peak_vram_reserved_mb": 24.0,
+      "last_checkpoint_step": 100,
+      "last_checkpoint_generation": "step_000100",
+      "resumed_from_generation": null,
+      "resume_fallback_note": null,
+      "preflight_warnings": [
+        "LOW_SYSTEM_RAM_PRESSURE (843.7 MiB free)"
+      ]
+    },
+    "resumed": {
+      "schema_version": "1.0.0",
+      "team": "TEAM HIND",
+      "platform": "RUDRA",
+      "run_id": "exp05_cuda_res",
+      "experiment_name": "exp05_cuda_resume",
+      "status": "COMPLETED",
+      "failure_reason": null,
+      "device_used": "cuda",
+      "precision": "float32",
+      "model_type": "experimental_mlp",
+      "parameter_count": 21252,
+      "dataset": {
+        "dataset_name": "synthetic_multiring_v2",
+        "seed": 42,
+        "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+        "train_samples": 1024,
+        "val_samples": 256,
+        "test_samples": 256,
+        "input_dim": 32
+      },
+      "steps_completed": 100,
+      "epochs_completed": 7,
+      "micro_batch_count": 200,
+      "samples_processed": 6400,
+      "final_micro_batch_size": 32,
+      "final_accumulation_steps": 2,
+      "oom_recoveries": 0,
+      "runtime_seconds": 3.5751,
+      "samples_per_sec": 1790.16,
+      "baseline_val": {
+        "loss": 0.000181,
+        "accuracy": 1.0
+      },
+      "baseline_test": {
+        "loss": 9.5e-05,
+        "accuracy": 1.0
+      },
+      "final_val": {
+        "loss": 0.000129,
+        "accuracy": 1.0
+      },
+      "final_test": {
+        "loss": 6.4e-05,
+        "accuracy": 1.0
+      },
+      "peak_process_rss_mb": 787.84,
+      "peak_vram_allocated_mb": 18.109,
+      "peak_vram_reserved_mb": 24.0,
+      "last_checkpoint_step": 100,
+      "last_checkpoint_generation": "step_000100",
+      "resumed_from_generation": "step_000040",
+      "resume_fallback_note": null,
+      "preflight_warnings": [
+        "LOW_SYSTEM_RAM_PRESSURE (759.7 MiB free)"
+      ]
+    },
+    "max_param_abs_diff": 0.0,
+    "val_loss_diff": 0.0
+  },
+  "exp06_microbatch_sweep": {
+    "mb_16_acc_4": {
+      "schema_version": "1.0.0",
+      "team": "TEAM HIND",
+      "platform": "RUDRA",
+      "run_id": "exp06_mb16",
+      "experiment_name": "exp06_sweep_mb16",
+      "status": "COMPLETED",
+      "failure_reason": null,
+      "device_used": "cuda",
+      "precision": "float32",
+      "model_type": "experimental_mlp",
+      "parameter_count": 21252,
+      "dataset": {
+        "dataset_name": "synthetic_multiring_v2",
+        "seed": 42,
+        "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+        "train_samples": 1024,
+        "val_samples": 256,
+        "test_samples": 256,
+        "input_dim": 32
+      },
+      "steps_completed": 60,
+      "epochs_completed": 4,
+      "micro_batch_count": 240,
+      "samples_processed": 3840,
+      "final_micro_batch_size": 16,
+      "final_accumulation_steps": 4,
+      "oom_recoveries": 0,
+      "runtime_seconds": 4.2965,
+      "samples_per_sec": 893.75,
+      "baseline_val": {
+        "loss": 1.431238,
+        "accuracy": 0.199219
+      },
+      "baseline_test": {
+        "loss": 1.427096,
+        "accuracy": 0.210938
+      },
+      "final_val": {
+        "loss": 0.000267,
+        "accuracy": 1.0
+      },
+      "final_test": {
+        "loss": 0.000148,
+        "accuracy": 1.0
+      },
+      "peak_process_rss_mb": 787.71,
+      "peak_vram_allocated_mb": 18.107,
+      "peak_vram_reserved_mb": 22.0,
+      "last_checkpoint_step": 60,
+      "last_checkpoint_generation": "step_000060",
+      "resumed_from_generation": null,
+      "resume_fallback_note": null,
+      "preflight_warnings": [
+        "LOW_SYSTEM_RAM_PRESSURE (733.0 MiB free)"
+      ]
+    },
+    "mb_32_acc_2": {
+      "schema_version": "1.0.0",
+      "team": "TEAM HIND",
+      "platform": "RUDRA",
+      "run_id": "exp06_mb32",
+      "experiment_name": "exp06_sweep_mb32",
+      "status": "COMPLETED",
+      "failure_reason": null,
+      "device_used": "cuda",
+      "precision": "float32",
+      "model_type": "experimental_mlp",
+      "parameter_count": 21252,
+      "dataset": {
+        "dataset_name": "synthetic_multiring_v2",
+        "seed": 42,
+        "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+        "train_samples": 1024,
+        "val_samples": 256,
+        "test_samples": 256,
+        "input_dim": 32
+      },
+      "steps_completed": 60,
+      "epochs_completed": 4,
+      "micro_batch_count": 120,
+      "samples_processed": 3840,
+      "final_micro_batch_size": 32,
+      "final_accumulation_steps": 2,
+      "oom_recoveries": 0,
+      "runtime_seconds": 3.7358,
+      "samples_per_sec": 1027.89,
+      "baseline_val": {
+        "loss": 1.431238,
+        "accuracy": 0.199219
+      },
+      "baseline_test": {
+        "loss": 1.427096,
+        "accuracy": 0.210938
+      },
+      "final_val": {
+        "loss": 0.000267,
+        "accuracy": 1.0
+      },
+      "final_test": {
+        "loss": 0.000148,
+        "accuracy": 1.0
+      },
+      "peak_process_rss_mb": 787.75,
+      "peak_vram_allocated_mb": 18.109,
+      "peak_vram_reserved_mb": 24.0,
+      "last_checkpoint_step": 60,
+      "last_checkpoint_generation": "step_000060",
+      "resumed_from_generation": null,
+      "resume_fallback_note": null,
+      "preflight_warnings": [
+        "LOW_SYSTEM_RAM_PRESSURE (743.0 MiB free)"
+      ]
+    },
+    "mb_64_acc_1": {
+      "schema_version": "1.0.0",
+      "team": "TEAM HIND",
+      "platform": "RUDRA",
+      "run_id": "exp06_mb64",
+      "experiment_name": "exp06_sweep_mb64",
+      "status": "COMPLETED",
+      "failure_reason": null,
+      "device_used": "cuda",
+      "precision": "float32",
+      "model_type": "experimental_mlp",
+      "parameter_count": 21252,
+      "dataset": {
+        "dataset_name": "synthetic_multiring_v2",
+        "seed": 42,
+        "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+        "train_samples": 1024,
+        "val_samples": 256,
+        "test_samples": 256,
+        "input_dim": 32
+      },
+      "steps_completed": 60,
+      "epochs_completed": 4,
+      "micro_batch_count": 60,
+      "samples_processed": 3840,
+      "final_micro_batch_size": 64,
+      "final_accumulation_steps": 1,
+      "oom_recoveries": 0,
+      "runtime_seconds": 3.3327,
+      "samples_per_sec": 1152.22,
+      "baseline_val": {
+        "loss": 1.431238,
+        "accuracy": 0.199219
+      },
+      "baseline_test": {
+        "loss": 1.427096,
+        "accuracy": 0.210938
+      },
+      "final_val": {
+        "loss": 0.000267,
+        "accuracy": 1.0
+      },
+      "final_test": {
+        "loss": 0.000148,
+        "accuracy": 1.0
+      },
+      "peak_process_rss_mb": 787.76,
+      "peak_vram_allocated_mb": 18.114,
+      "peak_vram_reserved_mb": 24.0,
+      "last_checkpoint_step": 60,
+      "last_checkpoint_generation": "step_000060",
+      "resumed_from_generation": null,
+      "resume_fallback_note": null,
+      "preflight_warnings": [
+        "LOW_SYSTEM_RAM_PRESSURE (817.7 MiB free)"
+      ]
+    }
+  },
+  "exp07_interrupt_and_recovery": {
+    "interrupted": {
+      "schema_version": "1.0.0",
+      "team": "TEAM HIND",
+      "platform": "RUDRA",
+      "run_id": "exp07_interrupt",
+      "experiment_name": "exp07_interrupt_recovery",
+      "status": "INTERRUPTED",
+      "failure_reason": null,
+      "device_used": "cuda",
+      "precision": "float32",
+      "model_type": "experimental_mlp",
+      "parameter_count": 21252,
+      "dataset": {
+        "dataset_name": "synthetic_multiring_v2",
+        "seed": 42,
+        "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+        "train_samples": 1024,
+        "val_samples": 256,
+        "test_samples": 256,
+        "input_dim": 32
+      },
+      "steps_completed": 30,
+      "epochs_completed": 2,
+      "micro_batch_count": 60,
+      "samples_processed": 1920,
+      "final_micro_batch_size": 32,
+      "final_accumulation_steps": 2,
+      "oom_recoveries": 0,
+      "runtime_seconds": 1.9369,
+      "samples_per_sec": 991.27,
+      "baseline_val": {
+        "loss": 1.431238,
+        "accuracy": 0.199219
+      },
+      "baseline_test": {
+        "loss": 1.427096,
+        "accuracy": 0.210938
+      },
+      "final_val": {
+        "loss": 0.000457,
+        "accuracy": 1.0
+      },
+      "final_test": {
+        "loss": 0.000274,
+        "accuracy": 1.0
+      },
+      "peak_process_rss_mb": 787.76,
+      "peak_vram_allocated_mb": 18.109,
+      "peak_vram_reserved_mb": 22.0,
+      "last_checkpoint_step": 30,
+      "last_checkpoint_generation": "step_000030",
+      "resumed_from_generation": null,
+      "resume_fallback_note": null,
+      "preflight_warnings": [
+        "LOW_SYSTEM_RAM_PRESSURE (792.2 MiB free)"
+      ]
+    },
+    "recovered": {
+      "schema_version": "1.0.0",
+      "team": "TEAM HIND",
+      "platform": "RUDRA",
+      "run_id": "exp07_interrupt",
+      "experiment_name": "exp07_interrupt_recovery",
+      "status": "COMPLETED",
+      "failure_reason": null,
+      "device_used": "cuda",
+      "precision": "float32",
+      "model_type": "experimental_mlp",
+      "parameter_count": 21252,
+      "dataset": {
+        "dataset_name": "synthetic_multiring_v2",
+        "seed": 42,
+        "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+        "train_samples": 1024,
+        "val_samples": 256,
+        "test_samples": 256,
+        "input_dim": 32
+      },
+      "steps_completed": 60,
+      "epochs_completed": 4,
+      "micro_batch_count": 120,
+      "samples_processed": 3840,
+      "final_micro_batch_size": 32,
+      "final_accumulation_steps": 2,
+      "oom_recoveries": 0,
+      "runtime_seconds": 1.9823,
+      "samples_per_sec": 1937.14,
+      "baseline_val": {
+        "loss": 0.000457,
+        "accuracy": 1.0
+      },
+      "baseline_test": {
+        "loss": 0.000274,
+        "accuracy": 1.0
+      },
+      "final_val": {
+        "loss": 0.000267,
+        "accuracy": 1.0
+      },
+      "final_test": {
+        "loss": 0.000148,
+        "accuracy": 1.0
+      },
+      "peak_process_rss_mb": 787.95,
+      "peak_vram_allocated_mb": 18.109,
+      "peak_vram_reserved_mb": 24.0,
+      "last_checkpoint_step": 60,
+      "last_checkpoint_generation": "step_000060",
+      "resumed_from_generation": "step_000030",
+      "resume_fallback_note": null,
+      "preflight_warnings": [
+        "LOW_SYSTEM_RAM_PRESSURE (768.4 MiB free)"
+      ]
+    }
+  },
+  "exp08_lowram_and_oom": {
+    "low_ram_rejection": "Available system RAM (786.2 MiB) is below budget minimum (999999.0 MiB).",
+    "oom_recovery": {
+      "schema_version": "1.0.0",
+      "team": "TEAM HIND",
+      "platform": "RUDRA",
+      "run_id": "exp08_oom",
+      "experiment_name": "exp08_oom_recovery",
+      "status": "COMPLETED",
+      "failure_reason": null,
+      "device_used": "cuda",
+      "precision": "float32",
+      "model_type": "experimental_mlp",
+      "parameter_count": 21252,
+      "dataset": {
+        "dataset_name": "synthetic_multiring_v2",
+        "seed": 42,
+        "fingerprint": "042b5ec92ee8c5bd3393a1060ab7edbe66ccf65d4361cd4b2d858c0261975688",
+        "train_samples": 1024,
+        "val_samples": 256,
+        "test_samples": 256,
+        "input_dim": 32
+      },
+      "steps_completed": 40,
+      "epochs_completed": 3,
+      "micro_batch_count": 152,
+      "samples_processed": 2560,
+      "final_micro_batch_size": 16,
+      "final_accumulation_steps": 4,
+      "oom_recoveries": 1,
+      "runtime_seconds": 2.8392,
+      "samples_per_sec": 901.66,
+      "baseline_val": {
+        "loss": 1.431238,
+        "accuracy": 0.199219
+      },
+      "baseline_test": {
+        "loss": 1.427096,
+        "accuracy": 0.210938
+      },
+      "final_val": {
+        "loss": 0.000744,
+        "accuracy": 1.0
+      },
+      "final_test": {
+        "loss": 0.00048,
+        "accuracy": 1.0
+      },
+      "peak_process_rss_mb": 689.18,
+      "peak_vram_allocated_mb": 18.107,
+      "peak_vram_reserved_mb": 24.0,
+      "last_checkpoint_step": 40,
+      "last_checkpoint_generation": "step_000040",
+      "resumed_from_generation": null,
+      "resume_fallback_note": null,
+      "preflight_warnings": [
+        "LOW_SYSTEM_RAM_PRESSURE (786.4 MiB free)"
+      ]
+    }
+  }
+}

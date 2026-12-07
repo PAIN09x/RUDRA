@@ -23,8 +23,9 @@ htmlcov/
 *.pem
 *.key
 *.secret
+*credentials*
 
-# Datasets, large models, checkpoints, and logs
+# Datasets, models, checkpoints, runs, and raw machine logs
 datasets/raw/*
 !datasets/raw/.gitkeep
 datasets/processed/*
@@ -35,14 +36,23 @@ models/*
 !models/README.md
 checkpoints/*
 !checkpoints/README.md
+runs/*
+!runs/.gitkeep
 logs/*
 !logs/.gitkeep
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.log
+reports/**/raw_*
 
 # Temporary and review archives
 *.tmp
 *.bak
 *.zip
-reports/phase00/*.zip
+reports/**/*.zip
 
 # OS / IDE clutter
 Thumbs.db

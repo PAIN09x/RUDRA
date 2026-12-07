@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Run Phase 00 End-to-End",
+      "label": "RUDRA: Run Phase 01 Launcher",
       "type": "shell",
       "command": "powershell",
       "args": [
@@ -10,7 +10,7 @@
         "-ExecutionPolicy",
         "Bypass",
         "-File",
-        "${workspaceFolder}\\scripts\\run_phase00.ps1"
+        "${workspaceFolder}\\scripts\\run_phase01.ps1"
       ],
       "group": {
         "kind": "build",
@@ -19,15 +19,15 @@
       "problemMatcher": []
     },
     {
-      "label": "Run Automated Tests",
+      "label": "RUDRA: Run Automated Tests",
       "type": "shell",
       "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
-      "args": ["-m", "pytest"],
+      "args": ["-m", "pytest", "-v"],
       "group": "test",
       "problemMatcher": []
     },
     {
-      "label": "Run Ruff Lint",
+      "label": "RUDRA: Run Ruff Lint",
       "type": "shell",
       "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
       "args": ["-m", "ruff", "check", "."],

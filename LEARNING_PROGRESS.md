@@ -1,17 +1,20 @@
-# LEARNING_PROGRESS.md — Founder Manual Learning Tracker
+# LEARNING_PROGRESS.md — Founder Manual Learning Tracker (TEAM HIND — RUDRA)
 
-This file tracks the founder's hands-on study progress alongside *Zero to LLM Engineer* (Volumes 01–04) and Phase 00 manual exercises.
+This file tracks the founder's hands-on study progress alongside *Zero to LLM Engineer* and RUDRA's phase exercises.
 
-## Phase 00 Curriculum Alignment
-- [ ] **Volume 01 — Computer & Python Foundations:** Understand Python interpreter vs `.venv`, `pip`, paths, CLI execution, and JSON/filesystem basics.
-- [ ] **Volume 02 — Advanced Python & Software Engineering:** Understand `src/` package layout, type hints, unit tests (`pytest`), linting (`ruff`), and Git commits.
-- [ ] **Volume 03 — Mathematics for AI:** Understand vectors, matrices, matrix multiplication, dot products, gradients, and cross-entropy loss.
-- [ ] **Volume 04 — Neural Networks & PyTorch:** Understand `torch.Tensor`, CPU vs CUDA VRAM, `nn.Module`, forward pass, `loss.backward()`, `optimizer.step()`, and SafeTensors checkpoints.
+## Phase 00 Curriculum Alignment (Completed Foundation)
+- [ ] **Volume 01 — Computer & Python Foundations:** Interpreters, `.venv`, `pip`, paths, CLI execution, JSON.
+- [ ] **Volume 02 — Advanced Python & Software Engineering:** `src/` layout, type hints, `pytest`, `ruff`, Git commits.
+- [ ] **Volume 03 — Mathematics for AI:** Vectors, matrices, matrix multiplication, gradients, cross-entropy loss.
+- [ ] **Volume 04 — Neural Networks & PyTorch:** `torch.Tensor`, CPU vs CUDA VRAM, `nn.Module`, `backward()`, `step()`, SafeTensors.
+- [ ] Exercises in `learning/phase00/` (`ex01_mini_hardware_report.py`, `ex02_manual_nn_smoke.py`).
 
-## Phase 00 Hands-On Exercises (`learning/phase00/`)
-- [ ] Run and read `learning/phase00/ex01_mini_hardware_report.py`
-- [ ] Complete `learning/phase00/ex02_manual_nn_smoke.py` without looking at `src/indian_ai_lab/training/`
-- [ ] Inspect `learning/phase00/EXERCISES.md` and record personal notes below.
+## Phase 01 Curriculum Alignment (RUDRA Training Engine)
+- [ ] **Volumes 01–04 + Volume 06 (GPU & CUDA Engineering):**
+  - Training loops, gradient accumulation & micro-batch loss weighting, gradient clipping, cosine LR scheduling.
+  - Complete resumable checkpoints (model + AdamW moments + scheduler + Python/NumPy/PyTorch RNG + dataset cursor).
+  - VRAM/RAM budgeting and bounded OOM handling on 4 GB GTX 1650.
+- [ ] Exercises in `learning/phase01/` (`learning/phase01/README.md`, `learning/phase01/EXERCISES.md`).
 
 ## Founder Notes
-*(Add your own observations, questions, and aha moments here as you study.)*
+*(Add your own observations, questions, and study notes here.)*

@@ -1,0 +1,12 @@
+# CPU-only dependencies for GitHub Actions CI (avoids 2.7+ GB CUDA wheels on CPU runners)
+--index-url https://download.pytorch.org/whl/cpu
+--extra-index-url https://pypi.org/simple
+
+torch>=2.6,<3.0
+numpy>=2.0,<3.0
+psutil>=6.0,<8.0
+safetensors>=0.5,<1.0
+matplotlib>=3.9,<4.0
+pytest>=8.3,<10.0
+pytest-cov>=6.0,<8.0
+ruff>=0.9,<1.0

@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0.0",
+  "experiment_name": "phase01_local_engine_baseline",
+  "model": {
+    "model_type": "experimental_mlp",
+    "input_dim": 32,
+    "hidden_dims": [128, 128],
+    "num_classes": 4,
+    "activation": "GELU",
+    "dropout": 0.0
+  },
+  "data": {
+    "dataset_name": "synthetic_multiring_v2",
+    "seed": 42,
+    "num_classes": 4,
+    "input_dim": 32,
+    "train_samples": 1024,
+    "val_samples": 256,
+    "test_samples": 256,
+    "noise_std": 0.22
+  },
+  "training": {
+    "seed": 101,
+    "device": "auto",
+    "precision": "float32",
+    "deterministic": true,
+    "optimizer": "AdamW",
+    "learning_rate": 0.004,
+    "weight_decay": 0.0001,
+    "betas": [0.9, 0.999],
+    "scheduler": "cosine",
+    "warmup_steps": 8,
+    "min_lr_ratio": 0.1,
+    "max_grad_norm": 1.0,
+    "micro_batch_size": 32,
+    "gradient_accumulation_steps": 2,
+    "max_epochs": 10,
+    "max_steps": 160,
+    "eval_every_steps": 20,
+    "checkpoint_every_steps": 40,
+    "max_oom_retries": 2
+  },
+  "resources": {
+    "min_free_ram_mb": 256.0,
+    "min_free_vram_mb": 256.0,
+    "min_free_disk_mb": 512.0,
+    "max_gpu_temp_c": 82.0,
+    "max_cpu_threads": 4,
+    "max_checkpoint_bytes": 52428800,
+    "dataloader_num_workers": 0
+  }
+}
