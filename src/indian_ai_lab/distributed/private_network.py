@@ -47,7 +47,7 @@ class PrivateListener:
         approved = frozenset(overlay_address(peer) for peer in peers)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version = ssl.TLSVersion.TLSv1_3
-        context.load_cert_chain(settings["certificate"], settings["private_key"])
+        context.load_cert_chain(path.parent / settings["certificate"], path.parent / settings["private_key"])
         return cls(bind, port_number(settings["port"]), approved, context)
 
 
@@ -62,7 +62,7 @@ class PrivatePeer:
         settings = load_json_config(path)
         if set(settings) != {"address", "port", "ca_certificate"}:
             raise ValueError("Invalid private worker connection configuration")
-        context = ssl.create_default_context(cafile=settings["ca_certificate"])
+        context = ssl.create_default_context(cafile=path.parent / settings["ca_certificate"])
         context.minimum_version = ssl.TLSVersion.TLSv1_3
         return cls(overlay_address(settings["address"]), port_number(settings["port"]), context)
 
