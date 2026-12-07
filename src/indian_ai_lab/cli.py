@@ -10,27 +10,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from indian_ai_lab.hardware.benchmark import run_benchmarks
-from indian_ai_lab.hardware.compatibility import (
-    build_hardware_report,
-    run_cpu_smoke_check,
-    run_cuda_smoke_check,
-)
-from indian_ai_lab.monitoring.metrics_writer import MetricsWriterCallback
-from indian_ai_lab.monitoring.report_generator import generate_run_report
-from indian_ai_lab.monitoring.terminal import TerminalMonitorCallback
-from indian_ai_lab.storage.checkpoint import verify_and_load_weights_checkpoint
-from indian_ai_lab.storage.run_registry import (
-    compare_runs,
-    get_checkpoints_root,
-    list_runs,
-    load_run_details,
-)
-from indian_ai_lab.storage.training_checkpoint import resolve_latest_verified_generation
-from indian_ai_lab.training.config import Phase01Config
-from indian_ai_lab.training.engine import RudraTrainingEngine
-from indian_ai_lab.training.smoke_model import SmokeMLP
-from indian_ai_lab.training.smoke_train import run_smoke_training
 from indian_ai_lab.utils.validation import atomic_write_json, get_project_root, load_json_config
 
 
@@ -39,6 +18,12 @@ def _print_json(payload: dict[str, Any] | list[Any]) -> None:
 
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
+    from indian_ai_lab.hardware.compatibility import (
+        build_hardware_report,
+        run_cpu_smoke_check,
+        run_cuda_smoke_check,
+    )
+
     root = get_project_root()
     hw = build_hardware_report(root)
     cpu_smoke = run_cpu_smoke_check()
@@ -69,6 +54,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def _cmd_hardware(args: argparse.Namespace) -> int:
+    from indian_ai_lab.hardware.compatibility import build_hardware_report
+
     root = get_project_root()
     report = build_hardware_report(root)
     if args.save:
@@ -107,6 +94,8 @@ def _cmd_hardware(args: argparse.Namespace) -> int:
 
 
 def _cmd_benchmark(args: argparse.Namespace) -> int:
+    from indian_ai_lab.hardware.benchmark import run_benchmarks
+
     results = run_benchmarks(
         device_mode=args.device,
         save_outputs=not args.no_save,
@@ -149,6 +138,8 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
 
 
 def _cmd_train_smoke(args: argparse.Namespace) -> int:
+    from indian_ai_lab.training.smoke_train import run_smoke_training
+
     metrics = run_smoke_training(
         device_mode=args.device,
         max_epochs_override=args.max_epochs,
@@ -170,6 +161,11 @@ def _cmd_train_smoke(args: argparse.Namespace) -> int:
 
 
 def _cmd_train(args: argparse.Namespace) -> int:
+    from indian_ai_lab.monitoring.metrics_writer import MetricsWriterCallback
+    from indian_ai_lab.monitoring.terminal import TerminalMonitorCallback
+    from indian_ai_lab.training.config import Phase01Config
+    from indian_ai_lab.training.engine import RudraTrainingEngine
+
     root = get_project_root()
     cfg_path = Path(args.config)
     if not cfg_path.is_absolute():
@@ -194,6 +190,12 @@ def _cmd_train(args: argparse.Namespace) -> int:
 
 
 def _cmd_resume(args: argparse.Namespace) -> int:
+    from indian_ai_lab.monitoring.metrics_writer import MetricsWriterCallback
+    from indian_ai_lab.monitoring.terminal import TerminalMonitorCallback
+    from indian_ai_lab.storage.run_registry import load_run_details
+    from indian_ai_lab.training.config import Phase01Config
+    from indian_ai_lab.training.engine import RudraTrainingEngine
+
     root = get_project_root()
     details = load_run_details(args.run_id, root)
     raw = dict(details["config"])
@@ -214,6 +216,8 @@ def _cmd_resume(args: argparse.Namespace) -> int:
 
 
 def _cmd_runs(args: argparse.Namespace) -> int:
+    from indian_ai_lab.storage.run_registry import list_runs
+
     root = get_project_root()
     rows = list_runs(root)
     if args.json:
@@ -232,6 +236,8 @@ def _cmd_runs(args: argparse.Namespace) -> int:
 
 
 def _cmd_inspect_run(args: argparse.Namespace) -> int:
+    from indian_ai_lab.storage.run_registry import load_run_details
+
     root = get_project_root()
     details = load_run_details(args.run_id, root)
     if args.json:
@@ -250,6 +256,8 @@ def _cmd_inspect_run(args: argparse.Namespace) -> int:
 
 
 def _cmd_compare_runs(args: argparse.Namespace) -> int:
+    from indian_ai_lab.storage.run_registry import compare_runs
+
     root = get_project_root()
     comp = compare_runs(args.run_a, args.run_b, root)
     if args.json:
@@ -267,6 +275,8 @@ def _cmd_compare_runs(args: argparse.Namespace) -> int:
 
 
 def _cmd_report(args: argparse.Namespace) -> int:
+    from indian_ai_lab.monitoring.report_generator import generate_run_report
+
     root = get_project_root()
     out_path = Path(args.output) if args.output else None
     res = generate_run_report(run_id=args.run_id, output_html=out_path, project_root=root)
@@ -280,6 +290,12 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
 
 def _cmd_verify_checkpoint(args: argparse.Namespace) -> int:
+    from indian_ai_lab.storage.checkpoint import verify_and_load_weights_checkpoint
+    from indian_ai_lab.storage.run_registry import get_checkpoints_root, load_run_details
+    from indian_ai_lab.storage.training_checkpoint import resolve_latest_verified_generation
+    from indian_ai_lab.training.config import Phase01Config
+    from indian_ai_lab.training.smoke_model import SmokeMLP
+
     root = get_project_root()
     if args.run_id:
         run_ckpt_dir = get_checkpoints_root(root) / args.run_id
@@ -377,6 +393,12 @@ def _git_status_summary(root: Path) -> dict[str, Any]:
 
 
 def _cmd_phase00_report(args: argparse.Namespace) -> int:
+    from indian_ai_lab.hardware.compatibility import (
+        build_hardware_report,
+        run_cpu_smoke_check,
+        run_cuda_smoke_check,
+    )
+
     root = get_project_root()
     report_dir = root / "reports" / "phase00"
 
@@ -512,6 +534,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_p00.add_argument("--json", action="store_true")
     p_p00.set_defaults(func=_cmd_phase00_report)
 
+    from indian_ai_lab.data_factory.cli import add_dataset_parser
+
+    add_dataset_parser(sub)
     return parser
 
 

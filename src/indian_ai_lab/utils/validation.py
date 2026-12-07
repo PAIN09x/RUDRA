@@ -6,9 +6,10 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import torch
+if TYPE_CHECKING:
+    import torch
 
 
 def get_project_root() -> Path:
@@ -54,6 +55,8 @@ def validate_positive_int(value: Any, name: str) -> int:
 
 def validate_finite_tensors(state_dict: dict[str, torch.Tensor]) -> None:
     """Reject tensors containing NaN or Inf values."""
+    import torch
+
     for tensor_name, tensor in state_dict.items():
         if tensor.is_floating_point() or tensor.is_complex():
             if not torch.isfinite(tensor).all().item():

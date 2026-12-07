@@ -15,6 +15,8 @@
 2. Verify `.gitignore` keeps `.venv/`, `runs/`, `checkpoints/`, `logs/`, `.env*`, and `*.zip` untracked.
 3. Run a secret/path scan before pushing (`git grep`).
 
+Phase 02 depends on the hardened `feature/phase-01-training-engine` branch. While PR #1 is open against `main`, the dataset branch is a stacked branch. Any separate Phase 02 pull request should use the hardened Phase 01 branch as its base until the founder approves a merge. Dataset shards, raw downloads, private evaluation material, and checkpoints stay local.
+
 ## CPU-Only CI (`.github/workflows/ci.yml`)
 - GitHub Actions runs on `ubuntu-latest` with `requirements-ci.txt` (lightweight CPU PyTorch wheels) so CI never downloads multi-gigabyte CUDA wheels or alters local CUDA requirements.
 - Remote CI executes `pip check`, `ruff check .`, and `pytest -m "not cuda" -v`. Local CUDA verification remains mandatory on the founder workstation.

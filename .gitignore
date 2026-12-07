@@ -32,6 +32,8 @@ datasets/processed/*
 !datasets/processed/.gitkeep
 datasets/manifests/*
 !datasets/manifests/.gitkeep
+datasets/quarantine/
+datasets/evaluation_private/
 models/*
 !models/README.md
 checkpoints/*
@@ -47,6 +49,8 @@ logs/*
 *.bin
 *.log
 reports/**/raw_*
+reports/phase02/RUDRA_DATASET_REPORT.html
+reports/phase02/charts/
 
 # Temporary and review archives
 *.tmp

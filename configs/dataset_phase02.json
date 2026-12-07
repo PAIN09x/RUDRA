@@ -1,0 +1,80 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_id": "python_pilot_v001",
+  "version": "1.0.0",
+  "split_seed": 42,
+  "near_threshold_percent": 85,
+  "limits": {
+    "max_records": 5000,
+    "shard_records": 4
+  },
+  "sources": [
+    {
+      "source_id": "original-collections",
+      "kind": "fixture",
+      "family": "collections",
+      "repository": "fixture/collections",
+      "revision": "original-fixtures-v1",
+      "location": "fixtures/phase02/original",
+      "license_id": "LicenseRef-TEAM-HIND-Original-Fixtures",
+      "notice_path": "NOTICE.txt",
+      "notice_sha256": "c3074bd1ba6ec902d27f720b771d11fcbd08f4c19b16f7284e79a10dc6adb853",
+      "files": {
+        "collections/breadth_first.py": "c298654fecde271ffa9613416812a1ec1d1533155a013780565f081561da2275",
+        "collections/rolling_window.py": "3a6970190f838c845d9be604479e6b88d880f7de2dd6aa15a9a5e9f34fb5563a",
+        "collections/comment_only.py": "452e04a76222be509c4719240704d88d905b4cf8bb92111e8c5f9f72c5d5e568"
+      }
+    },
+    {
+      "source_id": "original-numerics",
+      "kind": "fixture",
+      "family": "numerics",
+      "repository": "fixture/numerics",
+      "revision": "original-fixtures-v1",
+      "location": "fixtures/phase02/original",
+      "license_id": "LicenseRef-TEAM-HIND-Original-Fixtures",
+      "notice_path": "NOTICE.txt",
+      "notice_sha256": "c3074bd1ba6ec902d27f720b771d11fcbd08f4c19b16f7284e79a10dc6adb853",
+      "files": {
+        "numerics/interpolation.py": "89a2d4b6deb81da5f306625950df13590ffb1f93ab1ce6e22664ec1a1a93fb0a",
+        "numerics/frequency.py": "f443738e3f6e27657da03595b8257e6a40e436009e0fbb39af7cc377f0a4d761"
+      }
+    },
+    {
+      "source_id": "original-parsing",
+      "kind": "fixture",
+      "family": "parsing",
+      "repository": "fixture/parsing",
+      "revision": "original-fixtures-v1",
+      "location": "fixtures/phase02/original",
+      "license_id": "LicenseRef-TEAM-HIND-Original-Fixtures",
+      "notice_path": "NOTICE.txt",
+      "notice_sha256": "c3074bd1ba6ec902d27f720b771d11fcbd08f4c19b16f7284e79a10dc6adb853",
+      "files": {
+        "parsing/indentation.py": "feb590b99bde16396f226140e07dcba7e4b35c28adaa3e8a03d6eca8c55b719c",
+        "parsing/kv_records.py": "c13a6808d434cb78fa301491135a3ab8eb9e5318b9ee1e2441a9ca2fce8adb3b"
+      }
+    },
+    {
+      "source_id": "pallets-itsdangerous",
+      "kind": "github",
+      "family": "itsdangerous",
+      "repository": "pallets/itsdangerous",
+      "revision": "096c8d42545d3b68ea21a4f890fb2b2d8979c0bd",
+      "location": "pallets/itsdangerous",
+      "license_id": "BSD-3-Clause",
+      "notice_path": "LICENSE.txt",
+      "notice_sha256": "63af09891b6be8ad1a4252ed43af0f4efba7fc948e228367bed7f3c5ae0b09d7",
+      "files": {
+        "src/itsdangerous/__init__.py": "ea55256ebd6feed68d8f1c5afedd141df6c7e766",
+        "src/itsdangerous/_json.py": "fc23feaaff690c477901dc50cc52dd18086051c5",
+        "src/itsdangerous/encoding.py": "f5ca80f905c9bb29b993c437a89174e668704658",
+        "src/itsdangerous/exc.py": "a75adcd52762458db556111d8b90415e75df7277",
+        "src/itsdangerous/serializer.py": "5ddf3871d8898c90fabd5bddd8299404e6e7e2f3",
+        "src/itsdangerous/signer.py": "e324dc03da90d9002200b68088f501df62777cd6",
+        "src/itsdangerous/timed.py": "73843755d90979f750976705c5eaeeb3b98f178c",
+        "src/itsdangerous/url_safe.py": "56a0793315a19f24c8385c017a26ec8a9d4c23c3"
+      }
+    }
+  ]
+}
