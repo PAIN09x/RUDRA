@@ -344,6 +344,9 @@ def recovery_demo(root: Path, *, visible: bool = False) -> dict[str, Any]:
         if worker_pid not in terminated or psutil.pid_exists(worker_pid):
             raise RuntimeError("The assigned worker interpreter survived termination")
         group.restart("worker", "worker_a", killed, "--replay")
+        # Observe the replay while only one slot has contributed. Starting the
+        # second worker first can trigger the injected crash before the retry.
+        group.wait(lambda state: (state["last_event"] or {}).get("kind") == "duplicate_acknowledged")
         group.launch("worker", "worker_b")
         group.wait(lambda _: first.poll() is not None)
         if first.returncode != 71 or group.status()["round"] != 0:

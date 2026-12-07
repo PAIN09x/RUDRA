@@ -509,7 +509,13 @@
       "status": "completed",
       "url": "https://github.com/PAIN09x/RUDRA/actions/runs/47793537806"
     },
-    "verified_cpu_test_count_on_recovery_source": 144
+    "verified_cpu_test_count_on_recovery_source": 144,
+    "47794175836": {
+      "conclusion": "failure",
+      "headSha": "3f60f9a60584a2da648badf0deacbc84626bc7e8",
+      "status": "completed",
+      "url": "https://github.com/PAIN09x/RUDRA/actions/runs/47794175836"
+    }
   },
   "screenshots": [
     "arjun-1920x1080.png",

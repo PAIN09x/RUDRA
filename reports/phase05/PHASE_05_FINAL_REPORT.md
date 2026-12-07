@@ -87,3 +87,5 @@ Launch with .\scripts\start_arjun_web.ps1. If PowerShell policy blocks scripts, 
 | Q05 | PASS | Review archive contents and the SHA-256 manifest were checked after building. |
 
 Source CI passed for 46e7a16 on feature/phase-04-1-transformer-distributed and 1b17a42 on feature/phase-05-private-network-web. Final Phase 05 CPU CI reported 144 passed and four CUDA cases deselected. [Phase 04.1 CPU CI](https://github.com/PAIN09x/RUDRA/actions/runs/47791705373) · [Phase 05 CPU CI](https://github.com/PAIN09x/RUDRA/actions/runs/47793537806)
+
+The first review-commit run exposed a timing race in the original recovery fixture. The coordinator could hit its injected crash before recording the retry. The fixture now waits for a real replay acknowledgment before the second worker can trigger the crash. All 14 selected shared-training and web-boundary tests passed locally with the fix. [Initial review CI](https://github.com/PAIN09x/RUDRA/actions/runs/47794175836)
