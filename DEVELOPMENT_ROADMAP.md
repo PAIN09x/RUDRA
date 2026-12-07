@@ -8,7 +8,7 @@
 | **Phase 02** | Coding Dataset Factory | **COMPLETED** | Reviewed Python sources, deduplication, quality filtering, deterministic grouped train/validation/test sharding and verified manifests. |
 | **Phase 02.1** | Universal Research Foundation | See `CURRENT_STATUS.md` | Versioned corpus records, research adapters and controlled comparison. |
 | **Phase 03** | Configurable Tokenizer & Host Contracts | See `CURRENT_STATUS.md` | Scratch multilingual byte BPE, next-token batches, portable checkpoints and a local coordinator state machine. |
-| **Phase 03.1** | Local Multi-Worker Training | Not Authorized | Train a shared small model with local workers and prototype planned host migration. |
+| **Phase 03.1** | Local Multi-Worker Training | See `CURRENT_STATUS.md` | Train a shared small model with independent local workers and verify planned host migration. |
 | **Phase 04** | Scratch Configurable Foundation Model | Not Authorized | Train from random initialization under a measured consumer hardware budget. |
 | **Phase 05** | Two Physical PCs | Not Authorized | Test shared training over a private internet connection and execute planned host transfer. |
 | **Phase 06** | General Distributed Training Engine | Not Authorized | Add versioned aggregation and verify numerical behavior against local baselines. |

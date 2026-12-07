@@ -158,7 +158,7 @@ def add_phase03_parsers(commands: Any) -> None:
         if name in {"benchmark", "demo", "batch-demo"}:
             cmd.add_argument("--output", type=Path)
 
-    cluster = commands.add_parser("cluster", help="Simulate a local host transfer or verify migration state.")
+    cluster = commands.add_parser("cluster", help="Run local shared training and verify migration state.")
     sub = cluster.add_subparsers(dest="action", required=True)
     plan = sub.add_parser("plan")
     plan.add_argument("--output", type=Path, required=True)
@@ -168,6 +168,9 @@ def add_phase03_parsers(commands: Any) -> None:
     verify.add_argument("--generation", type=Path, required=True)
     verify.add_argument("--fingerprint")
     verify.set_defaults(func=_cluster)
+    from indian_ai_lab.distributed.cli import add_shared_commands
+
+    add_shared_commands(sub)
 
     research = commands.add_parser("research", help="Run a controlled, opt-in research comparison.")
     research.add_argument("--experiment", type=Path, required=True)
