@@ -16,20 +16,22 @@
       <a href="#studio" id="nav-studio">RUDRA Studio</a>
     </nav>
     <button id="theme" type="button">Light mode</button>
+    <button id="logout" type="button" hidden>Sign out</button>
   </header>
   <main id="login">
     <form class="login card" id="login-form">
       <h1>Local sign-in</h1>
-      <p>Enter the sign-in key printed by the ARJUN launcher.</p>
+      <button id="bootstrap" class="primary" type="button" hidden>Approve in launcher</button>
+      <p id="bootstrap-status" role="status"></p>
       <label>Sign-in key<input name="secret" type="password" autocomplete="off" required></label>
-      <button class="primary" type="submit">Sign in</button>
+      <button type="submit">Sign in with key</button>
       <p id="login-error" role="alert"></p>
     </form>
   </main>
   <main id="workspace" hidden>
     <section id="chat-view" class="chat">
       <aside id="history-panel" aria-label="Conversation history">
-        <button id="new-chat" class="primary">New conversation</button>
+        <button id="new-chat" class="primary">+ New chat</button>
         <label class="search">Search history<input id="search" type="search" maxlength="100"></label>
         <div id="history"></div>
       </aside>
@@ -40,31 +42,34 @@
           <button id="information" type="button" aria-controls="model-dialog">Model info</button>
         </div>
         <div id="messages" class="messages" role="log" aria-label="Conversation">
-          <div id="intro"><p class="overline">EXPERIMENTAL BASE COMPLETION</p><h1>ARJUN</h1>
-            <p>Send a prompt to continue it with the local model. Saved conversations stay on this computer. Only the current prompt goes to the model.</p></div>
+          <div id="intro"><span class="model-mark" aria-hidden="true"></span><h1>ARJUN</h1>
+            <p>Continue a passage with the local experimental base model.</p></div>
         </div>
         <div class="composer-area">
           <form id="composer" class="composer">
-            <label for="prompt">Your prompt</label>
+            <label class="visually-hidden" for="prompt">Your prompt</label>
             <textarea id="prompt" rows="3" maxlength="4096" placeholder="Begin a passage for ARJUN to continue"></textarea>
             <div class="composer-actions">
-              <button id="settings" type="button">Generation settings</button>
+              <label class="visually-hidden" for="context-mode">Input mode</label>
+              <select id="context-mode"><option value="base">Base completion</option><option value="history">Include recent turns</option></select>
+              <button id="settings" type="button">Settings</button>
               <button id="regenerate" type="button" hidden>Regenerate</button>
               <button id="stop" type="button" hidden>Stop</button>
               <button id="send" class="primary" type="submit">Send</button>
-            </div>
+            </div><p id="context-status" class="hint"></p>
           </form>
           <p id="chat-status" class="hint" role="status" aria-live="polite">Enter to send · Shift+Enter for a new line</p>
         </div>
       </article>
     </section>
     <section id="studio-view" class="studio" hidden>
-      <header class="studio-title"><p class="overline">LOCAL WORKSPACE</p><h1>RUDRA Studio</h1></header>
+      <header class="studio-title"><h1>RUDRA Studio</h1></header>
       <nav id="studio-nav" aria-label="Studio sections">
         <button data-tab="Overview">Overview</button><button data-tab="Training">Training</button>
-        <button data-tab="Workers">Workers</button><button data-tab="Datasets">Datasets</button>
-        <button data-tab="Tokenizer">Tokenizer</button><button data-tab="Models">Models</button>
-        <button data-tab="Research">Research</button><button data-tab="Reports">Reports</button>
+        <button data-tab="Workers">Worker network</button><button data-tab="Hosts">Host management</button>
+        <button data-tab="Models">Model registry</button><button data-tab="Datasets">Dataset manager</button>
+        <button data-tab="Tokenizer">Tokenizer lab</button><button data-tab="Research">Research</button>
+        <button data-tab="Reports">Reports</button><button data-tab="Settings">Settings</button>
       </nav>
       <section id="studio-content" aria-live="off"></section>
       <p id="studio-status" role="status"></p>

@@ -8,6 +8,7 @@ import json
 import os
 import secrets
 import socket
+import sys
 import threading
 import time
 import webbrowser
@@ -21,12 +22,14 @@ from urllib.parse import parse_qs, urlsplit
 
 from indian_ai_lab.hardware.memory_budget import ResourceBudgetExceeded
 from indian_ai_lab.utils.validation import atomic_write_json, get_project_root, load_json_config
-from indian_ai_lab.web.state import Workspace, bounded, key
+from indian_ai_lab.web.state import Workspace, bounded, key, prompt_context
 
 WEB_FILES = {"/": ("index.html", "text/html; charset=utf-8"),
              "/app.css": ("app.css", "text/css; charset=utf-8"),
              "/app.js": ("app.js", "text/javascript; charset=utf-8")}
 COOKIE = "arjun_session"
+BOOTSTRAP_COOKIE = "arjun_bootstrap"
+BOOTSTRAP_SECONDS = 90
 MAX_BODY = 24_576
 
 
@@ -38,13 +41,16 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 12
 
-    def __init__(self, workspace: Workspace, port: int) -> None:
+    def __init__(self, workspace: Workspace, port: int, *, bootstrap: bool = False) -> None:
         self.workspace = workspace
         self.login_secret = secrets.token_urlsafe(24)
         self.control_secret = secrets.token_urlsafe(24)
         self.sessions: dict[str, tuple[str, float]] = {}
         self.rate = defaultdict(deque)
-        self.session_lock = threading.Lock()
+        self.session_lock = threading.RLock()
+        self.bootstrap_enabled = bootstrap
+        self.bootstrap: dict[str, tuple[str, float, bool]] = {}
+        self.console_input = ""
         self.slots = threading.BoundedSemaphore(12)
         super().__init__(("127.0.0.1", port), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
@@ -92,6 +98,61 @@ class Server(ThreadingHTTPServer):
             self.sessions[session] = (csrf, now + 8 * 3600)
         return session, csrf
 
+    def begin_bootstrap(self) -> tuple[str, str]:
+        if not self.bootstrap_enabled:
+            raise KeyError
+        with self.session_lock:
+            now = time.monotonic()
+            self.bootstrap = {key: entry for key, entry in self.bootstrap.items() if entry[1] > now}
+            if len(self.bootstrap) >= 4:
+                raise RateLimit
+            active_codes = {entry[0] for entry in self.bootstrap.values()}
+            while (code := f"{secrets.randbelow(1_000_000):06d}") in active_codes:
+                pass
+            token = secrets.token_urlsafe(32)
+            self.bootstrap[token] = (code, now + BOOTSTRAP_SECONDS, False)
+            return token, code
+
+    def approve_bootstrap(self, code: str) -> bool:
+        with self.session_lock:
+            for token, (expected, expires, approved) in self.bootstrap.items():
+                if not approved and expires > time.monotonic() and _matches(code, expected):
+                    self.bootstrap[token] = (expected, expires, True)
+                    return True
+        return False
+
+    def redeem_bootstrap(self, token: str) -> tuple[str, str] | None:
+        with self.session_lock:
+            entry = self.bootstrap.get(token)
+            if entry is None or entry[1] <= time.monotonic():
+                self.bootstrap.pop(token, None)
+                raise PermissionError
+            if not entry[2]:
+                return None
+            session = self.login()
+            del self.bootstrap[token]
+            return session
+
+    def service_actions(self) -> None:
+        self.workspace.expire_model()
+        if not self.bootstrap_enabled:
+            return
+        import msvcrt
+
+        while msvcrt.kbhit():
+            char = msvcrt.getwch()
+            if char in ("\x00", "\xe0"):
+                msvcrt.getwch()
+            elif char == "\r":
+                if self.console_input:
+                    approved = self.approve_bootstrap(self.console_input)
+                    print("Browser sign-in approved." if approved else "No matching pending browser sign-in.", flush=True)
+                self.console_input = ""
+            elif char == "\b":
+                self.console_input = self.console_input[:-1]
+            elif char in "0123456789" and len(self.console_input) <= 6:
+                self.console_input += char
+
 
 class Handler(BaseHTTPRequestHandler):
     server: Server
@@ -103,7 +164,8 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args) -> None:
         pass
 
-    def _headers(self, status: int, mime: str, size: int | None = None, cookie: str | None = None) -> None:
+    def _headers(self, status: int, mime: str, size: int | None = None, cookie: str | None = None,
+                 bootstrap: str | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Cache-Control", "no-store")
@@ -115,12 +177,17 @@ class Handler(BaseHTTPRequestHandler):
         if size is not None:
             self.send_header("Content-Length", str(size))
         if cookie is not None:
-            self.send_header("Set-Cookie", f"{COOKIE}={cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800")
+            self._set_cookie(COOKIE, cookie, "/", 28800)
+        if bootstrap is not None:
+            self._set_cookie(BOOTSTRAP_COOKIE, bootstrap, "/api/bootstrap", BOOTSTRAP_SECONDS)
         self.end_headers()
 
-    def _json(self, value, status: int = 200, cookie: str | None = None) -> None:
+    def _set_cookie(self, name: str, value: str, path: str, age: int) -> None:
+        self.send_header("Set-Cookie", f"{name}={value}; Path={path}; HttpOnly; SameSite=Strict; Max-Age={age if value else 0}")
+
+    def _json(self, value, status: int = 200, cookie: str | None = None, bootstrap: str | None = None) -> None:
         data = json.dumps(value, allow_nan=False).encode("utf-8")
-        self._headers(status, "application/json", len(data), cookie)
+        self._headers(status, "application/json", len(data), cookie, bootstrap)
         self.wfile.write(data)
 
     def _body(self) -> dict:
@@ -134,10 +201,10 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Expected a JSON object")
         return request
 
-    def _csrf(self) -> str | None:
+    def _cookie(self, name: str) -> str:
         cookies = SimpleCookie(self.headers.get("Cookie", ""))
-        token = cookies.get(COOKIE)
-        return self.server.session(token.value) if token else None
+        token = cookies.get(name)
+        return token.value if token else ""
 
     def do_GET(self) -> None:
         self._run(False)
@@ -178,6 +245,24 @@ class Handler(BaseHTTPRequestHandler):
             ):
                 raise PermissionError
             self.server.limit("api", 240, 60)
+            if not writing and path.path == "/api/bootstrap":
+                self._json({"available": self.server.bootstrap_enabled})
+                return
+            if writing and path.path.startswith("/api/bootstrap/"):
+                self._body()
+                if path.path == "/api/bootstrap/start":
+                    self.server.limit("bootstrap", 8, 90)
+                    token, code = self.server.begin_bootstrap()
+                    self._json({"code": code, "expires_in": BOOTSTRAP_SECONDS}, bootstrap=token)
+                elif path.path == "/api/bootstrap/redeem":
+                    session = self.server.redeem_bootstrap(self._cookie(BOOTSTRAP_COOKIE))
+                    if session:
+                        self._json({"csrf": session[1]}, cookie=session[0], bootstrap="")
+                    else:
+                        self._json({"pending": True}, HTTPStatus.ACCEPTED)
+                else:
+                    raise KeyError
+                return
             if writing and path.path == "/api/login":
                 self.server.limit("login", 10, 60)
                 if not _matches(self._body().get("secret"), self.server.login_secret):
@@ -185,10 +270,16 @@ class Handler(BaseHTTPRequestHandler):
                 session, csrf = self.server.login()
                 self._json({"csrf": csrf}, cookie=session)
                 return
-            csrf = self._csrf()
+            session_token = self._cookie(COOKIE)
+            csrf = self.server.session(session_token)
             if csrf is None or (writing and not _matches(self.headers.get("X-CSRF-Token"), csrf)):
                 raise PermissionError
-            if writing:
+            if writing and path.path == "/api/logout":
+                self._body()
+                with self.server.session_lock:
+                    self.server.sessions.pop(session_token, None)
+                self._json({}, cookie="", bootstrap="")
+            elif writing:
                 self._post(path.path, self._body())
             elif path.path == "/api/session":
                 self._json({"csrf": csrf})
@@ -226,9 +317,10 @@ class Handler(BaseHTTPRequestHandler):
             cluster = self._cluster()
             if cluster:
                 authority, admin, config = cluster
-                snapshot = authority.status(admin)
+                snapshot = authority.status(admin, topology=True)
                 fields = ("cluster_id", "coordinator", "epoch", "round", "model_version", "checkpoint_status",
-                          "workers", "current_work", "last_round", "paused", "stopped", "pending_target")
+                          "workers", "current_work", "last_round", "paused", "stopped", "pending_target",
+                          "members", "worker_work", "membership_version")
                 value = {"cluster": {field: snapshot[field] for field in fields},
                          "bytes": sum(snapshot["traffic"].values()), "mode": config["mode"]}
         elif path == "/api/artifacts":
@@ -260,6 +352,16 @@ class Handler(BaseHTTPRequestHandler):
                 if state.generating == key(data["id"]):
                     state.cancel.set()
             result = {}
+        elif path == "/api/context":
+            from indian_ai_lab.tokenizer import ByteBPE
+
+            config, _ = state.configured(key(data["model"]))
+            raw = load_json_config(config)
+            tokenizer = ByteBPE.load(bounded(state.root, Path(raw["tokenizer_path"])), raw["tokenizer_fingerprint"])
+            chat = data.get("id")
+            messages = state.chat.detail(key(chat))["messages"] if chat else []
+            _, result = prompt_context(tokenizer, raw["model"]["max_sequence_length"], data["prompt"],
+                                       data["max_new_tokens"], messages, data.get("mode", "base"))
         elif path == "/api/tokenize":
             from indian_ai_lab.tokenizer import ByteBPE
 
@@ -322,6 +424,8 @@ class Handler(BaseHTTPRequestHandler):
 
             epoch = integer(data["epoch"], 1, 2**63 - 1)
             step = integer(data["round"], 1, 1000)
+            if not authority.status(admin)["paused"]:
+                raise ValueError("Pause scheduling before confirming the transfer")
             return authority.prepare(admin, data["target"], expected_epoch=epoch, expected_round=step)
         else:
             raise ValueError("Unsupported cluster action or confirmation missing")
@@ -388,10 +492,15 @@ class Handler(BaseHTTPRequestHandler):
         with state.generation(chat, model_id) as (model, tokenizer):
             from indian_ai_lab.training.generation import generate
 
+            prefix, context = prompt_context(tokenizer, model.config.max_sequence_length, prompt,
+                                             options["max_new_tokens"], detail["messages"], data.get("mode", "base"),
+                                             regenerate)
+            if options["max_new_tokens"] > context["output_budget"]:
+                raise ValueError("Prompt plus generation would exceed model context length")
             self._headers(200, "application/x-ndjson")
-            emit("started")
+            emit("started", context=context)
             try:
-                result = generate(model, tokenizer, prompt, **options, cancelled=state.cancel.is_set,
+                result = generate(model, tokenizer, prompt, **options, prefix_ids=tuple(prefix), cancelled=state.cancel.is_set,
                                   on_token=lambda token, text: emit("token", token=token, text=text))
                 state.chat.append(chat, prompt, model_id, result, regenerate)
                 emit("complete", completion=result["completion"], stopped=result["cancelled"],
@@ -418,10 +527,13 @@ def main() -> None:
     control = state.directory / "control.secret"
     from indian_ai_lab.phase04_cli import run_writer
 
-    with run_writer(state.directory / "service.lock"), Server(state, args.port) as server:
+    bootstrap = args.open_browser and os.name == "nt" and sys.stdin.isatty()
+    with run_writer(state.directory / "service.lock"), Server(state, args.port, bootstrap=bootstrap) as server:
         atomic_write_json(control, {"url": server.url, "token": server.control_secret, "pid": os.getpid()})
         print(f"ARJUN Chat and RUDRA Studio at {server.url}", flush=True)
         print(f"Local sign-in key: {server.login_secret}", flush=True)
+        if bootstrap:
+            print("Use local approval in the browser, then type its six digits here and press Enter.", flush=True)
         if args.open_browser:
             webbrowser.open(server.url + ("/#studio" if args.studio else "/"))
         try:

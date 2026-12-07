@@ -122,7 +122,9 @@ def test_loopback_web_auth_origin_request_bounds_and_static_scope(tmp_path):
         })
     assert authority.advance(fence, halt_at=1)
     atomic_write_json(workspace.directory / "cluster.json", {"mode": "local", "run": "web_cluster"})
-    with Server(workspace, 0) as server:
+    with Server(workspace, 0, bootstrap=True) as server:
+        # Exercise the same approval method as the console without needing a TTY in CI.
+        server.service_actions = workspace.expire_model
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
 
@@ -143,6 +145,25 @@ def test_loopback_web_auth_origin_request_bounds_and_static_scope(tmp_path):
             headers = {"Content-Type": "application/json"}
             assert request("POST", "/api/login", json.dumps({"secret": server.login_secret}), headers)[0] == 403
             headers["Origin"] = server.url
+            code, cookies, raw = request("POST", "/api/bootstrap/start", b"{}", headers)
+            assert code == 200 and "HttpOnly" in cookies["Set-Cookie"]
+            bootstrap_cookie = cookies["Set-Cookie"].split(";", 1)[0]
+            assert request("POST", "/api/bootstrap/redeem", b"{}", headers)[0] == 403
+            bootstrap_headers = {**headers, "Cookie": bootstrap_cookie}
+            assert request("POST", "/api/bootstrap/redeem", b"{}", bootstrap_headers)[0] == 202
+            assert not server.approve_bootstrap("1234567")
+            assert server.approve_bootstrap(json.loads(raw)["code"])
+            assert request("POST", "/api/bootstrap/redeem", b"{}", {**bootstrap_headers, "Origin": "https://other.test"})[0] == 403
+            code, cookies, raw = request("POST", "/api/bootstrap/redeem", b"{}", bootstrap_headers)
+            # Read the session cookie from the issued server session. The response also clears the bootstrap cookie.
+            session = next(iter(server.sessions))
+            assert code == 200 and "Max-Age=0" in cookies["Set-Cookie"]
+            assert request("POST", "/api/bootstrap/redeem", b"{}", bootstrap_headers)[0] == 403
+            signed_in = {**headers, "Cookie": f"arjun_session={session}", "X-CSRF-Token": json.loads(raw)["csrf"]}
+            assert request("GET", "/api/session", headers=signed_in)[0] == 200
+            assert request("POST", "/api/logout", b"{}", {**signed_in, "X-CSRF-Token": "wrong"})[0] == 403
+            assert request("POST", "/api/logout", b"{}", signed_in)[0] == 200
+            assert request("GET", "/api/session", headers=signed_in)[0] == 403
             assert request("POST", "/api/login", b" " * 25_000, headers)[0] == 400
             code, cookies, raw = request("POST", "/api/login", json.dumps({"secret": server.login_secret}), headers)
             assert code == 200 and "HttpOnly" in cookies["Set-Cookie"] and "SameSite=Strict" in cookies["Set-Cookie"]
@@ -160,8 +181,27 @@ def test_loopback_web_auth_origin_request_bounds_and_static_scope(tmp_path):
             assert new_fence.epoch == 2
             snapshot = json.loads(request("GET", "/api/cluster", headers=headers)[2])["cluster"]
             assert snapshot["coordinator"] == HOSTS[1] and snapshot["round"] == 1
+            assert {item["role"] for item in snapshot["members"]} == {"admin", "host", "worker"}
+            assert [item["committed"] for item in snapshot["worker_work"]] == [1, 1]
             with pytest.raises(Conflict):
                 authority.advance(fence, halt_at=2)
         finally:
             server.shutdown()
             thread.join(timeout=5)
+
+
+def test_context_budget_uses_complete_recent_turns_and_excludes_regenerated_turn():
+    from indian_ai_lab.web.state import prompt_context
+
+    class Tokenizer:
+        def encode(self, text, *, bos=False):
+            return ([256] if bos else []) + list(text.encode("utf-8"))
+
+    messages = [{"role": "user", "text": "A" * 128}, {"role": "model", "text": "old"},
+                {"role": "user", "text": "B"}, {"role": "model", "text": "last"}]
+    prefix, info = prompt_context(Tokenizer(), 32, "abc", 5, messages, "history")
+    assert bytes(prefix) == b"User\nB\nModel\nlast\n\n"
+    assert info == {"mode": "history", "limit": 32, "prompt_tokens": 4, "history_tokens": 19,
+                    "truncated_turns": 1, "output_budget": 9}
+    assert prompt_context(Tokenizer(), 32, "B", 5, messages, "history", True)[0] == []
+    assert prompt_context(Tokenizer(), 32, "abc", 5, messages, "base")[1]["output_budget"] == 28

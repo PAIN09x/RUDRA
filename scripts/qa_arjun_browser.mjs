@@ -14,6 +14,13 @@ const output = path.resolve(destination);
 await mkdir(output);
 const profile = path.join(output, "browser-profile");
 await mkdir(profile);
+const clusterArg = process.argv.indexOf("--cluster");
+if (clusterArg >= 0) {
+  const run = process.argv[clusterArg + 1];
+  if (!run || !/^[a-zA-Z0-9_/-]+$/.test(run)) throw new Error("Supply a cluster path relative to runs.");
+  await mkdir(path.join(output, "server"));
+  await writeFile(path.join(output, "server", "cluster.json"), JSON.stringify({mode: "private", run}));
+}
 const service = spawn(path.resolve(".venv/Scripts/python.exe"), [
   "-m", "indian_ai_lab.web.server", "--project-root", process.cwd(), "--state-root", path.join(output, "server"),
 ], {windowsHide: true});
@@ -67,8 +74,10 @@ try {
   if (process.argv.includes("--training")) {
     const scheduled = await post("/api/training/start", {model: "phase04_cpu", device: "cpu", steps: 24});
     await post("/api/training/stop", {});
+    let peakTree = 0;
     const stopped = await until(async () => {
       const state = await read("/api/studio");
+      peakTree = Math.max(peakTree, state.resources.tree_rss_mib);
       if (state.activity.exit_code === null) return null;
       const info = state.runs.find((item) => item.id === scheduled.id);
       if (!info?.checkpoint) throw new Error("Graceful training stop produced no committed checkpoint.");
@@ -79,12 +88,13 @@ try {
     });
     const resumed = await until(async () => {
       const state = await read("/api/studio");
+      peakTree = Math.max(peakTree, state.resources.tree_rss_mib);
       if (state.activity.exit_code === null) return null;
       const info = state.runs.find((item) => item.id === scheduled.id);
       if (info?.metrics.step !== stopped + 1) throw new Error("Resume did not commit the next step.");
       return {stopped_at: stopped, resumed_to: info.metrics.step, metrics: info.metrics};
     }, 50000);
-    training = resumed;
+    training = {...resumed, sampled_peak_tree_rss_mib: peakTree};
   }
   const initial = await fetch(url + "/api/studio", {headers}).then((response) => response.json());
   const prompt = "The village library";
@@ -100,6 +110,10 @@ try {
   const generated = events.find((event) => event.type === "complete");
   if (!generated || !events.some((event) => event.type === "token")) throw new Error("No actual stream completed.");
   const warm = await fetch(url + "/api/studio", {headers}).then((response) => response.json());
+  const history = await post("/api/context", {id: chat.id, model: "phase04_cpu", prompt: "Next", max_new_tokens: 8, mode: "history"});
+  if (!(history.history_tokens > 0 && history.output_budget >= 8 && history.prompt_tokens > 0)) {
+    throw new Error("Stored turns were not included in the bounded conversation context.");
+  }
   const cancelChat = await post("/api/chat", {});
   const pendingGeneration = await fetch(url + "/api/generate", {
     method: "POST", headers,
@@ -214,6 +228,17 @@ try {
   await evaluate("document.querySelector('#nav-studio').click()");
   await until(() => evaluate("document.querySelector('#studio-content').innerText.includes('Available RAM')"));
   await screenshot("studio-tablet-820x1180", 820, 1180);
+  if (clusterArg >= 0) {
+    await evaluate("document.querySelector('button[data-tab=Workers]').click()");
+    await until(() => evaluate("document.querySelectorAll('.topology-node').length >= 3"));
+    await screenshot("studio-worker-network", 1366, 900);
+    await evaluate("document.querySelector('button[data-tab=Hosts]').click()");
+    await until(() => evaluate("document.querySelector('#studio-content button:disabled') !== null"));
+    await screenshot("studio-host-management", 1366, 900);
+  }
+  await evaluate("document.querySelector('button[data-tab=Training]').click()");
+  await until(() => evaluate("document.querySelector('#training-runs') !== null"));
+  await screenshot("studio-training-center", 1366, 900);
   for (const name of ["Training", "Workers", "Datasets", "Models", "Research", "Reports"]) {
     await evaluate("document.querySelector('button[data-tab=" + name + "]').click()");
     await until(() => evaluate("Boolean(document.querySelector('#studio-content').children.length)"));
@@ -225,12 +250,20 @@ try {
   await until(() => evaluate("document.querySelector('#studio-content pre').innerText.includes('true')"));
   await evaluate("document.querySelector('#nav-chat').click()");
   await screenshot("arjun-mobile-390x844", 390, 844);
+  let idle = null;
+  if (process.argv.includes("--idle")) {
+    await wait(61000);
+    if (!(await read("/api/models")).every((item) => item.verified_step === undefined)) {
+      throw new Error("The model remained resident past the idle deadline.");
+    }
+    idle = (await read("/api/studio")).resources;
+  }
   await writeFile(path.join(output, "browser-qa.json"), JSON.stringify({
     browser: (await cdp("Browser.getVersion")).product, verified_url: url,
     checkpoints: ["sign-in", "history replay", "model information", "theme", "Studio navigation", "tokenizer round trip"],
     prompt, completion: generated.completion, tokens: generated.tokens, cancellation: stoppedGeneration.tokens,
     training,
-    before_inference: initial.resources, after_inference: warm.resources,
+    before_inference: initial.resources, after_inference: warm.resources, idle, history_context: history,
   }, null, 2));
   console.log("Browser QA passed. Screenshots and measured results saved in " + output);
 } finally {

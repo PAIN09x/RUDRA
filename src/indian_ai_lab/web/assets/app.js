@@ -22,6 +22,9 @@ let tab = "Overview";
 let refresh;
 let searchTimer;
 let currentMessages = [];
+let contextTimer;
+let contextRequest = 0;
+const liveResources = [];
 let modelDisplay = "ARJUN";
 const intro = $("intro").cloneNode(true);
 const compact = matchMedia("(max-width:700px)");
@@ -181,13 +184,17 @@ async function openChat(id) {
   active = id;
   await showChat(id);
   await loadHistory();
+  scheduleContext();
   if (compact.matches) toggleHistory(false);
 }
 
 async function newChat() {
   if (streaming) throw new Error("Wait for generation to finish or stop it.");
-  const {id} = await api("/api/chat", {});
-  await openChat(id);
+  clearChat();
+  $("prompt").value = "";
+  await loadHistory();
+  if (compact.matches) toggleHistory(false);
+  scheduleContext();
   $("prompt").focus();
 }
 
@@ -198,6 +205,27 @@ function generationSettings() {
   return {max_new_tokens, temperature, top_k, seed};
 }
 
+function showContext(info) {
+  $("context-status").textContent = `${info.limit} context · ${info.prompt_tokens} prompt · ` +
+    `${info.history_tokens} history · ${info.truncated_turns} earlier turns omitted · ${info.output_budget} output available`;
+}
+
+function scheduleContext() {
+  clearTimeout(contextTimer);
+  const request = ++contextRequest;
+  const model = $("models").value;
+  if (!model || !csrf) return;
+  contextTimer = setTimeout(async () => {
+    try {
+      const context = await api("/api/context", {id: active, model, prompt: $("prompt").value,
+        max_new_tokens: generationSettings().max_new_tokens, mode: $("context-mode").value});
+      if (request === contextRequest && !streaming) showContext(context);
+    } catch (error) {
+      if (request === contextRequest) $("context-status").textContent = error.message;
+    }
+  }, 360);
+}
+
 async function runGeneration(regenerate = false) {
   if (streaming) return;
   const input = $("prompt");
@@ -206,20 +234,20 @@ async function runGeneration(regenerate = false) {
   const model = $("models").value;
   if (!model) throw new Error("No approved checkpoint is available.");
   const settings = generationSettings();
-  if (!active) await newChat();
-  const id = active;
   streaming = true;
   $("send").disabled = true;
   $("regenerate").disabled = true;
   $("stop").hidden = false;
   $("stop").disabled = true;
-  if ($("messages").firstElementChild?.id === "intro") $("messages").replaceChildren();
-  if (!regenerate) message("user", prompt);
-  const completion = message("model", "");
   status("chat-status", "Loading the checkpoint and generating…");
   let completed = false;
   try {
-    const response = await api("/api/generate", {id, model, prompt, regenerate, ...settings}, true);
+    if (!active) active = (await api("/api/chat", {})).id;
+    if ($("messages").firstElementChild?.id === "intro") $("messages").replaceChildren();
+    if (!regenerate) message("user", prompt);
+    const completion = message("model", "");
+    const response = await api("/api/generate", {id: active, model, prompt, regenerate,
+      mode: $("context-mode").value, ...settings}, true);
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -231,7 +259,11 @@ async function runGeneration(regenerate = false) {
       while ((boundary = buffer.indexOf("\n")) >= 0) {
         const item = JSON.parse(buffer.slice(0, boundary));
         buffer = buffer.slice(boundary + 1);
-        if (item.type === "started") $("stop").disabled = false;
+        if (item.type === "started") {
+          $("stop").disabled = false;
+          showContext(item.context);
+          status("chat-status", "Generating…");
+        }
         if (item.type === "token") completion.textContent += item.text;
         if (item.type === "error") throw new Error(item.error);
         if (item.type === "complete") {
@@ -249,7 +281,7 @@ async function runGeneration(regenerate = false) {
     $("send").disabled = false;
     $("regenerate").disabled = false;
     $("stop").hidden = true;
-    await showChat(id);
+    if (active) await showChat(active);
     await loadHistory();
     await models();
   }
@@ -274,20 +306,71 @@ function ask(field, input) {
   return label;
 }
 
+function chart(title, values, unit) {
+  const panel = node("article", "", "card chart");
+  panel.append(node("h2", title));
+  const observations = values.filter(Number.isFinite);
+  if (!observations.length) {
+    panel.append(node("p", "No samples available."));
+    return panel;
+  }
+  const latest = observations.at(-1);
+  const figure = node("canvas");
+  figure.width = 480;
+  figure.height = 104;
+  figure.setAttribute("role", "img");
+  figure.setAttribute("aria-label", `${title}, latest ${latest.toFixed(2)} ${unit}, ${observations.length} samples`);
+  const drawing = figure.getContext("2d");
+  const colors = getComputedStyle(document.documentElement);
+  const bottom = Math.min(...observations);
+  const span = Math.max(...observations) - bottom;
+  drawing.strokeStyle = colors.getPropertyValue("--border");
+  for (const line of [16, 52, 88]) {
+    drawing.beginPath(); drawing.moveTo(8, line); drawing.lineTo(472, line); drawing.stroke();
+  }
+  drawing.strokeStyle = colors.getPropertyValue("--gold");
+  drawing.fillStyle = drawing.strokeStyle;
+  drawing.lineWidth = 3;
+  drawing.beginPath();
+  observations.forEach((value, index) => {
+    const x = 8 + index * 464 / Math.max(1, observations.length - 1);
+    const y = span ? 88 - (value - bottom) * 72 / span : 52;
+    if (!index) drawing.moveTo(x, y);
+    else drawing.lineTo(x, y);
+  });
+  drawing.stroke();
+  if (observations.length === 1) drawing.fillRect(8, 50, 4, 4);
+  panel.append(node("p", `${latest.toFixed(2)} ${unit} · ${observations.length} samples`), figure);
+  return panel;
+}
+
 async function telemetryPanel(content, selected) {
   const data = await api("/api/studio");
   if (tab !== selected || $("studio-view").hidden) return;
   const resources = data.resources;
   if (selected === "Overview") {
+    liveResources.push(resources);
+    if (liveResources.length > 48) liveResources.shift();
+    const cluster = await api("/api/cluster");
+    if (tab !== selected || $("studio-view").hidden) return;
     content.replaceChildren();
     cardGrid(content, card("CPU utilization", resources.cpu_percent.toFixed(1) + "%",
       (resources.logical_cpus ?? "Unknown") + " logical CPUs · Live"),
-      card("Available RAM", resources.ram_available_mib.toFixed(0) + " MiB", "Live"),
+      card("RAM in use", (resources.ram_total_mib - resources.ram_available_mib).toFixed(0) + " MiB",
+        resources.ram_available_mib.toFixed(0) + " MiB available"),
       card("Web process", resources.server_rss_mib.toFixed(1) + " MiB",
         "Process tree " + resources.tree_rss_mib.toFixed(1) + " MiB"),
       card("GPU", resources.gpu?.name || "Unavailable",
         resources.gpu?.vram_total_mb ? resources.gpu.vram_used_mb + " / " + resources.gpu.vram_total_mb
-          + " MiB VRAM · " + (resources.gpu.temperature_c ?? "Unavailable") + " °C" : "Live GPU telemetry unavailable"));
+          + " MiB VRAM · " + (typeof resources.gpu.temperature_c === "number" ? resources.gpu.temperature_c + " °C" : "Temperature unavailable")
+          : "Live GPU telemetry unavailable"));
+    const shared = cluster.cluster;
+    if (shared) cardGrid(content, card("Distributed round", String(shared.round), `Checkpoint ${shared.checkpoint_status}`),
+      card("Coordinator", shared.coordinator, `Leadership epoch ${shared.epoch}`),
+      card("Traffic", `${cluster.bytes.toLocaleString()} B`, `${shared.workers.filter((worker) => worker.connected).length} connected workers`));
+    cardGrid(content, chart("CPU utilization", liveResources.map((item) => item.cpu_percent), "%"),
+      chart("Available RAM", liveResources.map((item) => item.ram_available_mib), "MiB"),
+      chart("GPU utilization", liveResources.map((item) => item.gpu?.utilization_percent), "%"));
     const run = data.runs.find((item) => item.id === data.activity.training);
     if (run) {
       const table = node("dl");
@@ -307,6 +390,8 @@ async function telemetryPanel(content, selected) {
       fields(info, {"Train loss": run.metrics.train_loss, "Validation loss": run.metrics.val_loss,
         "Tokens/s": run.metrics.tokens_per_sec, Checkpoint: run.checkpoint ? "Recorded" : "Pending"});
       panel.append(info);
+      if (run.history.length) cardGrid(panel, chart("Training loss", run.history.map((row) => row.train_loss), ""),
+        chart("Validation loss", run.history.map((row) => row.val_loss), ""));
       if (run.checkpoint) {
         panel.append(action("Resume verified checkpoint", () => studioAction(async () => {
           const settings = $("training-form").elements;
@@ -385,9 +470,9 @@ function tokenizerPanel(content) {
   content.append(form);
 }
 
-function workerPanel(content, data) {
+function workerPanel(content, data, hosts = false) {
   if (!data.cluster) {
-    content.append(card("Worker network", "Unavailable", "Configure a local cluster for Studio monitoring."));
+    content.append(card(hosts ? "Host management" : "Worker network", "No cluster selected", "Select a managed run in cluster.json."));
     return;
   }
   const cluster = data.cluster;
@@ -398,11 +483,33 @@ function workerPanel(content, data) {
     "Assigned slots": cluster.current_work.assigned, "Completed slots": cluster.current_work.completed,
     "Last training loss": cluster.last_round?.loss, Scheduling: cluster.stopped ? "Stopped" : cluster.paused ? "Paused" : "Active"});
   content.append(info);
-  for (const worker of cluster.workers) {
-    content.append(card(worker.node, worker.connected ? "Connected" : "Disconnected",
-      worker.device.toUpperCase() + " · " + worker.task));
+  const topology = node("div", "", "topology");
+  const members = cluster.members.filter((member) => hosts ? member.role !== "worker" : true);
+  for (const member of members) {
+    const worker = cluster.workers.find((item) => item.node === member.node);
+    const work = cluster.worker_work.find((item) => item.node === member.node);
+    const coordinator = member.node === cluster.coordinator;
+    const role = member.role === "admin" ? "Founder administrator" : coordinator ? "Coordinator" :
+      member.role === "worker" ? "Compute worker" : data.mode === "local" ? "Local standby" : "Registered host slot";
+    const detail = node("details", "", "card topology-node");
+    detail.append(node("summary", `${role} · ${member.node}`));
+    const fieldsList = node("dl");
+    fields(fieldsList, {Status: worker?.connected ? "Online" : worker ? "Offline" :
+      member.role === "worker" ? "Awaiting registration" : coordinator ? "Assigned authority" : undefined,
+    "Last heartbeat": worker ? new Date(worker.last_seen * 1000).toLocaleString() : undefined,
+    Device: worker?.device.toUpperCase(), "Resource availability": undefined, "Assigned jobs": work?.assigned,
+    "Committed updates": work?.committed, "Model version": coordinator ? cluster.model_version : undefined,
+    "Eligibility": member.role === "host" ? (data.mode === "local" ? "Same-machine transfer" : "Physical transfer disabled") : undefined});
+    detail.append(fieldsList);
+    topology.append(detail);
   }
-  content.append(action("Refresh workers", () => studioAction(renderStudio)));
+  content.append(topology, action("Refresh topology", () => studioAction(renderStudio)));
+  if (hosts) {
+    const physical = action("Transfer to a physical host", () => {});
+    physical.disabled = true;
+    content.append(card("Planned transfer", cluster.pending_target ? `Pending activation by ${cluster.pending_target}` :
+      cluster.paused ? "Scheduling paused" : "Scheduling active", "Physical transfer requires durable cross-host authority."), physical);
+  }
   if (cluster.stopped) return;
   const controls = node("div", "", "card form-grid");
   const adjust = (operation, values) => studioAction(async () => {
@@ -425,14 +532,16 @@ function workerPanel(content, data) {
   controls.append(action("Stop cluster", () => {
     if (confirm("Stop cluster " + cluster.cluster_id + "?")) adjust("stop", {confirm: true});
   }));
-  if (data.mode === "local" && cluster.round > 0 && !cluster.pending_target) {
+  if (hosts && data.mode === "local" && cluster.round > 0 && !cluster.pending_target) {
     const target = cluster.coordinator === "host_a" ? "host_b" : "host_a";
-    controls.append(action("Request local host transfer", () => {
+    const transfer = action("Request local host transfer", () => {
       if (confirm("Transfer to " + target + " after committed round " + cluster.round + " in epoch " + cluster.epoch + "?")) {
         adjust("transfer", {target, epoch: cluster.epoch, round: cluster.round, confirm: true});
       }
-    }));
-  } else if (data.mode === "private") {
+    });
+    transfer.disabled = !cluster.paused;
+    controls.append(transfer);
+  } else if (!hosts && data.mode === "private") {
     const slot = node("select");
     for (const value of ["worker_a", "worker_b"]) slot.append(node("option", value));
     const ip = node("input");
@@ -444,7 +553,6 @@ function workerPanel(content, data) {
           adjust("revoke", {node: slot.value, confirm: true});
         }
       }));
-    controls.append(node("p", "Physical host transfer is unavailable for this pilot."));
   }
   content.append(controls);
 }
@@ -473,8 +581,12 @@ async function renderStudio() {
       panel.append(info);
       content.append(panel);
     }
-  } else if (selected === "Workers") {
-    workerPanel(content, await api("/api/cluster"));
+  } else if (selected === "Workers" || selected === "Hosts") {
+    const network = await api("/api/cluster");
+    if (tab === selected) workerPanel(content, network, selected === "Hosts");
+  } else if (selected === "Settings") {
+    content.append(card("Local access", "Loopback only", "Sign out from the header to end the current session."),
+      card("Display", document.documentElement.dataset.theme === "dark" ? "Dark mode" : "Light mode"));
   } else {
     const data = await api("/api/artifacts");
     if (selected === "Datasets") {
@@ -525,13 +637,22 @@ function route() {
 async function enter() {
   $("login").hidden = true;
   $("workspace").hidden = false;
+  $("logout").hidden = false;
   await models();
   await loadHistory();
   route();
+  scheduleContext();
 }
 
 theme(localStorage.getItem("arjun-theme") === "light" ? "light" : "dark");
 toggleHistory(!compact.matches);
+compact.addEventListener("change", (event) => toggleHistory(!event.matches));
+$("history-panel").addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && compact.matches) {
+    toggleHistory(false);
+    $("history-toggle").focus();
+  }
+});
 $("theme").addEventListener("click", () => theme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 addEventListener("hashchange", route);
 $("login-form").addEventListener("submit", async (event) => {
@@ -547,6 +668,37 @@ $("login-form").addEventListener("submit", async (event) => {
 });
 $("history-toggle").addEventListener("click", () => toggleHistory($("history-panel").hidden));
 $("new-chat").addEventListener("click", () => guarded(newChat));
+for (const id of ["prompt", "models", "context-mode", "tokens"]) $(id).addEventListener("input", scheduleContext);
+$("logout").addEventListener("click", () => guarded(async () => {
+  if (streaming) throw new Error("Stop generation before signing out.");
+  await api("/api/logout", {});
+  location.reload();
+}));
+$("bootstrap").addEventListener("click", async () => {
+  $("bootstrap").disabled = true;
+  status("login-error", "");
+  try {
+    const {code, expires_in} = await api("/api/bootstrap/start", {});
+    status("bootstrap-status", `Type ${code} in the launcher and press Enter.`);
+    const expires = Date.now() + expires_in * 1000;
+    while (Date.now() < expires && !csrf) {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      if (csrf) return;
+      const session = await api("/api/bootstrap/redeem", {});
+      if (session.csrf) {
+        csrf = session.csrf;
+        await enter();
+        return;
+      }
+    }
+    if (!csrf) throw new Error("Local approval expired. Request another code or sign in with the key.");
+  } catch (error) {
+    status("login-error", error.message, true);
+  } finally {
+    status("bootstrap-status", "");
+    $("bootstrap").disabled = false;
+  }
+});
 $("search").addEventListener("input", () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => guarded(loadHistory), 200);
@@ -575,3 +727,4 @@ $("studio-nav").addEventListener("click", (event) => {
   studioAction(renderStudio);
 });
 api("/api/session").then((session) => { csrf = session.csrf; return enter(); }).catch(() => {});
+api("/api/bootstrap").then((result) => { $("bootstrap").hidden = !result.available; }).catch(() => {});

@@ -25,6 +25,36 @@ DEFAULT_MODELS = {
     "phase04_cpu": {"run": "phase04_cpu_full", "generation": "step_000024"},
     "phase04_cuda": {"run": "phase04_cuda_full", "generation": "step_000024"},
 }
+MODEL_IDLE_SECONDS = 60
+
+
+def prompt_context(tokenizer, limit: int, prompt: str, output: int, messages: list[dict], mode: str,
+                   regenerate: bool = False) -> tuple[list[int], dict]:
+    if mode not in ("base", "history") or type(output) is not int or not 1 <= output <= 128:
+        raise ValueError("Choose a supported context mode and between 1 and 128 output tokens")
+    if not isinstance(prompt, str) or len(prompt.encode("utf-8")) > 4096:
+        raise ValueError("Prompt must fit within 4 KiB")
+    prompt_tokens = len(tokenizer.encode(prompt, bos=True))
+    prefix: list[int] = []
+    turns: list[list[str]] = []
+    if mode == "history":
+        for message in messages:
+            if message["role"] == "user":
+                turns.append([message["text"], ""])
+            elif turns:
+                turns[-1][1] = message["text"]
+        if regenerate and turns:
+            turns.pop()
+    included = 0
+    for user, model in reversed(turns):
+        tokens = tokenizer.encode(f"User\n{user}\nModel\n{model}\n\n")
+        if prompt_tokens + len(prefix) + len(tokens) + output > limit:
+            break
+        prefix = tokens + prefix
+        included += 1
+    return prefix, {"mode": mode, "limit": limit, "prompt_tokens": prompt_tokens,
+                    "history_tokens": len(prefix), "truncated_turns": len(turns) - included,
+                    "output_budget": max(0, limit - prompt_tokens - len(prefix))}
 
 
 def label(value: Any, maximum: int) -> str:
@@ -159,6 +189,7 @@ class Workspace:
         if any(not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value) for value in self.colors.values()):
             raise ValueError("Appearance accent colors must use #RRGGBB")
         self.model = None
+        self.model_last_used = 0.0
         self.job: Job | None = None
         self.lock = threading.RLock()
         self.generating: str | None = None
@@ -194,9 +225,11 @@ class Workspace:
                 item.update(architecture=raw["model"].get("model_type", "scratch_decoder"),
                             tokenizer=raw["tokenizer_fingerprint"], context=raw["model"]["max_sequence_length"],
                             device="cpu", status="Experimental base completion")
-                if self.model and self.model[0] == identifier:
-                    item.update(parameters=sum(p.numel() for p in self.model[1].parameters()),
-                                verified_step=self.model[3]["step"])
+                with self.lock:
+                    cached = self.model
+                if cached and cached[0] == identifier:
+                    item.update(parameters=sum(p.numel() for p in cached[1].parameters()),
+                                verified_step=cached[3]["step"])
             models.append(item)
         return models
 
@@ -230,7 +263,15 @@ class Workspace:
             yield self.model[1:3]
         finally:
             with self.lock:
+                self.model_last_used = time.monotonic()
                 self.generating = None
+
+    def expire_model(self) -> None:
+        with self.lock:
+            if self.model is not None and self.generating is None and (
+                time.monotonic() - self.model_last_used >= MODEL_IDLE_SECONDS
+            ):
+                self.model = None
 
     def begin_training(self, model_id: str, device: str, steps: int, resume_id: str | None = None) -> str:
         with self.lock:
@@ -275,8 +316,10 @@ class Workspace:
                 self.job.stop_path.touch()
 
     def telemetry(self) -> dict:
+        cpu = psutil.cpu_percent(interval=0.05)
         proc = psutil.Process()
-        tree = proc.memory_info().rss
+        rss = proc.memory_info().rss
+        tree = rss
         for child in proc.children(recursive=True):
             try:
                 tree += child.memory_info().rss
@@ -286,20 +329,22 @@ class Workspace:
             job = self.job
             activity = {"generation": bool(self.generating), "training": job.identifier if job else None,
                         "exit_code": job.process.poll() if job else None}
-        resource = {"cpu_percent": psutil.cpu_percent(), "logical_cpus": psutil.cpu_count(),
-                    "ram_available_mib": psutil.virtual_memory().available / 1024**2,
-                    "server_rss_mib": proc.memory_info().rss / 1024**2, "tree_rss_mib": tree / 1024**2,
+        ram = psutil.virtual_memory()
+        resource = {"cpu_percent": cpu, "logical_cpus": psutil.cpu_count(),
+                    "ram_available_mib": ram.available / 1024**2, "ram_total_mib": ram.total / 1024**2,
+                    "server_rss_mib": rss / 1024**2, "tree_rss_mib": tree / 1024**2,
                     "gpu": self._gpu()}
         return {"activity": activity, "resources": resource, "runs": self.training_runs()}
 
     @staticmethod
     def _gpu() -> dict | None:
         try:
-            from indian_ai_lab.hardware.gpu_info import _query_nvml
-
-            return _query_nvml()
-        except (ImportError, OSError):
+            import pynvml
+        except ImportError:
             return None
+        from indian_ai_lab.hardware.nvml import query_nvml
+
+        return query_nvml(pynvml)
 
     def training_runs(self) -> list[dict]:
         results = []
@@ -307,6 +352,7 @@ class Workspace:
             root = self.root / "runs" / path.name
             metrics = root / "metrics.jsonl"
             recent = {}
+            history = []
             if metrics.is_file():
                 with metrics.open("rb") as stream:
                     skip = max(0, metrics.stat().st_size - 16_384)
@@ -314,14 +360,14 @@ class Workspace:
                     if skip:
                         stream.readline()
                     records = stream.read(16_384).splitlines()
-                for raw in reversed(records):
+                for raw in records:
                     try:
                         entry = json.loads(raw)
                     except ValueError:
                         continue
                     if "train_loss" in entry:
                         recent = {field: entry.get(field) for field in ("step", "train_loss", "val_loss", "tokens_per_sec")}
-                        break
+                        history.append(recent)
             latest = self.root / "checkpoints" / "phase01" / path.name / "latest.json"
             output = path / "output.log"
             log = ""
@@ -329,5 +375,6 @@ class Workspace:
                 with output.open("rb") as stream:
                     stream.seek(max(0, output.stat().st_size - 4096))
                     log = stream.read(4096).decode("utf-8", "replace")
-            results.append({"id": path.name, "metrics": recent, "checkpoint": latest.is_file(), "log": log})
+            results.append({"id": path.name, "metrics": recent, "history": history[-48:],
+                            "checkpoint": latest.is_file(), "log": log})
         return results

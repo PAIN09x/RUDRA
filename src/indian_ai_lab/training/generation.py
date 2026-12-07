@@ -52,6 +52,7 @@ def generate(
     max_new_tokens: int, temperature: float = 0, top_k: int = 0, seed: int = 0,
     cancelled: Callable[[], bool] | None = None,
     on_token: Callable[[int, str], None] | None = None,
+    prefix_ids: tuple[int, ...] = (),
 ) -> dict[str, Any]:
     if tokenizer.identity.vocab_size != model.config.vocab_size:
         raise ValueError("Model vocabulary differs from the tokenizer")
@@ -63,7 +64,12 @@ def generate(
         raise ValueError("top_k exceeds the number of generatable tokens")
     if type(seed) is not int or not 0 <= seed < 2**63:
         raise ValueError("Generation seed must be in [0, 2**63)")
-    ids = tokenizer.encode(prompt, bos=True)
+    if len(prefix_ids) > model.config.max_sequence_length or any(
+        type(token) is not int or not 0 <= token < model.config.vocab_size or token in SPECIAL.values()
+        for token in prefix_ids
+    ):
+        raise ValueError("Conversation prefix exceeds the model vocabulary or context")
+    ids = [SPECIAL["bos"], *prefix_ids, *tokenizer.encode(prompt)]
     if len(ids) + max_new_tokens > model.config.max_sequence_length:
         raise ValueError("Prompt plus generation would exceed model context length")
     device = model.embedding.weight.device
