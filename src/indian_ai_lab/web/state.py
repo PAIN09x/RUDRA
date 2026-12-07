@@ -215,11 +215,17 @@ class Workspace:
 
                 from indian_ai_lab.tokenizer import ByteBPE
                 from indian_ai_lab.training.generation import load_decoder
+                from indian_ai_lab.training.language_model import CausalLMTask
 
                 torch.set_num_threads(min(4, ResourceBudget().max_cpu_threads))
                 lm, checkpoint = self._lm(model_id)
                 tokenizer = ByteBPE.load(lm.tokenizer_path, lm.tokenizer_fingerprint)
                 model, metadata, _ = load_decoder(checkpoint, tokenizer, "cpu", self.directory)
+                identity = CausalLMTask(tokenizer, lm.context_length).checkpoint_identity(lm.model)
+                if (metadata["state"]["model_config"] != identity
+                        or metadata["state"]["dataset_fingerprint"] != lm.dataset_fingerprint
+                        or metadata["step"] != int(checkpoint.name[5:11])):
+                    raise ValueError("Checkpoint does not match its approved run configuration")
                 self.model = (model_id, model, tokenizer, metadata)
             yield self.model[1:3]
         finally:

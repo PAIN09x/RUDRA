@@ -56,7 +56,11 @@ The local harness independently verifies TLS 1.3, one-time enrollment, reconnect
 
 ## Physical coordinator authority
 
-The private pilot can serve from the initial coordinator. Resuming the same run on a different physical node requires durable source relinquishment or an independently reachable fencing authority. The existing local transfer uses one SQLite authority. Physical transfer remains disabled while both cross-host authority options are unimplemented. Actual physical connectivity and training require a participating friend PC.
+The planned design uses durable source relinquishment for a single explicitly approved target. Pause assignments at a committed round and stage the full generation and ledger on the target. Bind the transfer grant to the target identity, committed round, new epoch, checkpoint hash and ledger digest. The source could publish the grant only after durably sealing its own authority against coordinator restarts. The target would verify the grant and staged state before serving worker leases. A return transfer would need a new grant and the next epoch.
+
+An interruption before sealing would leave the source eligible to resume. After sealing, recovery would rely on replaying the same durable grant or resuming on the promoted target. Restoring an earlier source database would violate the design's failure assumptions. A partition would pause progress if the current authority could not be established.
+
+The private pilot currently serves from the initial coordinator. The existing local transfer uses one SQLite authority and verifies artifact copies in separate local directories. Physical transfer stays disabled until durable relinquishment actually exists. Physical connectivity and training require a participating friend PC.
 
 ## Browser QA
 

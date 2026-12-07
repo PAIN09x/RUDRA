@@ -108,9 +108,15 @@ try {
     }),
   });
   const streaming = pendingGeneration.body.getReader();
-  const firstPiece = await streaming.read();
+  const chunks = [];
+  let sawToken = false;
+  while (!sawToken) {
+    const piece = await streaming.read();
+    if (piece.done) throw new Error("The cancellation probe produced no token.");
+    chunks.push(Buffer.from(piece.value));
+    sawToken = Buffer.concat(chunks).includes(Buffer.from('"type": "token"'));
+  }
   await post("/api/generate/stop", {id: cancelChat.id});
-  const chunks = [Buffer.from(firstPiece.value)];
   for (;;) {
     const piece = await streaming.read();
     if (piece.done) break;
@@ -118,7 +124,9 @@ try {
   }
   const stoppedGeneration = Buffer.concat(chunks).toString("utf8").trim().split("\n").map(JSON.parse)
     .find((event) => event.type === "complete");
-  if (!stoppedGeneration?.stopped || stoppedGeneration.tokens >= 110) throw new Error("Stop did not cancel generation.");
+  if (!stoppedGeneration?.stopped || stoppedGeneration.tokens < 1 || stoppedGeneration.tokens >= 110) {
+    throw new Error("Stop did not cancel generation after streaming a token.");
+  }
   await post("/api/chat/delete", {id: cancelChat.id});
 
   browser = spawn(executable, [
@@ -179,6 +187,16 @@ try {
   await evaluate("document.querySelector('#information').click()");
   await until(() => evaluate("document.querySelector('#model-info').innerText.includes('705408')"));
   await evaluate("document.querySelector('#model-dialog').close()");
+  await evaluate("document.querySelector('#settings').click()");
+  await until(() => evaluate("document.querySelector('#settings-dialog').open"));
+  await evaluate("document.querySelector('#settings-dialog').close()");
+  await evaluate("document.querySelector('#new-chat').click()");
+  await until(() => evaluate("document.querySelector('#intro') !== null"));
+  await evaluate("document.querySelector('#search').value='The village';" +
+                 "document.querySelector('#search').dispatchEvent(new Event('input'))");
+  await until(() => evaluate("document.querySelectorAll('.history-item').length === 1"));
+  await evaluate("document.querySelector('.history-item button').click()");
+  await until(() => evaluate("document.querySelector('.message.model p')?.textContent.length > 0"));
 
   async function screenshot(name, width, height) {
     const mobile = width <= 700;
@@ -208,7 +226,7 @@ try {
   await evaluate("document.querySelector('#nav-chat').click()");
   await screenshot("arjun-mobile-390x844", 390, 844);
   await writeFile(path.join(output, "browser-qa.json"), JSON.stringify({
-    browser: (await cdp("Browser.getVersion")).product,
+    browser: (await cdp("Browser.getVersion")).product, verified_url: url,
     checkpoints: ["sign-in", "history replay", "model information", "theme", "Studio navigation", "tokenizer round trip"],
     prompt, completion: generated.completion, tokens: generated.tokens, cancellation: stoppedGeneration.tokens,
     training,
