@@ -227,6 +227,7 @@ def run_cuda_smoke_check() -> dict[str, Any]:
         }
 
     try:
+        torch.cuda.init()
         torch.cuda.reset_peak_memory_stats(0)
         torch.manual_seed(1234)
 

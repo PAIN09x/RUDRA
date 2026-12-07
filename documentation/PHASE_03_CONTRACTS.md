@@ -20,6 +20,8 @@ The audit found that `RudraTrainingEngine` already delegates model construction,
 
 The CLI selects trusted implementations through local wiring. Research tasks register local factories in `research.py`. Future adapters should declare schema and capabilities, define checkpoint compatibility, register a local factory and test the normal path and migration where applicable. Image, audio and multimodal extensions can introduce typed records and a modality-specific adapter and artifact contract. Text tokenization consumes the text-projection interface.
 
+Future media schemas can reuse corpus provenance, sharding and split fingerprints. An image reference needs a pinned artifact hash, byte size, media type and validated decoded dimensions. Audio needs the artifact identity plus sample rate, channels and decoded frame count. A multimodal record needs an ordered set of versioned component references and alignment metadata where the objective requires it. Readers must bound decoded size and validate referenced artifacts before allocating tensors. Media decoding and multimodal batch formats remain future contracts.
+
 ## Corpus and tokenizer
 
 Universal schema 1 supports `text` and `code` for pretraining and `conversation`, `instruction` and `math` for instruction data. Code carries a language identifier. Python goes through the existing static review pipeline. Math uses the bounded `exact_text_v1` verifier.
@@ -60,5 +62,6 @@ Host eligibility includes RAM, disk, checkpoint schema, network, applicable powe
 | `training/task.py`, `data/batch_provider.py`, `training/engine.py` | Type the task boundaries and use the structural batch provider contract. |
 | `research.py`, `configs/research_phase03.json` | Run an opt-in objective comparison with the same model and held-out evaluation. |
 | `cluster.py`, `migration.py`, `storage/training_checkpoint.py` | Model coordinator authority, verify a portable checkpoint reference, and validate optional tokenizer metadata. |
+| `hardware/compatibility.py` | Initialize the CUDA device before collecting smoke-check memory statistics in a fresh process. |
 | `phase03_cli.py`, `phase03_demo.py`, `cli.py` | Expose launchers, original fixtures and demonstrations through the existing entry points. |
 | `tests/unit/test_phase03_corpus_tokenizer.py`, `tests/integration/test_phase03_research_migration.py` | Check corpus isolation, losslessness, research extensibility, fencing and portable checkpoint restore. |

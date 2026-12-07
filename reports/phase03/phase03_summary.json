@@ -1,0 +1,301 @@
+{
+  "schema_version": 1,
+  "team": "TEAM HIND",
+  "platform": "RUDRA",
+  "phases": [
+    "02.1",
+    "03"
+  ],
+  "review_gate": "Phase 03.1 awaits founder authorization",
+  "acceptance": {
+    "legacy_behavior_and_phase02_pilot": "PASS",
+    "research_extension": "PASS",
+    "universal_dataset_and_resource_guard": "PASS",
+    "deterministic_scratch_bpe": "PASS",
+    "training_only_fitting": "PASS",
+    "valid_utf8_and_whitespace_roundtrip": "PASS",
+    "tokenizer_model_and_dataset_batch_contract": "PASS",
+    "tokenizer_benchmark": "PASS",
+    "portable_checkpoint_and_legacy_restore": "PASS",
+    "coordinator_fencing_and_duplicate_rejection_local_simulation": "PASS",
+    "full_local_regression": "PASS",
+    "real_cuda_checks": "PASS",
+    "ruff": "PASS",
+    "pip_check": "PASS",
+    "private_synchronization_and_cpu_ci": "PASS",
+    "review_archive_integrity": "PASS",
+    "third_party_corpus_and_tokenizer": "SKIPPED",
+    "physical_network_transfer_or_automatic_failover": "SKIPPED"
+  },
+  "qa": {
+    "before_changes": {
+      "passed": 79,
+      "failed": 0,
+      "skipped": 0
+    },
+    "phase03_targeted": {
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0
+    },
+    "full": {
+      "passed": 105,
+      "failed": 0,
+      "skipped": 0
+    },
+    "cuda_only": {
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "device": "NVIDIA GeForce GTX 1650"
+    },
+    "cuda_cold_start_correction": "Initialize PyTorch CUDA before resetting peak memory statistics."
+  },
+  "datasets": {
+    "phase02_python": {
+      "fingerprint": "054d88eb2557601b8e983a4e755afe52b620df8a90e71ed4321ff65dceb52c92",
+      "train": 10,
+      "validation": 2,
+      "test": 2
+    },
+    "universal_original_pilot": {
+      "fingerprint": "8e770de0af7285fe2d7cad403a4da2ecee9f63f103199a64c1516c31fd3ae082",
+      "pretraining": {
+        "train": 16,
+        "validation": 4,
+        "test": 1
+      },
+      "instruction": {
+        "train": 3,
+        "validation": 0,
+        "test": 0
+      }
+    }
+  },
+  "tokenizer_benchmark": {
+    "dataset_fingerprint": "8e770de0af7285fe2d7cad403a4da2ecee9f63f103199a64c1516c31fd3ae082",
+    "training": {
+      "dataset_fingerprint": "8e770de0af7285fe2d7cad403a4da2ecee9f63f103199a64c1516c31fd3ae082",
+      "purpose": "pretraining",
+      "split": "train",
+      "bytes": 1197,
+      "documents": 16
+    },
+    "candidates": [
+      {
+        "requested_vocabulary": 512,
+        "learned_vocabulary": 424,
+        "tokenizer_fingerprint": "2775d8d46824d8793a7738d8df7bf85be68130b4b12a2e8eb8006fefdef0793c",
+        "bytes_per_token": 1.919811320754717,
+        "tokens_per_character": 0.8724279835390947,
+        "encode_bytes_per_second": 416663.2541697173,
+        "utilization": 0.2617924528301887,
+        "round_trip_exact": true,
+        "python_whitespace_exact": true,
+        "fit_peak_traced_bytes": 282331,
+        "roundtrip_peak_traced_bytes": 6991
+      },
+      {
+        "requested_vocabulary": 1024,
+        "learned_vocabulary": 424,
+        "tokenizer_fingerprint": "488de7214b22b8df66fb0a4505481628b6c317135f8b4f5bde0cf6ab326cbf59",
+        "bytes_per_token": 1.919811320754717,
+        "tokens_per_character": 0.8724279835390947,
+        "encode_bytes_per_second": 478842.68310589856,
+        "utilization": 0.2617924528301887,
+        "round_trip_exact": true,
+        "python_whitespace_exact": true,
+        "fit_peak_traced_bytes": 280437,
+        "roundtrip_peak_traced_bytes": 6991
+      },
+      {
+        "requested_vocabulary": 2048,
+        "learned_vocabulary": 424,
+        "tokenizer_fingerprint": "404bb0cd08c7f7c96c9a7f0a97e36be479336dc5b7019133ee3ccc19500d0fd9",
+        "bytes_per_token": 1.919811320754717,
+        "tokens_per_character": 0.8724279835390947,
+        "encode_bytes_per_second": 454386.10985283705,
+        "utilization": 0.2617924528301887,
+        "round_trip_exact": true,
+        "python_whitespace_exact": true,
+        "fit_peak_traced_bytes": 279109,
+        "roundtrip_peak_traced_bytes": 6991
+      },
+      {
+        "requested_vocabulary": 4096,
+        "learned_vocabulary": 424,
+        "tokenizer_fingerprint": "5dfd98a45e2f360ad7e7fcdde2f5d306cb91e60b3fb84f89e6e175a37e41041c",
+        "bytes_per_token": 1.919811320754717,
+        "tokens_per_character": 0.8724279835390947,
+        "encode_bytes_per_second": 383011.2400307216,
+        "utilization": 0.2617924528301887,
+        "round_trip_exact": true,
+        "python_whitespace_exact": true,
+        "fit_peak_traced_bytes": 279381,
+        "roundtrip_peak_traced_bytes": 6991
+      }
+    ],
+    "language_examples_at_512": {
+      "english": {
+        "bytes": 54,
+        "characters": 54,
+        "tokens": 38,
+        "bytes_per_token": 1.4210526315789473,
+        "tokens_per_character": 0.7037037037037037,
+        "exact_round_trip": true
+      },
+      "gujarati": {
+        "bytes": 104,
+        "characters": 41,
+        "tokens": 40,
+        "bytes_per_token": 2.6,
+        "tokens_per_character": 0.975609756097561,
+        "exact_round_trip": true
+      },
+      "hindi": {
+        "bytes": 100,
+        "characters": 39,
+        "tokens": 37,
+        "bytes_per_token": 2.7027027027027026,
+        "tokens_per_character": 0.9487179487179487,
+        "exact_round_trip": true
+      },
+      "python": {
+        "bytes": 63,
+        "characters": 63,
+        "tokens": 32,
+        "bytes_per_token": 1.96875,
+        "tokens_per_character": 0.5079365079365079,
+        "exact_round_trip": true
+      },
+      "mixed": {
+        "bytes": 86,
+        "characters": 46,
+        "tokens": 65,
+        "bytes_per_token": 1.323076923076923,
+        "tokens_per_character": 1.4130434782608696,
+        "exact_round_trip": true
+      }
+    }
+  },
+  "research_comparison": {
+    "experiment": {
+      "schema_version": 1,
+      "experiment_id": "phase03_label_smoothing",
+      "hypothesis": "Label smoothing reduces held-out cross-entropy after eight steps on synthetic multiring classification.",
+      "baseline": "classification_v1",
+      "variant": "label_smoothed_classification_v1",
+      "seed": 101,
+      "smoothing": 0.1,
+      "max_steps": 8
+    },
+    "configuration_fingerprint": "b530213f09b1de469df6351f71990d0b13aab04ee8f668407e9cafc41e32d94f",
+    "results": {
+      "classification_v1": {
+        "dataset": {
+          "dataset_name": "synthetic_multiring_v2",
+          "seed": 42,
+          "fingerprint": "b9bc9aab24e389b75a62912741097e5c57c1aac437f67abec82660f29e6c3854",
+          "train_samples": 1024,
+          "val_samples": 256,
+          "test_samples": 256,
+          "input_dim": 32
+        },
+        "model_identity": {
+          "model_type": "experimental_mlp",
+          "input_dim": 32,
+          "hidden_dims": [
+            128,
+            128
+          ],
+          "num_classes": 4,
+          "activation": "GELU",
+          "dropout": 0.0
+        },
+        "baseline_val": {
+          "loss": 1.431238,
+          "accuracy": 0.199219
+        },
+        "final_val": {
+          "loss": 0.226818,
+          "accuracy": 1.0
+        },
+        "steps_completed": 8,
+        "runtime_seconds": 0.2225,
+        "peak_process_rss_mb": 691.34
+      },
+      "label_smoothed_classification_v1": {
+        "dataset": {
+          "dataset_name": "synthetic_multiring_v2",
+          "seed": 42,
+          "fingerprint": "b9bc9aab24e389b75a62912741097e5c57c1aac437f67abec82660f29e6c3854",
+          "train_samples": 1024,
+          "val_samples": 256,
+          "test_samples": 256,
+          "input_dim": 32
+        },
+        "model_identity": {
+          "model": {
+            "model_type": "experimental_mlp",
+            "input_dim": 32,
+            "hidden_dims": [
+              128,
+              128
+            ],
+            "num_classes": 4,
+            "activation": "GELU",
+            "dropout": 0.0
+          },
+          "task": "label_smoothed_classification_v1",
+          "version": 1,
+          "smoothing": 0.1
+        },
+        "baseline_val": {
+          "loss": 1.431238,
+          "accuracy": 0.199219
+        },
+        "final_val": {
+          "loss": 0.231441,
+          "accuracy": 1.0
+        },
+        "steps_completed": 8,
+        "runtime_seconds": 0.2418,
+        "peak_process_rss_mb": 691.61
+      }
+    },
+    "validation_loss_delta_variant_minus_baseline": 0.004623000000000016,
+    "interpretation": "The variant had higher validation loss in this comparison.",
+    "limitations": "One seed, CPU, synthetic classification and a short training schedule."
+  },
+  "host_transfer_simulation": {
+    "status": "PASS",
+    "simulation": "local only",
+    "old_coordinator": "initial_host",
+    "new_coordinator": "alternate_host",
+    "epoch": 2,
+    "run_id": "local_migration_demo",
+    "model_id": "experimental_mlp",
+    "model_version": 1,
+    "stale_epoch_rejected": true,
+    "committed_round": 1,
+    "checkpoint_step": 1,
+    "resumed_training_step": 2,
+    "migration_fingerprint": "10e44e4493626d2aca49845664ee927a7e7900416c5e45c15b2aad8524d13c46"
+  },
+  "git": {
+    "private_repository": "PAIN09x/RUDRA",
+    "branch": "feature/phase-03-universal-foundation",
+    "base_branch": "feature/phase-02-dataset-factory",
+    "base_commit": "3fc772846f6fd83ed6b7accafdde3788ffc87cf4",
+    "phase01_pull_request": {
+      "number": 1,
+      "status": "MERGED"
+    },
+    "implementation_milestone": {
+      "commit": "625a518965fe67ba1771caf17a8403771731b83d",
+      "cpu_ci": "success",
+      "url": "https://github.com/PAIN09x/RUDRA/actions/runs/47766479323"
+    },
+    "final_head_and_ci_evidence": "evidence/git_validation.json in local review archive"
+  }
+}
