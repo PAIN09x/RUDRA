@@ -1,9 +1,9 @@
-# DEVELOPMENT_ROADMAP.md — INDIAN AI LAB
+# DEVELOPMENT_ROADMAP.md — TEAM HIND / RUDRA
 
 | Phase | Title | Status | Summary Scope |
 | :--- | :--- | :--- | :--- |
-| **Phase 00** | Workstation, Project Foundation & AI Training Smoke Test | **AUTHORIZED (In Progress)** | Environment audit, `.venv`, hardware detection, CPU/CUDA smoke tests, bounded benchmarks, scratch MLP smoke test, SafeTensors checkpointing, QA, learning guide. |
-| **Phase 01** | Local AI Training Engine | Not Authorized | Full training loop abstractions, optimizer/scheduler/RNG resumable checkpoints, deterministic data pipeline, micro-batching & memory budgeting. |
+| **Phase 00** | Workstation, Project Foundation & AI Training Smoke Test | **COMPLETED** | Environment audit, `.venv`, hardware detection, CPU/CUDA smoke tests, bounded benchmarks, scratch MLP smoke test, SafeTensors checkpointing, QA, learning guide (`428d53a`). |
+| **Phase 01** | Official Rebranding, GitHub Integration & Local AI Training Engine | **AUTHORIZED (In Progress)** | TEAM HIND / RUDRA branding, `rudra` CLI, private GitHub repo + CPU CI, modular training engine, gradient accumulation, resource budgets, bounded OOM recovery, immutable resumable checkpoints, terminal monitor & offline HTML report. |
 | **Phase 02** | Coding Dataset Factory | Not Authorized | License-clean Python code collection, deduplication, quality filtering, deterministic train/val/test sharding & manifests. |
 | **Phase 03** | Custom Tokenizer | Not Authorized | Scratch-trained BPE/code tokenizer tailored for Python syntax, indentation, and symbols. |
 | **Phase 04** | Scratch Coding Transformer | Not Authorized | Decoder-only Transformer from random weights, sized and tuned for 4 GB VRAM training & validation. |

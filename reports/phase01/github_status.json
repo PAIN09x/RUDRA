@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0.0",
+  "repository_url": "https://github.com/PAIN09x/RUDRA",
+  "owner": "PAIN09x",
+  "is_private": true,
+  "default_branch": "main",
+  "feature_branch": "feature/phase-01-training-engine",
+  "main_commit": "428d53afe1b507cb8ae4dc0a7d6af1bff604ea23",
+  "feature_commit": "pending_push",
+  "ci_workflow": ".github/workflows/ci.yml",
+  "ci_status": "pending_push"
+}

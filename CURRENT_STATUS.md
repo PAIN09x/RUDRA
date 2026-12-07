@@ -1,18 +1,21 @@
-# CURRENT_STATUS.md — Canonical Project Status
+# CURRENT_STATUS.md — Canonical Project Status (TEAM HIND — RUDRA)
 
 **Last Updated:** 2026-12-07  
-**Active Phase:** `PHASE 00 — Project Foundation, Hardware Audit & First AI Training Smoke Test`  
-**Phase 00 Status:** `COMPLETED — READY FOR FOUNDER REVIEW GATE` (`PHASE 00 FULL PASS (CPU + CUDA VERIFIED)`)  
-**Phase 01+ Authorization:** `NOT YET AUTHORIZED` (Waiting for founder review approval)
+**Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*  
+**Active Phase:** `PHASE 01 — Official Rebranding, GitHub Integration & Local AI Training Engine`  
+**Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)  
+**Phase 01 Status:** `COMPLETED — READY FOR FOUNDER REVIEW GATE`  
+**Phase 02+ Authorization:** `NOT YET AUTHORIZED` (Waiting for founder review approval)
 
-## Phase 00 Verified Baseline
-- **Workstation:** Windows 11 Home x64 (`10.0.26300`), Intel Core i5-11300H (4C/8T), `7.79 GiB` RAM, NVIDIA GeForce GTX 1650 (`4096 MiB` VRAM, Compute Capability `7.5` / `sm_75`, Driver `610.47`).
-- **Python Environment:** Isolated `.venv` running Python `3.12.9` with `torch==2.11.0+cu128` (`pip check` clean, `ruff` clean, `25/25` pytest tests passing including real CUDA verification).
-- **Smoke Training:** 5,508-parameter `SmokeMLP` trained from scratch on CUDA (`float32`, 400 steps / 25 epochs, `1.7749 s`, peak VRAM `17.486 MiB`) improved validation accuracy from `0.488281` to `1.0` (`loss: 1.272866 -> 3.8e-05`) and achieved `1.0` test accuracy (`loss: 3.6e-05`), with SafeTensors checkpoint + SHA-256 + exact reload parity (`0.0` same-device logit diff) verified.
+## Verified Phase 01 Baseline
+- **GitHub Repository:** `https://github.com/PAIN09x/RUDRA` (Private, owner `PAIN09x`, `main` preserved at Phase 00 commit `428d53a`, Phase 01 on `feature/phase-01-training-engine`).
+- **Automated QA:** `pip check` clean, `ruff check .` clean, **`45/45` pytest tests passed** (`0` failed, `0` skipped — including real CUDA training & CUDA deterministic resume).
+- **Training Engine & Checkpoints:** Exact sample-weighted gradient accumulation (`1.19e-7` diff vs single large batch), bounded CUDA OOM recovery, resource budgets, immutable `step_XXXXXX` checkpoint generations (model + AdamW + scheduler + Python/NumPy/PyTorch RNG + dataset cursor), exact deterministic resume (`0.0` param diff on CPU and deterministic CUDA), live terminal monitor, and offline HTML report verified.
 
-## Active Constraints & Warnings
-- **8 GB RAM Pressure:** Host operates near memory capacity under desktop load (`0.77–1.60 GiB` free observed). Future Phase 01 data loaders and training loops must enforce strict memory budgets.
-- **GTX 1650 (`sm_75`) Precision:** No Tensor Cores, no native `BF16`, `FP8`, `FP4`, or `FlashAttention-2`. Measured FP16 dense matmul (`7.0584 ms`) was ~6.3x slower than FP32 (`1.1212 ms`) on this GPU; keep FP32 as default unless a workload proves otherwise.
+## Active Constraints & Limitations
+- **8 GB Host RAM Pressure:** Observed real transient RAM dip to `198.8 MiB` free during sequential runs, cleanly caught by `ResourceBudgetExceeded` (`256 MiB` floor).
+- **GTX 1650 (`sm_75`):** No Tensor Cores, native `BF16`, `FP8`, `FP4`, or `FlashAttention-2`; `float32` enforced as baseline.
+- **Scope Boundary:** RUDRA is currently a verified local training foundation, not yet a distributed WAN network or Coding LLM.
 
 ## Next Gate
-- Stop at Phase 00 Founder Review Gate. Do not start Phase 01 until authorized by the founder.
+- Stop at Phase 01 Founder Review Gate. Do not start Phase 02 until authorized by the founder.

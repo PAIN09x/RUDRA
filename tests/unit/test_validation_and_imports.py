@@ -19,8 +19,10 @@ from indian_ai_lab.utils.validation import (
 
 
 def test_package_imports_and_metadata() -> None:
-    assert indian_ai_lab.__version__ == "0.1.0"
-    assert indian_ai_lab.__phase__ == "Phase 00"
+    assert indian_ai_lab.__version__ == "0.2.0"
+    assert indian_ai_lab.__phase__ == "Phase 01"
+    assert indian_ai_lab.__team__ == "TEAM HIND"
+    assert indian_ai_lab.__platform__ == "RUDRA"
 
 
 def test_project_configs_are_valid_json() -> None:
