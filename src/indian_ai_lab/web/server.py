@@ -228,7 +228,7 @@ class Handler(BaseHTTPRequestHandler):
                 authority, admin, config = cluster
                 snapshot = authority.status(admin)
                 fields = ("cluster_id", "coordinator", "epoch", "round", "model_version", "checkpoint_status",
-                          "workers", "current_work", "last_round", "paused", "stopped")
+                          "workers", "current_work", "last_round", "paused", "stopped", "pending_target")
                 value = {"cluster": {field: snapshot[field] for field in fields},
                          "bytes": sum(snapshot["traffic"].values()), "mode": config["mode"]}
         elif path == "/api/artifacts":

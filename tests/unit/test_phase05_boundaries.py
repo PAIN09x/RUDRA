@@ -11,7 +11,7 @@ from http.client import HTTPConnection
 
 import pytest
 
-from indian_ai_lab.distributed.authority import HOSTS, WORKERS, Authority
+from indian_ai_lab.distributed.authority import HOSTS, WORKERS, Authority, Conflict
 from indian_ai_lab.distributed.binary_transport import (
     HEADER,
     Artifact,
@@ -21,7 +21,8 @@ from indian_ai_lab.distributed.binary_transport import (
     send,
 )
 from indian_ai_lab.distributed.private_network import overlay_address
-from indian_ai_lab.distributed.training import RunConfig
+from indian_ai_lab.distributed.training import RunConfig, compute
+from indian_ai_lab.utils.validation import atomic_write_json
 from indian_ai_lab.web.server import Server
 from indian_ai_lab.web.state import ChatStore, Workspace
 
@@ -105,6 +106,22 @@ def test_conversation_search_persistence_and_delete(tmp_path):
 
 def test_loopback_web_auth_origin_request_bounds_and_static_scope(tmp_path):
     workspace = Workspace(tmp_path)
+    config = RunConfig("studio_qa", "web_cluster", "linear_fp64", 2)
+    authority, keys = Authority.create(tmp_path / "runs" / "web_cluster", config)
+    fence = authority.activate(HOSTS[0], keys[HOSTS[0]], 12345)
+    for worker in WORKERS:
+        auth = keys[worker]
+        authority.contact(fence, worker, auth, "register", {
+            "pid": 1, "device": "cpu", "task": config.task, "schema_version": 1,
+        })
+        job = authority.contact(fence, worker, auth, "claim", {})["job"]
+        gradient, loss = compute(config, config.initial_state()["parameters"], job["start"], job["count"])
+        authority.contact(fence, worker, auth, "submit", {
+            **{field: job[field] for field in ("round", "epoch", "version", "slot", "attempt", "count")},
+            "names": list(config.names), "gradient_sum": gradient, "loss_sum": loss, "start_ns": 1, "end_ns": 2,
+        })
+    assert authority.advance(fence, halt_at=1)
+    atomic_write_json(workspace.directory / "cluster.json", {"mode": "local", "run": "web_cluster"})
     with Server(workspace, 0) as server:
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
@@ -134,6 +151,17 @@ def test_loopback_web_auth_origin_request_bounds_and_static_scope(tmp_path):
             headers["X-CSRF-Token"] = json.loads(raw)["csrf"]
             assert request("POST", "/api/chat", b"{}", headers)[0] == 200
             assert request("GET", "/runs/arjun_web/conversations.sqlite3", headers=headers)[0] == 404
+            assert request("POST", "/api/cluster/pause", b"{}", headers)[0] == 200
+            transfer = {"confirm": True, "round": 1, "epoch": 2, "target": HOSTS[1]}
+            assert request("POST", "/api/cluster/transfer", json.dumps(transfer), headers)[0] == 400
+            transfer["epoch"] = 1
+            assert request("POST", "/api/cluster/transfer", json.dumps(transfer), headers)[0] == 200
+            new_fence = authority.activate(HOSTS[1], keys[HOSTS[1]], 12346)
+            assert new_fence.epoch == 2
+            snapshot = json.loads(request("GET", "/api/cluster", headers=headers)[2])["cluster"]
+            assert snapshot["coordinator"] == HOSTS[1] and snapshot["round"] == 1
+            with pytest.raises(Conflict):
+                authority.advance(fence, halt_at=2)
         finally:
             server.shutdown()
             thread.join(timeout=5)

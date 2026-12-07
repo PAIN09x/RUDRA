@@ -272,7 +272,8 @@ class Authority:
                 expected_round is not None and run["committed"] != expected_round
             ):
                 raise Conflict("The committed boundary changed. Refresh the cluster and confirm again.")
-            if (target not in HOSTS or target == run["host"] or run["stopped"] or run["paused"]
+            pending = conn.execute("SELECT 1 FROM transfers WHERE epoch=?", (run["epoch"],)).fetchone()
+            if (target not in HOSTS or target == run["host"] or run["stopped"] or pending is not None
                     or run["committed"] == 0 or run["port"] is None):
                 raise Conflict("Transfer requires an active committed boundary and an eligible standby")
             _, checkpoint = self._current(run)

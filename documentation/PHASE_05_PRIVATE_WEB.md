@@ -21,7 +21,7 @@ ARJUN is the temporary display name for an experimental scratch base model. Only
 
 Studio trains with an allowlisted model configuration and its verified dataset/tokenizer pair. The step target is an absolute optimizer step. Resume restores the original device and training parameters. Studio serializes its own inference and training, checks available RAM and reuses the engine's CUDA and CPU limits. When low RAM prevents training after inference, restart the foreground service to release PyTorch's resident runtime and start training first.
 
-Connect Studio to a managed cluster with runs/arjun_web/cluster.json containing {"run":"path_relative_to_runs","mode":"local"} or mode private for the approved lightweight pilot. Local planned transfer requires a launcher that starts the authorized target. The backend verifies the confirmed round and epoch. Private mode supports invitation, revocation, pausing and stopping.
+Connect Studio to a managed cluster with runs/arjun_web/cluster.json containing {"run":"path_relative_to_runs","mode":"local"} or mode private for the approved lightweight pilot. Local planned transfer requires a launcher that starts the authorized target. Pause scheduling before confirming the displayed round and epoch to prevent progress from invalidating the confirmation. Private mode supports invitation, revocation, pausing and stopping.
 
 ## Private two-computer setup
 

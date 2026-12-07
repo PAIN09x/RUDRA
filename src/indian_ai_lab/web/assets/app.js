@@ -418,12 +418,14 @@ function workerPanel(content, data) {
     }
     await renderStudio();
   });
-  controls.append(action(cluster.paused ? "Resume scheduling" : "Pause scheduling",
-    () => adjust(cluster.paused ? "resume" : "pause", {})));
+  if (!cluster.pending_target) {
+    controls.append(action(cluster.paused ? "Resume scheduling" : "Pause scheduling",
+      () => adjust(cluster.paused ? "resume" : "pause", {})));
+  }
   controls.append(action("Stop cluster", () => {
     if (confirm("Stop cluster " + cluster.cluster_id + "?")) adjust("stop", {confirm: true});
   }));
-  if (data.mode === "local" && cluster.round > 0 && !cluster.paused) {
+  if (data.mode === "local" && cluster.round > 0 && !cluster.pending_target) {
     const target = cluster.coordinator === "host_a" ? "host_b" : "host_a";
     controls.append(action("Request local host transfer", () => {
       if (confirm("Transfer to " + target + " after committed round " + cluster.round + " in epoch " + cluster.epoch + "?")) {

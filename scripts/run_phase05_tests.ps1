@@ -4,7 +4,16 @@ Push-Location $root
 try {
     $python = Join-Path $root '.venv/Scripts/python.exe'
     $qaRoot = Join-Path $root ('runs/phase05_qa_' + [guid]::NewGuid().ToString('N').Substring(0, 12))
-    & $python -m pytest --basetemp $qaRoot
+    $cudaCases = @(
+        'tests/integration/test_phase01_1_transactions.py::test_fresh_process_cuda_dropout',
+        'tests/integration/test_phase04_model.py::test_decoder_cli_fresh_process_resume[cuda]'
+    )
+    foreach ($test in $cudaCases) {
+        & $python -m pytest -o "cache_dir=$qaRoot/cache" $test
+        if ($LASTEXITCODE -ne 0) { throw "Isolated CUDA check failed for $test" }
+    }
+    $deselect = $cudaCases | ForEach-Object { "--deselect=$_" }
+    & $python -m pytest -o "cache_dir=$qaRoot/cache" @deselect
     if ($LASTEXITCODE -ne 0) { throw 'Regression tests failed.' }
     & $python -m ruff check .
     if ($LASTEXITCODE -ne 0) { throw 'Ruff failed.' }
