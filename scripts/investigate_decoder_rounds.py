@@ -99,6 +99,7 @@ def run(config, target, persistent=None):
         scaled_after, _ = gradients(partitioned, batches, pooled=True, normalize_before=False)
         fp32_aggregated, _ = gradients(partitioned, batches, pooled=False, accumulator=torch.float32)
         partition_grads, partition_loss = gradients(partitioned, batches, pooled=False)
+        raw_partition_grads = {name: value.clone() for name, value in partition_grads.items()} if persistent else {}
         pooled_grads, pooled_loss = gradients(pooled, batches, pooled=True)
         row = {
             "round": step,
@@ -148,7 +149,7 @@ def run(config, target, persistent=None):
             generation, metadata = checkpoint(root, HOSTS[0], config, step, committed["checksum"], committed["bytes"])
             optimizer, optimizer_meta = extract_optimizer_state(partitioned.model, partitioned.optimizer)
             row["persistent"] = {
-                "gradient": tensor_errors(actual, partition_grads),
+                "gradient": tensor_errors(actual, raw_partition_grads),
                 "weights": tensor_errors(load_file(generation / "model.safetensors"), results["partitioned"]["weights"]),
                 "optimizer": tensor_errors(load_file(generation / "optimizer.safetensors"), optimizer),
                 "optimizer_metadata_equal": metadata["state"]["optimizer"] == optimizer_meta,

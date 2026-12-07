@@ -2,7 +2,7 @@
 
 - **Last Updated:** 2026-12-07
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Active Scope:** Phase 05 (Private Shared Training and Local Web Platform) — `READY FOR FOUNDER REVIEW` for local work. Physical two-PC gates are `BLOCKED`.
+- **Active Scope:** Phase 05.1 (Distributed Correctness, Physical Network and Web V2) — `AUTHORIZED` by the founder. Physical two-PC gates require approved endpoints and a participating friend PC.
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)

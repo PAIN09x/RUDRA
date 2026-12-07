@@ -3,10 +3,11 @@
 > **Built in India. Powered by its people.**
 
 **Team Identity:** TEAM HIND *(engineering project team; legacy Phase 00 name: INDIAN AI LAB)*  
-**Platform:** RUDRA (Local AI Training Engine — Phase 01)  
+**Platform:** RUDRA
+
 **Future Language Model Name:** Undecided *(using neutral identifiers such as `experimental_mlp`)*
 
-RUDRA is our modular, consumer-hardware-first AI training platform, currently running as a verified **local training foundation** on Windows 11 (`4 GB` VRAM GTX 1650 `sm_75`, `8 GB` RAM). Distributed WAN computing (Phases 05–09) and coding datasets/tokenizers/Transformers (Phases 02–04) are not yet implemented.
+RUDRA trains scratch models, builds datasets and tokenizers, and runs controlled shared-training experiments on consumer hardware. ARJUN serves the experimental base model through local completion. RUDRA Studio shows live resource and training state. See the canonical status for physical-network and migration gates.
 
 ## Quick Start (PowerShell)
 
@@ -14,6 +15,9 @@ Always run commands with the isolated `.venv` interpreter:
 
 ```powershell
 cd C:\INDIAN_AI_LAB
+
+# ARJUN and RUDRA Studio
+.\scripts\start_arjun_web.ps1 -Port 8765
 
 # Doctor & hardware checks
 .\.venv\Scripts\rudra.exe doctor
@@ -34,6 +38,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_phase01.ps1
 Legacy Phase 00 commands (`.\.venv\Scripts\indian-ai-lab.exe` and `python -m indian_ai_lab.cli`) remain fully supported for backward compatibility.
 
 ## Key Documents
+- Phase 05.1 launch and verification guide: [documentation/PHASE_05_1_VERIFICATION.md](documentation/PHASE_05_1_VERIFICATION.md)
 - Canonical status: [CURRENT_STATUS.md](CURRENT_STATUS.md)
 - Brand identity: [documentation/BRAND_IDENTITY.md](documentation/BRAND_IDENTITY.md)
 - Engineering & security rules: [PROJECT_RULES.md](PROJECT_RULES.md)

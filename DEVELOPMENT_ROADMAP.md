@@ -12,6 +12,7 @@
 | **Phase 04** | Scratch Configurable Foundation Model | See `CURRENT_STATUS.md` | Train, checkpoint and generate from a configurable decoder. Verify token-weighted tensor exchange on a local workstation. |
 | **Phase 04.1** | Persistent Distributed Transformer | See CURRENT_STATUS.md | Verify SafeTensors transport, valid-target weighting, immutable full checkpoint commits and planned local host transfer. |
 | **Phase 05** | Private Shared Training and Local Web Platform | See CURRENT_STATUS.md | Start the physical pilot with a lightweight workload over an approved private overlay. ARJUN Chat and RUDRA Studio connect the local browser to verified inference, training and cluster state. Physical transfer requires durable fencing. |
+| **Phase 05.1** | Distributed Correctness, Physical Network and Web V2 | See CURRENT_STATUS.md | Verify the 705K numerical comparison and local migration, qualify durable physical authority and the friend-PC pilot, and improve the existing local web platform. |
 | **Phase 06** | General Distributed Training Engine | Not Authorized | Add versioned aggregation and verify numerical behavior against local baselines. |
 | **Phase 07** | WAN Optimization, Local SGD & DiLoCo | Not Authorized | Measure communication-efficient methods over consumer links. |
 | **Phase 08** | Replicated Coordination and Recovery | Not Authorized | Evaluate and integrate established coordination, automatic failover with quorum, security and failure recovery. |

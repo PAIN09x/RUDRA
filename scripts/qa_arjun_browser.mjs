@@ -1,5 +1,5 @@
 // Run the production UI against a real checkpoint using Chromium DevTools.
-import {spawn} from "node:child_process";
+import {spawn, spawnSync} from "node:child_process";
 import {existsSync} from "node:fs";
 import {mkdir, readFile, writeFile} from "node:fs/promises";
 import path from "node:path";
@@ -250,6 +250,39 @@ try {
   await until(() => evaluate("document.querySelector('#studio-content pre').innerText.includes('true')"));
   await evaluate("document.querySelector('#nav-chat').click()");
   await screenshot("arjun-mobile-390x844", 390, 844);
+  const recordArg = process.argv.indexOf("--record");
+  if (recordArg >= 0) {
+    const ffmpeg = process.argv[recordArg + 1];
+    if (!ffmpeg || !existsSync(ffmpeg)) throw new Error("Provide the installed FFmpeg executable.");
+    await cdp("Emulation.setDeviceMetricsOverride", {width: 1100, height: 740, deviceScaleFactor: 1, mobile: false});
+    const frames = path.join(output, "walkthrough-frames");
+    await mkdir(frames);
+    let recording = true;
+    const capture = (async () => {
+      for (let frame = 0; recording && frame < 90; frame++) {
+        const image = await cdp("Page.captureScreenshot", {format: "jpeg", quality: 80});
+        await writeFile(path.join(frames, `${String(frame).padStart(3, "0")}.jpg`), Buffer.from(image.data, "base64"));
+        await wait(145);
+      }
+    })();
+    try {
+      await wait(1100);
+      await evaluate("document.querySelector('#theme').click()");
+      await wait(1100);
+      await evaluate("document.querySelector('#nav-studio').click()");
+      for (const name of ["Overview", "Workers", "Hosts", "Training"]) {
+        await evaluate(`document.querySelector('button[data-tab=${name}]').click()`);
+        await wait(1250);
+      }
+    } finally {
+      recording = false;
+      await capture;
+    }
+    const encoded = spawnSync(ffmpeg, ["-loglevel", "error", "-framerate", "5", "-i", path.join(frames, "%03d.jpg"),
+      "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32", path.join(output, "browser-walkthrough.webm")],
+    {windowsHide: true, timeout: 30000});
+    if (encoded.status !== 0) throw new Error("Walkthrough encoding failed: " + (encoded.stderr?.toString() || encoded.error));
+  }
   let idle = null;
   if (process.argv.includes("--idle")) {
     await wait(61000);
