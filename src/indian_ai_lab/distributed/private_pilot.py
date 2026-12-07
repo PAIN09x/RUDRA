@@ -6,7 +6,12 @@ import argparse
 import getpass
 import json
 import platform
+import shutil
 import ssl
+import struct
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import psutil
@@ -18,7 +23,7 @@ from indian_ai_lab.distributed.process import MIB, request, serve, work
 from indian_ai_lab.distributed.training import RunConfig
 from indian_ai_lab.utils.validation import load_json_config
 
-VERSION = "1.0"
+VERSION = "1.1"
 
 
 def _serve(args: argparse.Namespace) -> None:
@@ -39,16 +44,43 @@ def _serve(args: argparse.Namespace) -> None:
         authority.stop(credentials["admin"])
 
 
-def _worker(args: argparse.Namespace) -> None:
-    if not args.opt_in:
-        raise ValueError("Pass --opt-in to participate. Press Ctrl+C to disconnect at any time.")
+def _preflight(args: argparse.Namespace) -> PrivatePeer:
     if not 256 <= args.free_ram_mib <= 32768:
         raise ValueError("Available RAM limit must be at least 256 MiB")
+    if struct.calcsize("P") != 8 or sys.version_info < (3, 12) or not ssl.HAS_TLSv1_3:
+        raise ValueError("Use a 64-bit Python 3.12 or later build with TLS 1.3 support")
+    ram = psutil.virtual_memory()
+    if ram.available < args.free_ram_mib * MIB:
+        raise RuntimeError("Available RAM is below the requested worker floor")
     peer = PrivatePeer.load(args.config)
+    started = time.perf_counter()
+    with peer.connect() as connection:
+        tls = connection.version()
+    handshake_ms = (time.perf_counter() - started) * 1000
+    gpu = "unavailable"
+    smi = shutil.which("nvidia-smi")
+    if smi:
+        try:
+            result = subprocess.run([smi, "--query-gpu=compute_cap,memory.total", "--format=csv,noheader,nounits"],
+                                    capture_output=True, text=True, timeout=3, check=True)
+            capability, memory = result.stdout.splitlines()[0].split(",", 1)
+            gpu = {"compute_capability": float(capability), "vram_mib": int(memory)}
+        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+            pass
     print(json.dumps({"runtime": VERSION, "protocol": 1, "python": platform.python_version(),
                       "architecture": platform.machine(), "logical_cpus": psutil.cpu_count(),
-                      "ram_total_mib": psutil.virtual_memory().total // MIB, "worker_device": "cpu",
-                      "cpu_compute_threads": 1, "gpu": "unused by the lightweight worker"}), flush=True)
+                      "ram_total_mib": ram.total // MIB, "ram_available_mib": ram.available // MIB,
+                      "worker_device": "cpu", "cpu_compute_threads": 1, "gpu_capability": gpu,
+                      "tls": tls, "verified_handshake_ms": round(handshake_ms, 2)}), flush=True)
+    return peer
+
+
+def _worker(args: argparse.Namespace) -> None:
+    if not args.opt_in and not args.preflight:
+        raise ValueError("Pass --opt-in to participate. Press Ctrl+C to disconnect at any time.")
+    peer = _preflight(args)
+    if args.preflight:
+        return
     credential = getpass.getpass("Existing worker key or one-time invitation: ").strip()
     if not is_hash(credential):
         raise PermissionError("Invalid enrollment credential")
@@ -77,6 +109,7 @@ def main() -> None:
     worker.add_argument("--node", choices=WORKERS, required=True)
     worker.add_argument("--opt-in", action="store_true")
     worker.add_argument("--enroll", action="store_true")
+    worker.add_argument("--preflight", action="store_true", help="Verify TLS and resources without enrolling or computing")
     worker.add_argument("--free-ram-mib", type=int, default=256)
     worker.set_defaults(run=_worker)
     for command in ("invite", "revoke", "status", "stop"):
