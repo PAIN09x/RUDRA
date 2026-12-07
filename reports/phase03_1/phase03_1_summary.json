@@ -1,0 +1,405 @@
+{
+  "schema_version": 1,
+  "phase": "03.1",
+  "status": "READY FOR FOUNDER REVIEW",
+  "gates": {
+    "G01": {
+      "check": "Phase 03 baseline",
+      "status": "PASS",
+      "evidence": "105 tests before changes."
+    },
+    "G02": {
+      "check": "Durable SQLite round ledger",
+      "status": "PASS",
+      "evidence": "Immutable checkpoint verified before the authoritative commit."
+    },
+    "G03": {
+      "check": "Authenticated loopback communication",
+      "status": "PASS",
+      "evidence": "Valid worker traffic and wrong-scope, oversized and stale requests tested."
+    },
+    "G04": {
+      "check": "Independent worker processes",
+      "status": "PASS",
+      "evidence": "Two registered interpreter PIDs and overlapping gradient calculations measured in the FP64 experiments."
+    },
+    "G05": {
+      "check": "Equal worker weights",
+      "status": "PASS",
+      "evidence": "8,192 and 8,192 samples per round type."
+    },
+    "G06": {
+      "check": "Unequal and partial work",
+      "status": "PASS",
+      "evidence": "12,288/6,144 and 6,144/1,025 sample partitions."
+    },
+    "G07": {
+      "check": "Mathematical equivalence",
+      "status": "PASS",
+      "evidence": "Single-process reference, global gradients, state, validation and next step matched within tolerance."
+    },
+    "G08": {
+      "check": "Real PyTorch shared training",
+      "status": "PASS",
+      "evidence": "Three rounds using sequential CPU worker processes."
+    },
+    "G09": {
+      "check": "Host A to B",
+      "status": "PASS",
+      "evidence": "Round 10, epoch 2."
+    },
+    "G10": {
+      "check": "Host B to A",
+      "status": "PASS",
+      "evidence": "Round 20, epoch 3 after a simulated thermal warning."
+    },
+    "G11": {
+      "check": "Migrated versus uninterrupted",
+      "status": "PASS",
+      "evidence": "30 rounds each with bitwise-equal final state and identical aggregate gradients."
+    },
+    "G12": {
+      "check": "Cross-process fencing",
+      "status": "PASS",
+      "evidence": "Old host restart, prior epoch work and a stale commit transaction were rejected."
+    },
+    "G13": {
+      "check": "Update and round idempotency",
+      "status": "PASS",
+      "evidence": "Identical receipt replay and two crash boundaries produced no duplicate committed work."
+    },
+    "G14": {
+      "check": "Worker crash and reconnect",
+      "status": "PASS",
+      "evidence": "Terminated the assigned worker interpreter, reissued the lease and accepted the retry."
+    },
+    "G15": {
+      "check": "Coordinator crash recovery",
+      "status": "PASS",
+      "evidence": "Injected exit before SQLite commit and after commit. Final rounds were 1 and 2."
+    },
+    "G16": {
+      "check": "Corrupt migration data",
+      "status": "PASS",
+      "evidence": "Corrupt manifest and partial published checkpoint were rejected."
+    },
+    "G17": {
+      "check": "Unauthorized promotion",
+      "status": "PASS",
+      "evidence": "Host B without a transfer ticket and worker-scoped admin operations were rejected."
+    },
+    "G18": {
+      "check": "Authority unavailable",
+      "status": "PASS",
+      "evidence": "A held write lock stopped the coordinator and left the committed round at zero."
+    },
+    "G19": {
+      "check": "Limits and graceful shutdown",
+      "status": "PASS",
+      "evidence": "Preflight failure, bounded frames and clean normal worker exits checked."
+    },
+    "G20": {
+      "check": "Console and offline HTML",
+      "status": "PASS",
+      "evidence": "Live process evidence, terminal captures and an offline report generated."
+    },
+    "G21": {
+      "check": "Regression and dependency checks",
+      "status": "PASS",
+      "evidence": "121 tests passed. Ruff and pip check passed."
+    },
+    "G22": {
+      "check": "Private synchronization and CPU CI",
+      "status": "PASS",
+      "evidence": "Implementation CPU CI and private remote verified. The archive pins the final head."
+    },
+    "G23": {
+      "check": "Review archive integrity",
+      "status": "PASS",
+      "evidence": "ZIP CRC and SHA-256 verification of each packaged entry."
+    }
+  },
+  "qa": {
+    "baseline": 105,
+    "targeted": 16,
+    "full": 121,
+    "cuda_in_full": 3,
+    "ruff": "PASS",
+    "pip_check": "PASS"
+  },
+  "continuous": {
+    "cluster_id": "rudra_local",
+    "run_id": "continuous",
+    "model_id": "linear_fp64",
+    "architecture_fingerprint": "3f6216fa3dd13222f4cdc239357f0ca31d71d9d2e2e53a9a13d2acde150715f8",
+    "dataset_fingerprint": "1d12e6dd758866dabf62f9bd30c7f9f5da715d8d51f44583ecb0fc337f8a2a03",
+    "worker_mode": "independent_concurrent_processes",
+    "resources": {
+      "peak_tree_rss_mib": 138.29,
+      "minimum_available_ram_mib": 913.3,
+      "gpu_observations": [
+        {
+          "free_mib": 3722.0,
+          "used_mib": 374.0
+        },
+        {
+          "free_mib": 3722.0,
+          "used_mib": 374.0
+        }
+      ]
+    },
+    "traffic": {
+      "request_bytes": 45012,
+      "response_bytes": 67115
+    },
+    "epoch": 1,
+    "transfers": [],
+    "duration_seconds": 7.251960900000995,
+    "overlapping_compute_rounds": 0,
+    "committed_samples": 419850,
+    "applied_updates": 60,
+    "committed_round_count": 30,
+    "batch_partitions": [
+      [
+        6144,
+        1025
+      ],
+      [
+        8192,
+        8192
+      ],
+      [
+        12288,
+        6144
+      ]
+    ],
+    "final_training_loss": 7.219230969516059e-05,
+    "process_launch_count": 3
+  },
+  "migrated": {
+    "cluster_id": "rudra_local",
+    "run_id": "migrated",
+    "model_id": "linear_fp64",
+    "architecture_fingerprint": "3f6216fa3dd13222f4cdc239357f0ca31d71d9d2e2e53a9a13d2acde150715f8",
+    "dataset_fingerprint": "1d12e6dd758866dabf62f9bd30c7f9f5da715d8d51f44583ecb0fc337f8a2a03",
+    "worker_mode": "independent_concurrent_processes",
+    "resources": {
+      "peak_tree_rss_mib": 166.76,
+      "minimum_available_ram_mib": 590.75,
+      "gpu_observations": [
+        {
+          "free_mib": 3722.0,
+          "used_mib": 374.0
+        },
+        {
+          "free_mib": 3614.62,
+          "used_mib": 481.38
+        }
+      ]
+    },
+    "traffic": {
+      "request_bytes": 58582,
+      "response_bytes": 75675
+    },
+    "epoch": 3,
+    "transfers": [
+      {
+        "source": "host_a",
+        "target": "host_b",
+        "round": 10,
+        "new_epoch": 2,
+        "seconds": 0.5936452000023564,
+        "checkpoint_bytes": 604,
+        "trigger": "planned",
+        "stale_restart_rejected": true
+      },
+      {
+        "source": "host_b",
+        "target": "host_a",
+        "round": 20,
+        "new_epoch": 3,
+        "seconds": 0.7851537000024109,
+        "checkpoint_bytes": 620,
+        "trigger": "simulated_thermal_warning",
+        "stale_restart_rejected": true
+      }
+    ],
+    "duration_seconds": 9.44852389999869,
+    "overlapping_compute_rounds": 2,
+    "committed_samples": 419850,
+    "applied_updates": 60,
+    "committed_round_count": 30,
+    "batch_partitions": [
+      [
+        6144,
+        1025
+      ],
+      [
+        8192,
+        8192
+      ],
+      [
+        12288,
+        6144
+      ]
+    ],
+    "final_training_loss": 7.219230969516059e-05,
+    "process_launch_count": 7
+  },
+  "runtime_processes_in_migration": {
+    "coordinators": [
+      [
+        "host_a",
+        3564
+      ],
+      [
+        "host_b",
+        16920
+      ],
+      [
+        "host_a",
+        25272
+      ]
+    ],
+    "workers": [
+      [
+        "worker_a",
+        19708
+      ],
+      [
+        "worker_b",
+        12204
+      ]
+    ]
+  },
+  "single_process_reference": {
+    "tolerance": 1e-12,
+    "bitwise_equal": false,
+    "gradient_max_difference": 2.7755575615628914e-17,
+    "parameter_max_difference": 0.0,
+    "optimizer_max_difference": 3.469446951953614e-18,
+    "scheduler_equal": true,
+    "dataset_coverage_equal": true,
+    "validation_loss": 6.521208859111022e-05,
+    "reference_validation_loss": 6.521208859111022e-05,
+    "next_parameter_max_difference": 0.0,
+    "numerically_equivalent": true
+  },
+  "migrated_reference": {
+    "tolerance": 1e-12,
+    "bitwise_equal": false,
+    "gradient_max_difference": 2.7755575615628914e-17,
+    "parameter_max_difference": 0.0,
+    "optimizer_max_difference": 3.469446951953614e-18,
+    "scheduler_equal": true,
+    "dataset_coverage_equal": true,
+    "validation_loss": 6.521208859111022e-05,
+    "reference_validation_loss": 6.521208859111022e-05,
+    "next_parameter_max_difference": 0.0,
+    "numerically_equivalent": true
+  },
+  "migration_state_bitwise_equal": true,
+  "migration_gradients_bitwise_equal": true,
+  "recovery": {
+    "committed_rounds": [
+      1,
+      2
+    ],
+    "committed_updates": 4,
+    "worker_terminated": true,
+    "lease_reissued": true,
+    "terminated_worker_pid": 9000,
+    "duplicate_acknowledged": true,
+    "crash_exit_codes": [
+      71,
+      72
+    ],
+    "resources": {
+      "peak_tree_rss_mib": 132.95,
+      "minimum_available_ram_mib": 810.31,
+      "gpu_observations": [
+        {
+          "free_mib": 3614.62,
+          "used_mib": 481.38
+        },
+        {
+          "free_mib": 3614.56,
+          "used_mib": 481.44
+        }
+      ]
+    }
+  },
+  "pytorch": {
+    "status": "PASS",
+    "comparison": {
+      "tolerance": 2e-07,
+      "bitwise_equal": false,
+      "gradient_max_difference": 1.7881393421514957e-08,
+      "parameter_max_difference": 4.3212904088374415e-09,
+      "optimizer_max_difference": 1.9645584437011365e-08,
+      "scheduler_equal": true,
+      "dataset_coverage_equal": true,
+      "validation_loss": 0.09584921598434448,
+      "reference_validation_loss": 0.09584921598434448,
+      "next_parameter_max_difference": 6.103099220444719e-09,
+      "numerically_equivalent": true
+    },
+    "run": {
+      "cluster_id": "rudra_local",
+      "run_id": "torch_cpu",
+      "model_id": "torch_mlp_fp32",
+      "architecture_fingerprint": "1d832046873ffd5b99fb9fe5f6c5526a17bde615bd51aade1b870c850b4e03c2",
+      "dataset_fingerprint": "5fa1c4baa2d92ba678bd9b4b016401c881f708ffc3a25dc8835ca02ad7b80ff2",
+      "worker_mode": "sequential_cpu",
+      "resources": {
+        "peak_tree_rss_mib": 561.48,
+        "minimum_available_ram_mib": 557.64,
+        "gpu_observations": [
+          {
+            "free_mib": 3614.56,
+            "used_mib": 481.44
+          },
+          {
+            "free_mib": 3747.62,
+            "used_mib": 348.38
+          }
+        ]
+      },
+      "traffic": {
+        "request_bytes": 7793,
+        "response_bytes": 9322
+      },
+      "epoch": 1,
+      "transfers": [],
+      "duration_seconds": 39.17692089999764,
+      "overlapping_compute_rounds": 0,
+      "committed_samples": 70,
+      "applied_updates": 6,
+      "committed_round_count": 3,
+      "batch_partitions": [
+        [
+          7,
+          3
+        ],
+        [
+          16,
+          16
+        ],
+        [
+          20,
+          8
+        ]
+      ],
+      "final_training_loss": 0.1257488489151001,
+      "process_launch_count": 7
+    }
+  },
+  "git": {
+    "implementation_cpu_ci": "https://github.com/PAIN09x/RUDRA/actions/runs/47771106182",
+    "private_repository": "PAIN09x/RUDRA",
+    "branch": "feature/phase-03-1-shared-training",
+    "baseline_commit": "befdf81ed286e8aeed7bc9a473e4e59564ef6aef",
+    "implementation_commit": "cc126c844e4887ab68391c54240685ec365a4fb2",
+    "final_cpu_ci": "evidence/git_validation.json in the local review ZIP"
+  }
+}

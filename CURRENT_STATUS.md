@@ -2,7 +2,7 @@
 
 - **Last Updated:** 2026-12-07
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Active Scope:** Phase 03.1 (Actual Shared Training and Dynamic Host Migration) — `AUTHORIZED`
+- **Active Scope:** Phase 03.1 (Actual Shared Training and Dynamic Host Migration) — `COMPLETED — READY FOR FOUNDER REVIEW`
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)
@@ -16,7 +16,7 @@
 ## Active Constraints & Limitations
 - **8 GB Host RAM Pressure:** Observed real transient RAM dip to `198.8 MiB` free during sequential runs, cleanly caught by `ResourceBudgetExceeded` (`256 MiB` floor).
 - **GTX 1650 (`sm_75`):** No Tensor Cores, native `BF16`, `FP8`, `FP4`, or `FlashAttention-2`; `float32` enforced as baseline.
-- **Scope:** RUDRA provides a local training foundation, corpus tools, a scratch tokenizer and portable host contracts. The transfer demonstration simulates node identities and quorum on one workstation.
+- **Scope:** RUDRA provides local training, corpus and tokenizer tools, and shared training with planned host transfer. Independent coordinator and worker processes use one workstation and one SQLite authority.
 
 ## Verified Phase 02 handoff
 
@@ -30,7 +30,13 @@
 - The universal pilot verified 16/4/1 pretraining records and 3 instruction records. The separate objective comparison used the same seed and model for both arms.
 - The tokenizer learned 424 IDs, preserved the multilingual and code examples byte-for-byte, and produced document-bounded next-token batches. Held-out and private data are excluded from vocabulary fitting.
 - A verified real checkpoint resumed through step 2 after a simulated coordinator transfer to epoch 2. Local tests exercised stale leaders, duplicate updates, missing artifacts, unavailable quorum and return transfer.
-- See the [final report](reports/phase03/PHASE_03_FINAL_REPORT.md), [machine-readable summary](reports/phase03/phase03_summary.json) and local review ZIP at `reports/phase03/RUDRA_PHASE_03_REVIEW.zip`.
+- Phase 03 closed at `befdf81` on `feature/phase-03-universal-foundation` with green CPU CI. The founder review files were moved to Downloads.
+
+## Phase 03.1 handoff
+
+- `feature/phase-03-1-shared-training` is based on `befdf81`. Two independent workers trained through 30 committed rounds, 60 updates and 419,850 assigned samples per FP64 run. PyTorch shared training passed three rounds with sequential CPU workers.
+- Host A → B → A advanced epochs 1 → 2 → 3 after rounds 10 and 20. The migrated run matched the uninterrupted run bit-for-bit. The single-process FP64 comparison passed at tolerance `1e-12`; maximum gradient difference was `2.78e-17`.
+- Local tests verified worker restart and replay, stale coordinator fencing, crash recovery on both sides of commit, corrupt artifacts and unavailable authority. See the [final report](reports/phase03_1/PHASE_03_1_FINAL_REPORT.md), [machine-readable summary](reports/phase03_1/phase03_1_summary.json), [offline report](reports/phase03_1/RUDRA_SHARED_TRAINING_REPORT.html) and local `reports/phase03_1/RUDRA_PHASE_03_1_REVIEW.zip`.
 
 ## Next Gate
-- Stop at the Phase 03.1 founder review gate before starting Phase 04.
+- Phase 04 awaits founder authorization.

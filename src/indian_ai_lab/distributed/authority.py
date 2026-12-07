@@ -265,6 +265,11 @@ class Authority:
             _event(conn, "stopped")
             atomic_write_json(self.root / "endpoint.json", {"port": 0, "epoch": _row(conn)["epoch"], "stopped": True})
 
+    def record_restart(self, token: str, node: str, exit_code: int) -> None:
+        with self.session(write=True) as conn:
+            _auth(conn, "admin", token, "admin")
+            _event(conn, "process_restart", node=node, exit_code=exit_code, round=_row(conn)["committed"])
+
     def contact(self, fence: Fence, node: str, token: str, action: str, payload: dict[str, Any]) -> dict[str, Any]:
         with self.session(write=True) as conn:
             _auth(conn, node, token, "worker")

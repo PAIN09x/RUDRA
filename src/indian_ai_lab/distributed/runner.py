@@ -87,6 +87,7 @@ class ProcessGroup:
         self.lines: list[str] = []
         self.visible = visible
         self._last_status: tuple[Any, ...] = ()
+        self._restarts: dict[str, int] = {}
 
     def __enter__(self) -> ProcessGroup:
         return self
@@ -110,13 +111,16 @@ class ProcessGroup:
     def launch(self, role: str, node: str, *options: str) -> subprocess.Popen:
         if role == "worker" and self.config.task == "torch_mlp_fp32":
             check_memory(TORCH_PREFLIGHT, MAX_TREE_RSS)
+        directory = self.root / ("hosts" if role == "host" else "workers") / node
+        directory.mkdir(parents=True, exist_ok=True)
         environment = {**os.environ, "RUDRA_SHARED_NODE_TOKEN": self.keys[node], "OMP_NUM_THREADS": "1",
                        "MKL_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
         child = subprocess.Popen([sys.executable, "-m", "indian_ai_lab.distributed.process", role,
                                   str(self.root), node, "--task", self.config.task, *options],
-                                 env=environment, stdin=subprocess.DEVNULL)
+                                 cwd=directory, env=environment, stdin=subprocess.DEVNULL)
         self.children.append(child)
-        self.processes.append({"role": role, "node": node, "launcher_pid": child.pid})
+        self.processes.append({"role": role, "node": node, "launcher_pid": child.pid,
+                               "work_directory": directory.relative_to(self.root).as_posix()})
         return child
 
     @staticmethod
@@ -145,6 +149,19 @@ class ProcessGroup:
 
     def status(self, *, full: bool = False) -> dict[str, Any]:
         return self.authority.status(self.keys["admin"], full=full)
+
+    def restart(self, role: str, node: str, child: subprocess.Popen, *options: str) -> subprocess.Popen:
+        exit_code = child.poll()
+        if exit_code is None:
+            return child
+        if exit_code == 3:
+            raise ResourcePause("A managed process paused for RAM or unavailable authority")
+        count = self._restarts.get(node, 0)
+        if count >= 2:
+            raise RuntimeError("Local process restart budget exhausted")
+        self._restarts[node] = count + 1
+        self.authority.record_restart(self.keys["admin"], node, exit_code)
+        return self.launch(role, node, *options)
 
     def observe(self, state: dict[str, Any]) -> None:
         resource = resource_snapshot()
@@ -246,8 +263,12 @@ def run_shared(root: Path, config: RunConfig, *, migrate: bool = False, visible:
                     ):
                         active_target = (target, state["epoch"])
                         host = group.launch("host", target, "--halt-at", str(config.rounds))
-                    if host.poll() not in (None, 0) or all(worker.poll() is not None for worker in workers):
-                        raise RuntimeError("A shared training process exited before completion")
+                    if state["paused"]:
+                        if state["pending_target"] is None or host.poll() is not None:
+                            raise RuntimeError("Run paused before a verified continuation was available")
+                    else:
+                        host = group.restart("host", state["coordinator"], host, "--halt-at", str(config.rounds))
+                        workers = [group.restart("worker", node, worker) for node, worker in zip(WORKERS, workers, strict=True)]
                     time.sleep(0.035)
                 else:
                     raise TimeoutError("Shared run exceeded the foreground deadline")
@@ -318,16 +339,16 @@ def recovery_demo(root: Path, *, visible: bool = False) -> dict[str, Any]:
         terminated = group.terminate(killed)
         if worker_pid not in terminated or psutil.pid_exists(worker_pid):
             raise RuntimeError("The assigned worker interpreter survived termination")
-        group.launch("worker", "worker_a", "--replay")
+        group.restart("worker", "worker_a", killed, "--replay")
         group.launch("worker", "worker_b")
         group.wait(lambda _: first.poll() is not None)
         if first.returncode != 71 or group.status()["round"] != 0:
             raise RuntimeError("Precommit crash advanced the ledger")
-        second = group.launch("host", "host_a", "--crash", "after_commit")
+        second = group.restart("host", "host_a", first, "--crash", "after_commit")
         group.wait(lambda _: second.poll() is not None)
         if second.returncode != 72 or group.status()["round"] != 1:
             raise RuntimeError("Postcommit crash failed to preserve the ledger")
-        group.launch("host", "host_a")
+        group.restart("host", "host_a", second)
         group.wait(lambda state: state["round"] == 2)
         state = group.status(full=True)
     events = [event["kind"] for event in state["events"]]

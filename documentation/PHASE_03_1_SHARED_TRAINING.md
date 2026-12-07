@@ -7,7 +7,7 @@ Run the PowerShell commands from the repository root. Supply a new directory for
 ~~~powershell
 ./scripts/run_phase03_1_tests.ps1
 ./scripts/run_phase03_1.ps1 -OutputRoot runs/phase03_1_founder_demo
-./scripts/start_shared_training.ps1 -Mode start -RunDir runs/phase03_1_manual -Rounds 60
+./scripts/start_shared_training.ps1 -Mode start -RunDir runs/phase03_1_manual -Rounds 300
 ~~~
 
 Run the following commands in a second terminal while the manual run is active. An eligible transfer needs a committed round and an active foreground launcher. The return target is `host_a`. Equivalent commands appear under `rudra cluster --help`.
@@ -37,7 +37,7 @@ Each small immutable JSON generation has validated parameter names and finite nu
 
 Administrator authorization creates a transfer ticket at a committed boundary, writes a manifest bound to the checkpoint and ledger digest, and quiesces the current coordinator. Jobs beyond the committed boundary are explicitly abandoned for the old epoch. The independently launched target verifies the manifest, copies the checkpoint to its own directory and verifies both copies. SQLite validates the ticket, durable ledger and checkpoint again inside the promotion transaction. Only that transaction advances the epoch. The old coordinator's transaction compares host, epoch and process instance against the same authority, including after restart or delayed requests. When a local transfer is interrupted, unlinked temporary copies have no authority and a complete verified copy can be reused.
 
-Expired or disconnected work is reissued with a new attempt. An accepted but lost reply is recoverable through the same update identity or a claim that finds the accepted contribution. A coordinator crash before commit can leave unreferenced generations. A restart uses the last SQLite reference and reuses a byte-identical generation if the transaction did not commit. A crash after commit resumes at the next round. The fixture injects both failures and terminates the actual worker interpreter. Authority lock or missing authority halts progress. Launchers bound their runtime and check RAM before and during work. The PyTorch demonstration uses one CPU worker interpreter at a time, alternating the two identities, to limit process-tree RAM. NVML figures cover the device as a whole.
+Expired or disconnected work is reissued with a new attempt. An accepted but lost reply is recoverable through the same update identity or a claim that finds the accepted contribution. A coordinator crash before commit can leave unreferenced generations. A restart uses the last SQLite reference and reuses a byte-identical generation if the transaction did not commit. A crash after commit resumes at the next round. The fixture injects both failures and terminates the actual worker interpreter. The foreground launcher permits up to two same-identity restarts per run and records each in SQLite. Each host runs in its own working directory. Authority lock or missing authority halts progress. Launchers bound their runtime and check RAM before and during work. The PyTorch demonstration uses one CPU worker interpreter at a time, alternating the two identities, to limit process-tree RAM. NVML figures cover the device as a whole.
 
 ## Future network operation
 

@@ -12,9 +12,14 @@ from indian_ai_lab.data_factory.config import digest, identifier
 
 SCHEMA = 1
 MAX_ROUNDS = 1000
+MAX_WORKER_SAMPLES = 16_384
 TASKS = {
     "linear_fp64": ("weight", "bias"),
     "torch_mlp_fp32": tuple(f"parameter_{i}" for i in range(7)),
+}
+BATCH_PLANS = {
+    "linear_fp64": ((8192, 8192), (12288, 6144), (6144, 1025)),
+    "torch_mlp_fp32": ((16, 16), (20, 8), (7, 3)),
 }
 
 
@@ -63,7 +68,7 @@ class RunConfig:
         return {
             "cluster_id": self.cluster_id, "run_id": self.run_id, "model_id": self.task,
             "architecture_fingerprint": digest([self.task, SCHEMA, self.names]),
-            "dataset_fingerprint": digest(["deterministic_regression_rows_v1", self.seed, self.task]),
+            "dataset_fingerprint": digest(["deterministic_regression_rows_v1", self.seed, self.task, BATCH_PLANS[self.task]]),
             "tokenizer_fingerprint": None,
         }
 
@@ -81,7 +86,7 @@ class RunConfig:
 
     def ranges(self, round_number: int) -> list[tuple[int, int]]:
         """Partition a fixed stream into two disjoint ranges, including a partial batch."""
-        plans = ((256, 256), (320, 160), (160, 17)) if self.task == "linear_fp64" else ((16, 16), (20, 8), (7, 3))
+        plans = BATCH_PLANS[self.task]
         turn = round_number - 1
         cycles, remaining = divmod(turn, len(plans))
         start = cycles * sum(map(sum, plans)) + sum(map(sum, plans[:remaining]))
@@ -130,7 +135,7 @@ class Contribution:
 
     @classmethod
     def parse(cls, body: dict[str, Any], config: RunConfig, count: int) -> Contribution:
-        if body["names"] != list(config.names) or integer(body["count"], 1, 4096) != count:
+        if body["names"] != list(config.names) or integer(body["count"], 1, MAX_WORKER_SAMPLES) != count:
             raise ValueError("Gradient parameters or valid sample count do not match the assignment")
         loss = scalar(body["loss_sum"])
         if loss < 0:
@@ -157,7 +162,7 @@ class SampleWeighted:
             if item.names != names:
                 raise ValueError("Incompatible gradient names")
             vector(item.gradient_sum, len(names))
-            integer(item.count, 1, 4096)
+            integer(item.count, 1, MAX_WORKER_SAMPLES)
             scalar(item.loss_sum)
         total = sum(item.count for item in contributions)
         gradient = [math.fsum(item.gradient_sum[i] for item in contributions) / total for i in range(len(names))]
@@ -196,7 +201,7 @@ def validate_state(state: Any, config: RunConfig, step: int) -> None:
     vector(state["momentum"], len(config.names))
     integer(state["step"], step, step)
     integer(state["data_seed"], config.seed, config.seed)
-    integer(state["cursor"], 0, 4_096_000)
+    integer(state["cursor"], 0, 2 * MAX_ROUNDS * MAX_WORKER_SAMPLES)
     start, _ = config.ranges(step + 1)[0]
     if state["cursor"] != start or scalar(state["next_learning_rate"]) != learning_rate(step):
         raise ValueError("Checkpoint scheduler or data cursor is inconsistent")

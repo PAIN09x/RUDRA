@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RUDRA Shared Training</title><style>
+body{color:#162b39;background:#f4f7f8;font:16px system-ui,sans-serif;margin:2rem auto;padding:0 1rem;max-width:1050px}
+table{border-collapse:collapse;width:100%;font-size:0.9rem} td,th{padding:.65rem;text-align:left;border-bottom:1px solid #ccd7da}
+svg,pre{max-width:100%;background:white;border:1px solid #ccd7da} svg{height:auto} pre{overflow:auto;padding:1rem}
+</style><h1>RUDRA Shared Training</h1><p>TEAM HIND · Phase 03.1 · local processes</p>
+<table><thead><tr><th>Run</th><th>Rounds</th><th>Samples</th><th>Updates</th><th>Epoch</th><th>Worker mode</th>
+<th>Compute overlap rounds</th><th>Peak tree RSS (MiB)</th><th>Loopback bytes</th></tr></thead><tbody><tr><td>continuous</td><td>30</td><td>419850</td><td>60</td><td>1</td><td>independent_concurrent_processes</td><td>0</td><td>138.29</td><td>112127</td></tr><tr><td>migrated</td><td>30</td><td>419850</td><td>60</td><td>3</td><td>independent_concurrent_processes</td><td>2</td><td>166.76</td><td>134257</td></tr><tr><td>PyTorch CPU</td><td>3</td><td>70</td><td>6</td><td>1</td><td>sequential_cpu</td><td>0</td><td>561.48</td><td>17115</td></tr></tbody></table>
+<h2>Migrated training loss by committed round</h2>
+<svg viewBox="0 0 700 220" role="img" aria-label="Measured training loss by committed round">
+<path d="M35 25 V185 H680" fill="none" stroke="#53636b"/><text x="5" y="35">0.094</text>
+<text x="12" y="185">0</text><text x="35" y="210">1</text><text x="660" y="210">30</text>
+<polyline points="35.00,25.00 57.24,42.52 79.48,67.20 101.72,92.26 123.97,114.24 146.21,132.16 168.45,146.14 190.69,156.77 212.93,164.72 235.17,170.57 257.41,174.81 279.66,177.85 301.90,179.98 324.14,181.47 346.38,182.50 368.62,183.22 390.86,183.71 413.10,184.05 435.34,184.29 457.59,184.46 479.83,184.58 502.07,184.67 524.31,184.73 546.55,184.78 568.79,184.81 591.03,184.83 613.28,184.85 635.52,184.86 657.76,184.87 680.00,184.88" fill="none" stroke="#09696a" stroke-width="3"/><text x="235.2" y="15">host_a → host_b</text><text x="457.6" y="15">host_b → host_a</text></svg>
+<h2>Reference, migration and recovery evidence</h2><pre>{
+  &quot;reference&quot;: {
+    &quot;tolerance&quot;: 1e-12,
+    &quot;bitwise_equal&quot;: false,
+    &quot;gradient_max_difference&quot;: 2.7755575615628914e-17,
+    &quot;parameter_max_difference&quot;: 0.0,
+    &quot;optimizer_max_difference&quot;: 3.469446951953614e-18,
+    &quot;scheduler_equal&quot;: true,
+    &quot;dataset_coverage_equal&quot;: true,
+    &quot;validation_loss&quot;: 6.521208859111022e-05,
+    &quot;reference_validation_loss&quot;: 6.521208859111022e-05,
+    &quot;next_parameter_max_difference&quot;: 0.0,
+    &quot;numerically_equivalent&quot;: true
+  },
+  &quot;migrated_reference&quot;: {
+    &quot;tolerance&quot;: 1e-12,
+    &quot;bitwise_equal&quot;: false,
+    &quot;gradient_max_difference&quot;: 2.7755575615628914e-17,
+    &quot;parameter_max_difference&quot;: 0.0,
+    &quot;optimizer_max_difference&quot;: 3.469446951953614e-18,
+    &quot;scheduler_equal&quot;: true,
+    &quot;dataset_coverage_equal&quot;: true,
+    &quot;validation_loss&quot;: 6.521208859111022e-05,
+    &quot;reference_validation_loss&quot;: 6.521208859111022e-05,
+    &quot;next_parameter_max_difference&quot;: 0.0,
+    &quot;numerically_equivalent&quot;: true
+  },
+  &quot;migrated_and_continuous_bitwise_equal&quot;: true,
+  &quot;host_transfers&quot;: [
+    {
+      &quot;source&quot;: &quot;host_a&quot;,
+      &quot;target&quot;: &quot;host_b&quot;,
+      &quot;round&quot;: 10,
+      &quot;new_epoch&quot;: 2,
+      &quot;seconds&quot;: 0.5936452000023564,
+      &quot;checkpoint_bytes&quot;: 604,
+      &quot;trigger&quot;: &quot;planned&quot;,
+      &quot;stale_restart_rejected&quot;: true
+    },
+    {
+      &quot;source&quot;: &quot;host_b&quot;,
+      &quot;target&quot;: &quot;host_a&quot;,
+      &quot;round&quot;: 20,
+      &quot;new_epoch&quot;: 3,
+      &quot;seconds&quot;: 0.7851537000024109,
+      &quot;checkpoint_bytes&quot;: 620,
+      &quot;trigger&quot;: &quot;simulated_thermal_warning&quot;,
+      &quot;stale_restart_rejected&quot;: true
+    }
+  ],
+  &quot;recovery&quot;: {
+    &quot;committed_rounds&quot;: [
+      1,
+      2
+    ],
+    &quot;committed_updates&quot;: 4,
+    &quot;worker_terminated&quot;: true,
+    &quot;lease_reissued&quot;: true,
+    &quot;terminated_worker_pid&quot;: 9000,
+    &quot;duplicate_acknowledged&quot;: true,
+    &quot;crash_exit_codes&quot;: [
+      71,
+      72
+    ],
+    &quot;processes&quot;: [
+      {
+        &quot;role&quot;: &quot;host&quot;,
+        &quot;node&quot;: &quot;host_a&quot;,
+        &quot;launcher_pid&quot;: 15140,
+        &quot;work_directory&quot;: &quot;hosts/host_a&quot;,
+        &quot;exit_code&quot;: 71
+      },
+      {
+        &quot;role&quot;: &quot;worker&quot;,
+        &quot;node&quot;: &quot;worker_a&quot;,
+        &quot;launcher_pid&quot;: 24412,
+        &quot;work_directory&quot;: &quot;workers/worker_a&quot;,
+        &quot;exit_code&quot;: 1
+      },
+      {
+        &quot;role&quot;: &quot;worker&quot;,
+        &quot;node&quot;: &quot;worker_a&quot;,
+        &quot;launcher_pid&quot;: 21876,
+        &quot;work_directory&quot;: &quot;workers/worker_a&quot;,
+        &quot;exit_code&quot;: 0
+      },
+      {
+        &quot;role&quot;: &quot;worker&quot;,
+        &quot;node&quot;: &quot;worker_b&quot;,
+        &quot;launcher_pid&quot;: 8960,
+        &quot;work_directory&quot;: &quot;workers/worker_b&quot;,
+        &quot;exit_code&quot;: 0
+      },
+      {
+        &quot;role&quot;: &quot;host&quot;,
+        &quot;node&quot;: &quot;host_a&quot;,
+        &quot;launcher_pid&quot;: 20364,
+        &quot;work_directory&quot;: &quot;hosts/host_a&quot;,
+        &quot;exit_code&quot;: 72
+      },
+      {
+        &quot;role&quot;: &quot;host&quot;,
+        &quot;node&quot;: &quot;host_a&quot;,
+        &quot;launcher_pid&quot;: 21252,
+        &quot;work_directory&quot;: &quot;hosts/host_a&quot;,
+        &quot;exit_code&quot;: 0
+      }
+    ],
+    &quot;events&quot;: [
+      {
+        &quot;kind&quot;: &quot;coordinator_online&quot;,
+        &quot;epoch&quot;: 1,
+        &quot;host&quot;: &quot;host_a&quot;,
+        &quot;pid&quot;: 26076,
+        &quot;round&quot;: 0
+      },
+      {
+        &quot;kind&quot;: &quot;worker_registered&quot;,
+        &quot;device&quot;: &quot;cpu&quot;,
+        &quot;epoch&quot;: 1,
+        &quot;pid&quot;: 9000,
+        &quot;worker&quot;: &quot;worker_a&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;job_assigned&quot;,
+        &quot;attempt&quot;: 1,
+        &quot;count&quot;: 8192,
+        &quot;epoch&quot;: 1,
+        &quot;round&quot;: 1,
+        &quot;start&quot;: 0,
+        &quot;worker&quot;: &quot;worker_a&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;process_restart&quot;,
+        &quot;exit_code&quot;: 1,
+        &quot;node&quot;: &quot;worker_a&quot;,
+        &quot;round&quot;: 0
+      },
+      {
+        &quot;kind&quot;: &quot;worker_registered&quot;,
+        &quot;device&quot;: &quot;cpu&quot;,
+        &quot;epoch&quot;: 1,
+        &quot;pid&quot;: 24920,
+        &quot;worker&quot;: &quot;worker_a&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;worker_registered&quot;,
+        &quot;device&quot;: &quot;cpu&quot;,
+        &quot;epoch&quot;: 1,
+        &quot;pid&quot;: 25508,
+        &quot;worker&quot;: &quot;worker_b&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;job_assigned&quot;,
+        &quot;attempt&quot;: 1,
+        &quot;count&quot;: 8192,
+        &quot;epoch&quot;: 1,
+        &quot;round&quot;: 1,
+        &quot;start&quot;: 8192,
+        &quot;worker&quot;: &quot;worker_b&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;lease_reissued&quot;,
+        &quot;attempt&quot;: 2,
+        &quot;round&quot;: 1,
+        &quot;worker&quot;: &quot;worker_a&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;job_assigned&quot;,
+        &quot;attempt&quot;: 2,
+        &quot;count&quot;: 8192,
+        &quot;epoch&quot;: 1,
+        &quot;round&quot;: 1,
+        &quot;start&quot;: 0,
+        &quot;worker&quot;: &quot;worker_a&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;process_restart&quot;,
+        &quot;exit_code&quot;: 71,
+        &quot;node&quot;: &quot;host_a&quot;,
+        &quot;round&quot;: 0
+      },
+      {
+        &quot;kind&quot;: &quot;coordinator_online&quot;,
+        &quot;epoch&quot;: 1,
+        &quot;host&quot;: &quot;host_a&quot;,
+        &quot;pid&quot;: 25104,
+        &quot;round&quot;: 0
+      },
+      {
+        &quot;kind&quot;: &quot;process_restart&quot;,
+        &quot;exit_code&quot;: 72,
+        &quot;node&quot;: &quot;host_a&quot;,
+        &quot;round&quot;: 1
+      },
+      {
+        &quot;kind&quot;: &quot;coordinator_online&quot;,
+        &quot;epoch&quot;: 1,
+        &quot;host&quot;: &quot;host_a&quot;,
+        &quot;pid&quot;: 13220,
+        &quot;round&quot;: 1
+      },
+      {
+        &quot;kind&quot;: &quot;worker_registered&quot;,
+        &quot;device&quot;: &quot;cpu&quot;,
+        &quot;epoch&quot;: 1,
+        &quot;pid&quot;: 24920,
+        &quot;worker&quot;: &quot;worker_a&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;worker_registered&quot;,
+        &quot;device&quot;: &quot;cpu&quot;,
+        &quot;epoch&quot;: 1,
+        &quot;pid&quot;: 25508,
+        &quot;worker&quot;: &quot;worker_b&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;job_assigned&quot;,
+        &quot;attempt&quot;: 1,
+        &quot;count&quot;: 12288,
+        &quot;epoch&quot;: 1,
+        &quot;round&quot;: 2,
+        &quot;start&quot;: 16384,
+        &quot;worker&quot;: &quot;worker_a&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;job_assigned&quot;,
+        &quot;attempt&quot;: 1,
+        &quot;count&quot;: 6144,
+        &quot;epoch&quot;: 1,
+        &quot;round&quot;: 2,
+        &quot;start&quot;: 28672,
+        &quot;worker&quot;: &quot;worker_b&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;duplicate_acknowledged&quot;,
+        &quot;round&quot;: 2,
+        &quot;worker&quot;: &quot;worker_a&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;worker_disconnected&quot;,
+        &quot;worker&quot;: &quot;worker_b&quot;
+      },
+      {
+        &quot;kind&quot;: &quot;worker_disconnected&quot;,
+        &quot;worker&quot;: &quot;worker_a&quot;
+      }
+    ],
+    &quot;resources&quot;: {
+      &quot;peak_tree_rss_mib&quot;: 132.95,
+      &quot;minimum_available_ram_mib&quot;: 810.31,
+      &quot;gpu_observations&quot;: [
+        {
+          &quot;free_mib&quot;: 3614.62,
+          &quot;used_mib&quot;: 481.38
+        },
+        {
+          &quot;free_mib&quot;: 3614.56,
+          &quot;used_mib&quot;: 481.44
+        }
+      ]
+    }
+  },
+  &quot;pytorch&quot;: {
+    &quot;status&quot;: &quot;PASS&quot;,
+    &quot;comparison&quot;: {
+      &quot;tolerance&quot;: 2e-07,
+      &quot;bitwise_equal&quot;: false,
+      &quot;gradient_max_difference&quot;: 1.7881393421514957e-08,
+      &quot;parameter_max_difference&quot;: 4.3212904088374415e-09,
+      &quot;optimizer_max_difference&quot;: 1.9645584437011365e-08,
+      &quot;scheduler_equal&quot;: true,
+      &quot;dataset_coverage_equal&quot;: true,
+      &quot;validation_loss&quot;: 0.09584921598434448,
+      &quot;reference_validation_loss&quot;: 0.09584921598434448,
+      &quot;next_parameter_max_difference&quot;: 6.103099220444719e-09,
+      &quot;numerically_equivalent&quot;: true
+    }
+  }
+}</pre></html>

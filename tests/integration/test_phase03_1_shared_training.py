@@ -30,17 +30,20 @@ def test_two_worker_training_matches_reference_and_migrates_both_directions(tmp_
     assert [row["gradient"] for row in plain["rounds"]] == [row["gradient"] for row in migrated["rounds"]]
     assert [row["round"] for row in migrated["rounds"]] == list(range(1, 31))
     assert [row["epoch"] for row in migrated["rounds"]] == [1] * 10 + [2] * 10 + [3] * 10
-    assert {(job["node"]) for row in migrated["rounds"] for job in row["updates"]} == {"worker_a", "worker_b"}
+    assert {job["node"] for row in migrated["rounds"] for job in row["updates"]} == {"worker_a", "worker_b"}
     assert len({job["update_id"] for row in migrated["rounds"] for job in row["updates"]}) == 60
     assert [item["trigger"] for item in migrated["transfers"]] == ["planned", "simulated_thermal_warning"]
     workers = [item for item in migrated["processes"] if item["role"] == "worker"]
     assert len({item["launcher_pid"] for item in workers}) == 2
+    assert {item["work_directory"] for item in migrated["processes"] if item["role"] == "host"} == {
+        "hosts/host_a", "hosts/host_b",
+    }
     registered = {event["pid"] for event in migrated["events"] if event["kind"] == "worker_registered"}
     assert len(registered) == 2
     online = [event for event in migrated["events"] if event["kind"] == "coordinator_online"]
     assert [event["host"] for event in online] == ["host_a", "host_b", "host_a"]
     assert len({item["pid"] for item in online}) == 3
-    assert migrated["state"]["cursor"] == 11_690
+    assert migrated["state"]["cursor"] == 419_850
     assert all(event["stale_restart_rejected"] for event in migrated["transfers"])
     assert migrated["traffic"]["response_bytes"] > 0
     assert all(row["exit_code"] == 0 for row in workers)
@@ -55,6 +58,7 @@ def test_worker_reconnect_and_crash_boundaries(tmp_path: Path) -> None:
     workers = [row["pid"] for row in result["events"] if row["kind"] == "worker_registered" and row["worker"] == "worker_a"]
     assert len(set(workers)) >= 2
     assert result["terminated_worker_pid"] in workers
+    assert sum(row["kind"] == "process_restart" for row in result["events"]) == 3
 
 
 def _port(group: ProcessGroup) -> int:
