@@ -167,7 +167,8 @@ class ProcessGroup:
         resource = resource_snapshot()
         self.samples.append(resource)
         if resource["tree_rss_mib"] > MAX_TREE_RSS / MIB or resource["available_ram_mib"] < MIN_AVAILABLE / MIB:
-            raise ResourcePause("Process tree or available RAM exceeds the local run budget")
+            raise ResourcePause(f"Local RAM budget reached ({resource['tree_rss_mib']:.1f} MiB process tree, "
+                                f"{resource['available_ram_mib']:.1f} MiB available)")
         marker = (state["epoch"], state["round"], (state["last_event"] or {}).get("sequence"),
                   *(w["pid"] for w in state["workers"]))
         if marker != self._last_status:
@@ -212,7 +213,7 @@ def _transfer(group: ProcessGroup, target: str, halt_at: int, trigger: str,
     else:
         raise RuntimeError("Previous coordinator served a worker after promotion")
     stale = group.launch("host", manifest["source"])
-    if stale.wait(timeout=10) != 1 or new_host.poll() is not None:
+    if stale.wait(timeout=40) != 1 or new_host.poll() is not None:
         raise RuntimeError("Stale coordinator restart was not fenced")
     checkpoint_bytes = group.status(full=True).get("generation_bytes", manifest["checkpoint_bytes"]) if stop_source else manifest["checkpoint_bytes"]
     return {"source": manifest["source"], "target": target, "round": manifest["committed_round"],

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import socket
 import socketserver
@@ -208,9 +207,7 @@ def serve(root: Path, node: str, token: str, halt_at: int, crash: str,
           *, private: PrivateListener | None = None) -> None:
     check_memory(MIN_AVAILABLE, 200 * MIB)
     authority = Authority(root)
-    with authority.session() as conn:
-        settings = conn.execute("SELECT config FROM run WHERE singleton=1").fetchone()[0]
-    decoder = json.loads(settings).get("task") == DECODER_TASK
+    decoder = authority.coordinator_task(node, token) == DECODER_TASK
     if decoder and private is not None:
         raise ValueError("Private Transformer runs require separately verified physical-pilot provisioning")
     floor = DECODER_FLOOR if decoder or private is not None else MIN_AVAILABLE

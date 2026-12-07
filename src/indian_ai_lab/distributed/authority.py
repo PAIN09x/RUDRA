@@ -203,22 +203,33 @@ class Authority:
         return verified_pair(self.root, host, config,
                              run["committed"], run["checksum"], run["bytes"])
 
+    @staticmethod
+    def _activation(conn: sqlite3.Connection, host: str, token: str) -> tuple[sqlite3.Row, sqlite3.Row | None]:
+        _auth(conn, host, token, "host")
+        run = _row(conn)
+        if run["stopped"]:
+            raise Conflict("Run was stopped")
+        ticket = conn.execute("SELECT * FROM transfers WHERE epoch = ?", (run["epoch"],)).fetchone()
+        if run["host"] != host and (ticket is None or ticket["target"] != host or not run["paused"]):
+            raise PermissionError("Target has no authorized transfer")
+        return run, ticket
+
+    def coordinator_task(self, host: str, token: str) -> str:
+        """Reject stale coordinator restarts before importing a compute runtime."""
+        with self.session() as conn:
+            run, _ = self._activation(conn, host, token)
+            return json.loads(run["config"]).get("task", "linear_fp64")
+
     def activate(self, host: str, token: str, port: int) -> Fence:
         """Start/restart the authorized host, or verify and consume a transfer ticket."""
         integer(port, 1, 65535)
         instance = secrets.token_hex(16)
         with self.session() as conn:
-            _auth(conn, host, token, "host")
-            run = _row(conn)
-            if run["stopped"]:
-                raise Conflict("Run was stopped")
+            run, ticket = self._activation(conn, host, token)
             previous_epoch = run["epoch"]
-            ticket = conn.execute("SELECT * FROM transfers WHERE epoch = ?", (previous_epoch,)).fetchone()
             config = self._config(run)
             if run["host"] == host:
                 self._current(run)
-            elif ticket is None or ticket["target"] != host or not run["paused"]:
-                raise PermissionError("Target has no authorized transfer")
         if run["host"] != host:
             path = self.root / "migration" / f"epoch_{previous_epoch:04d}.json"
             manifest = decode(read(path))
@@ -560,7 +571,7 @@ class Authority:
             conn.execute("UPDATE traffic SET request_bytes=request_bytes+?, response_bytes=response_bytes+?",
                          (size_in, size_out))
 
-    def status(self, token: str, *, full: bool = False) -> dict[str, Any]:
+    def status(self, token: str, *, full: bool = False, topology: bool = False) -> dict[str, Any]:
         with self.session() as conn:
             _auth(conn, "admin", token, "admin")
             run = _row(conn)
@@ -582,11 +593,21 @@ class Authority:
                 "workers": [{**dict(item), "connected": bool(item["connected"] and item["epoch"] == run["epoch"]
                              and time.time() - item["last_seen"] < 15)}
                             for item in conn.execute("SELECT * FROM workers ORDER BY node")],
+                "membership_version": 1,
                 "current_work": dict(progress), "last_round": dict(latest) if latest else None,
                 "last_event": {"sequence": notable["sequence"], "kind": notable["kind"], **json.loads(notable["payload"])}
                 if notable else None,
                 "traffic": dict(conn.execute("SELECT request_bytes, response_bytes FROM traffic").fetchone()),
             }
+            if topology:
+                result["members"] = [dict(item) for item in conn.execute("SELECT node, role FROM members ORDER BY role, node")]
+                result["worker_work"] = [dict(item) for item in conn.execute("""
+                    SELECT m.node,
+                           sum(CASE WHEN j.round=? AND j.epoch=? THEN 1 ELSE 0 END) AS assigned,
+                           sum(CASE WHEN j.update_id IS NOT NULL AND r.epoch=j.epoch THEN 1 ELSE 0 END) AS committed
+                    FROM members m LEFT JOIN jobs j ON j.node=m.node LEFT JOIN rounds r ON r.round=j.round
+                    WHERE m.role='worker' GROUP BY m.node ORDER BY m.node
+                """, (run["committed"] + 1, run["epoch"]))]
             if full:
                 path, checkpoint = self._current(run)
                 result["state"] = checkpoint["state"]

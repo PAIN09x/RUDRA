@@ -155,7 +155,6 @@ def verify(output: Path, config: DecoderRun, *, migration: bool, visible: bool =
         uninterrupted = authority.status(credentials(baseline)["admin"], full=True)
         if authority.config() != config or uninterrupted["round"] != config.rounds:
             raise ValueError("Baseline must have the same settings and all committed rounds")
-    reference = compare_reference(baseline, config, uninterrupted)
     comparison = None
     if migration:
         migrated = local_run(output / "migrated", config, migrate=True, visible=visible)
@@ -167,12 +166,32 @@ def verify(output: Path, config: DecoderRun, *, migration: bool, visible: bool =
         for field in state_fields:
             if uninterrupted["state"][field] != migrated["state"][field]:
                 raise ValueError(f"Migration changed {field}")
+        identities = (*config.identity, "membership_version", "model_version", "round")
+        if any(uninterrupted[field] != migrated[field] for field in identities):
+            raise ValueError("Migration changed model identity, membership or progress")
+        for original, continued in zip(uninterrupted["rounds"], migrated["rounds"], strict=True):
+            if any(original[field] != continued[field] for field in ("round", "count", "loss", "gradient")):
+                raise ValueError("Migration changed the computed round history")
+            for first_update, second_update in zip(original["updates"], continued["updates"], strict=True):
+                first_result, second_result = first_update["result"], second_update["result"]
+                if (first_update["slot"], first_update["node"]) != (second_update["slot"], second_update["node"]) or any(
+                    first_result[field] != second_result[field] for field in ("count", "loss_sum", "artifact")
+                ):
+                    raise ValueError("Migration changed the accepted worker contributions")
+        steps = {int(value.item()) for name, value in load_file(second / "optimizer.safetensors").items()
+                 if name.endswith(".step")}
+        if steps != {config.rounds} or migrated["state"]["scheduler"]["state_dict"]["last_epoch"] != config.rounds:
+            raise ValueError("Expected one optimizer and scheduler step per committed round")
         comparison = {"full_state_bitwise_equal": True, "max_abs_delta": deltas,
                       "compared_state_fields": state_fields, "transfers": migrated["transfers"],
+                      "verified_identity_fields": identities, "verified_round_history": True,
+                      "verified_worker_contributions": True, "adamw_steps": sorted(steps),
+                      "final_epoch": migrated["epoch"], "generation_bytes": migrated["generation_bytes"],
                       "resources": migrated["resources"], "duration_seconds": migrated["duration_seconds"],
                       "stale_jobs_rejected": migrated["stale_jobs_rejected"],
                       "duplicate_acknowledgments": sum(event["kind"] == "duplicate_acknowledged"
                                                        for event in migrated["events"])}
+    reference = compare_reference(baseline, config, uninterrupted)
     summary = {
         "parameters": config.lm.model.parameter_count, "rounds": config.rounds,
         "per_slot_valid_counts": [[update["result"]["count"] for update in row["updates"]]
