@@ -1,0 +1,218 @@
+"""Foreground Windows launcher runtime for the lightweight HTTPS worker."""
+
+from __future__ import annotations
+
+import ctypes
+import getpass
+import http.client
+import secrets
+import ssl
+import sys
+import time
+from dataclasses import asdict
+from urllib.parse import parse_qs, urlsplit
+
+from indian_ai_lab.connect.protocol import JOB_FIELDS, VERSION, Policy, check_token, check_workload
+from indian_ai_lab.data_factory.config import canonical, is_hash
+from indian_ai_lab.distributed.artifacts import MAX_MESSAGE, decode, verify_generation
+from indian_ai_lab.distributed.training import RunConfig, compute
+
+
+class Rejected(RuntimeError):
+    """A bounded response from the authenticated coordinator."""
+
+
+class HTTPSWorker:
+    def __init__(self, origin: str, token: str = "") -> None:
+        url = urlsplit(origin)
+        if (not url.hostname or url.netloc != url.hostname + (f":{url.port}" if url.port else "")
+                or url.path or url.query or url.fragment
+                or (url.scheme != "https" and (url.scheme, url.hostname) != ("http", "127.0.0.1"))):
+            raise ValueError("Use an approved HTTPS coordinator address.")
+        self.origin = origin
+        self.url = url
+        self.token = token
+        self.tls = ssl.create_default_context()
+        self.tls.minimum_version = ssl.TLSVersion.TLSv1_2
+
+    def call(self, operation: str, payload: dict) -> dict:
+        headers = {"Content-Type": "application/json", "Origin": self.origin}
+        if self.token:
+            headers["Authorization"] = "Bearer " + self.token
+        if self.url.scheme == "https":
+            connection = http.client.HTTPSConnection(self.url.hostname, self.url.port, timeout=4, context=self.tls)
+        else:
+            connection = http.client.HTTPConnection(self.url.hostname, self.url.port, timeout=4)
+        try:
+            connection.request("POST", f"/api/v{VERSION}/{operation}", body=canonical(payload), headers=headers)
+            reply = connection.getresponse()
+            body = decode(reply.read(MAX_MESSAGE + 1))
+            if reply.status != 200:
+                raise Rejected(str(body.get("error", "Coordinator request rejected."))[:200])
+            return body
+        finally:
+            connection.close()
+
+
+def _parse_pair(value: str) -> tuple[str, str]:
+    url = urlsplit(value.strip())
+    fragment = parse_qs(url.fragment, max_num_fields=1)
+    if set(fragment) != {"pair"} or url.path != "/" or url.query:
+        raise ValueError("Paste the pairing code from the approved invitation.")
+    return f"{url.scheme}://{url.netloc}", check_token(fragment["pair"][0])
+
+
+def _check_memory() -> None:
+    if sys.platform != "win32":
+        return
+
+    class MemoryStatus(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [
+            (field, ctypes.c_uint64)
+            for field in ("total", "available", "page_total", "page_available", "virtual_total",
+                          "virtual_available", "extended_available")
+        ]
+
+    memory = MemoryStatus()
+    memory.length = ctypes.sizeof(memory)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)) or memory.available < 256 * 1024**2:
+        raise Rejected("The worker needs at least 256 MiB of available system memory.")
+
+
+def run_session(transport, policy: Policy, controls, report=print) -> str:
+    """Run one explicitly authorized session with a bounded workload and timeout."""
+    nonce = secrets.token_hex(32)
+
+    def call(operation: str, payload: dict) -> dict:
+        return transport.call("worker/" + operation, {"nonce": nonce, "payload": payload})
+
+    deadline = time.monotonic() + policy.seconds
+    _check_memory()
+    try:
+        registration = call("start", {"mode": "native", "consent": True, **asdict(policy)})
+        config = check_workload(registration["config"])
+        while time.monotonic() < deadline:
+            if command := controls(0):
+                return command
+            _check_memory()
+            assignment = call("claim", {})
+            if assignment.get("finished"):
+                return "finished"
+            if (job := assignment["job"]) is None:
+                if command := controls(0.35):
+                    return command
+                continue
+            if (job["epoch"] != registration["epoch"] or job["version"] != job["round"] - 1
+                    or (job["start"], job["count"]) != config.ranges(job["round"])[job["slot"]]):
+                raise ValueError("Coordinator assignment is incompatible.")
+            reference = {field: job[field] for field in JOB_FIELDS}
+            raw = call("model", reference)["checkpoint"].encode("utf-8")
+            checkpoint = verify_generation(raw, config, job["version"], job["checkpoint_sha256"],
+                                           job["checkpoint_bytes"])
+            if command := controls(0):
+                return command
+            started = time.perf_counter_ns()
+            gradients, loss = compute(config, checkpoint["state"]["parameters"], job["start"], job["count"])
+            ended = time.perf_counter_ns()
+            if command := controls(0):
+                return command
+            result = {**reference, "gradient_sum": gradients, "loss_sum": loss, "names": list(config.names),
+                      "count": job["count"], "start_ns": started, "end_ns": ended}
+            try:
+                receipt = call("submit", result)
+            except (OSError, http.client.HTTPException):
+                if time.monotonic() >= deadline:
+                    return "timeout"
+                if command := controls(0):
+                    return command
+                receipt = call("submit", result)
+            if not is_hash(receipt.get("update_id")) or type(receipt.get("duplicate")) is not bool:
+                raise ValueError("Coordinator acknowledgement is invalid.")
+            report(f"Round {job['round']}: {job['count']} samples acknowledged. CPU {(ended - started) / 1e6:.2f} ms.")
+            rest = max(0.2, (ended - started) / 1e9 * (100 / policy.duty - 1))
+            if command := controls(min(rest, max(0, deadline - time.monotonic()))):
+                return command
+        return "timeout"
+    finally:
+        try:
+            call("stop", {})
+        except (OSError, Rejected, ValueError, http.client.HTTPException):
+            pass
+
+
+def _windows_controls(seconds: float) -> str:
+    import msvcrt
+
+    until = time.monotonic() + seconds
+    while True:
+        while msvcrt.kbhit():
+            key = msvcrt.getwch().lower()
+            if key in ("p", "q"):
+                return "paused" if key == "p" else "quit"
+            if key in ("\x00", "\xe0"):
+                msvcrt.getwch()
+        if time.monotonic() >= until:
+            return ""
+        time.sleep(min(0.03, max(0, until - time.monotonic())))
+
+
+def main() -> int:
+    if sys.argv[1:] == ["--self-test"]:
+        config = RunConfig("rudra_connect", "self_test", "linear_fp64", 1)
+        gradient, loss = compute(config, [0.1, -0.08], 0, 8192)
+        print(canonical({"python": sys.version.split()[0], "gradient_sum": gradient, "loss_sum": loss}).decode())
+        return 0
+    if sys.platform != "win32" or not sys.stdin.isatty():
+        return 2
+    print("TEAM HIND | RUDRA Connect for Windows x64\n", flush=True)
+    try:
+        origin, code = _parse_pair(getpass.getpass("Paste the pairing code from RUDRA Connect and press Enter: "))
+        transport = HTTPSWorker(origin)
+        if input(f"Pair with {origin}? [y/N] ").lower() != "y":
+            return 0
+        credential = secrets.token_hex(32)
+        enrolled = transport.call("activate", {"code": code, "worker": credential})
+        del code
+        transport.token = credential
+        maximum = Policy(enrolled["duty"], enrolled["seconds"])
+        print(f"Paired as {enrolled['label']}. CPU workers use one compute thread.", flush=True)
+        while True:
+            print("Scheduling target controls rest intervals. Actual CPU use varies.", flush=True)
+            duty = int(input(f"Scheduling target (10–{maximum.duty}, Enter for maximum): ") or maximum.duty)
+            seconds = int(input(f"Session duration in seconds (30–{maximum.seconds}, Enter for maximum): ")
+                          or maximum.seconds)
+            try:
+                policy = Policy(duty, seconds)
+                if policy.duty > maximum.duty or policy.seconds > maximum.seconds:
+                    raise ValueError
+            except ValueError:
+                print("Choose values within the approved limits.", flush=True)
+                continue
+            if input("Contribute to lightweight training now? [y/N] ").lower() != "y":
+                return 0
+            print("Connected when the coordinator accepts your session. Press P to pause or Q to disconnect.", flush=True)
+            try:
+                relative = run_session(transport, policy, _windows_controls, lambda message: print(message, flush=True))
+            except ssl.SSLCertVerificationError:
+                raise
+            except (OSError, Rejected, http.client.HTTPException) as error:
+                print(str(error) if isinstance(error, Rejected) else "The coordinator is unreachable.", flush=True)
+                relative = "reconnect"
+            if relative in ("finished", "quit"):
+                print("Pilot complete." if relative == "finished" else "Disconnected.", flush=True)
+                input("Press Enter to close.")
+                return 0
+            print("Session ended: " + relative + ".", flush=True)
+    except ssl.SSLCertVerificationError:
+        print("HTTPS rejected the coordinator certificate or name.", flush=True)
+    except (ValueError, OSError, Rejected, PermissionError, http.client.HTTPException) as error:
+        print(str(error) if isinstance(error, Rejected) else "Pairing or training stopped. Check the approved invitation.",
+              flush=True)
+    except (KeyboardInterrupt, EOFError):
+        return 0
+    input("Press Enter to close.")
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
