@@ -2,7 +2,7 @@
 
 - **Last Updated:** 2026-12-08
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Active Scope:** Phase 05.2 (RUDRA Connect) — `READY FOR FOUNDER REVIEW` for the local implementation. Private HTTPS and physical runs remain `BLOCKED` pending the restricted overlay route and second participant.
+- **Active Scope:** Phase 05.3 (RUDRA own network and live compute) — `AUTHORIZED` by the founder on 2026-12-08. Physical verification requires an approved reachable gateway and a consenting second computer.
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)

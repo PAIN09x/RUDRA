@@ -320,7 +320,8 @@ class Handler(BaseHTTPRequestHandler):
                 "enabled": True, **worker.pilot.snapshot(), "local_origin": worker.origin,
                 "remote_origin": worker.gate.origin if worker.gate else None,
                 "remote_ready": bool(worker.gate and worker.gate.ready(worker.origin)),
-                "peer_online": worker.gate.peer_online if worker.gate else None,
+                "peer_online": getattr(worker.gate, "peer_online", None),
+                "gateway_enabled": getattr(worker.gate, "enabled", None),
             }
         elif path == "/api/cluster":
             value = {"cluster": None}
@@ -392,7 +393,8 @@ class Handler(BaseHTTPRequestHandler):
                 decoded = tokenizer.decode(tokens)
                 result = {"ids": tokens, "decoded": decoded, "exact_match": decoded == text}
         elif path == "/api/training/start":
-            result = {"id": state.begin_training(data["model"], data["device"], data["steps"], data.get("resume"))}
+            result = {"id": state.begin_training(data["model"], data["device"], data["steps"],
+                                               data.get("resume"), data.get("source"))}
         elif path == "/api/training/stop":
             state.stop_training()
             result = {}
@@ -421,6 +423,25 @@ class Handler(BaseHTTPRequestHandler):
             return {"id": identifier, "link": f"{origin}/#invite={secret}"}
         if operation in ("approve", "revoke") and set(data) == {"id"}:
             return worker.pilot.change(data["id"], operation == "approve")
+        if operation == "rename" and set(data) == {"id", "name"}:
+            return worker.pilot.invites.rename(data["id"], data["name"])
+        if operation == "renew" and set(data) == {"id"}:
+            return worker.pilot.invites.renew(data["id"])
+        if operation == "pause_device" and set(data) == {"id", "paused"} and type(data["paused"]) is bool:
+            return worker.pilot.pause_device(data["id"], data["paused"])
+        if operation == "pause_run" and set(data) == {"paused"} and type(data["paused"]) is bool:
+            worker.pilot.authority.pause(worker.pilot.keys["admin"], data["paused"])
+            return {"paused": data["paused"]}
+        if operation == "gateway" and set(data) == {"enabled"} and type(data["enabled"]) is bool:
+            from indian_ai_lab.connect.gateway import GatewayLink
+
+            if not isinstance(worker.gate, GatewayLink):
+                raise ValueError("Configure a RUDRA Gateway before starting its connection.")
+            worker.gate.enabled = data["enabled"]
+            if not worker.gate.enabled:
+                worker.gate.connected_at = float("-inf")
+                worker.pilot.disconnect_audience("peer")
+            return {"enabled": worker.gate.enabled}
         raise KeyError
 
     def _cluster(self) -> tuple | None:
@@ -556,6 +577,8 @@ def main() -> None:
     parser.add_argument("--connect-run", help="Dedicated run directory name under runs/")
     parser.add_argument("--connect-port", type=int, default=18766)
     parser.add_argument("--connect-peer", help="Verified peer host name for approved Tailscale Serve")
+    parser.add_argument("--connect-gateway", help="Approved HTTPS origin for the outbound RUDRA Gateway link")
+    parser.add_argument("--connect-dynamic", action="store_true", help="Allow solo and mixed FP64 rounds")
     parser.add_argument("--connect-package", type=Path, help="Verified Windows Connect launcher and sibling manifest")
     parser.add_argument("--connect-inviter", default="TEAM HIND")
     args = parser.parse_args()
@@ -568,6 +591,7 @@ def main() -> None:
         stack.enter_context(run_writer(state.directory / "service.lock"))
         server = stack.enter_context(Server(state, args.port, bootstrap=bootstrap))
         if args.connect_run:
+            from indian_ai_lab.connect.gateway import GatewayLink
             from indian_ai_lab.connect.network import TailscaleIngress
             from indian_ai_lab.connect.service import NativePackage, Pilot, WorkerServer
             from indian_ai_lab.data_factory.config import identifier
@@ -575,18 +599,30 @@ def main() -> None:
             run_name = identifier(args.connect_run)
             root = bounded(state.root / "runs", state.root / "runs" / run_name)
             stack.enter_context(run_writer(root.with_suffix(".connect.lock")))
+            if args.connect_peer and args.connect_gateway:
+                parser.error("Choose one remote Connect route.")
             gate = TailscaleIngress.discover(args.connect_peer) if args.connect_peer else None
+            if args.connect_gateway:
+                gate = GatewayLink(args.connect_gateway, os.environ.get("RUDRA_GATEWAY_KEY", ""))
             package = NativePackage.load(args.connect_package) if args.connect_package else None
             connect = stack.enter_context(WorkerServer(args.connect_port, gate))
-            connect.pilot = Pilot(root, connect.server_port, package=package, inviter=label(args.connect_inviter, 48))
+            connect.pilot = Pilot(root, connect.server_port, package=package,
+                                  inviter=label(args.connect_inviter, 48), dynamic=args.connect_dynamic)
             server.connect = connect
             stack.callback(connect.pilot.close)
             thread = threading.Thread(target=connect.serve_forever, kwargs={"poll_interval": 0.25}, daemon=True)
             thread.start()
             stack.callback(thread.join)
             stack.callback(connect.shutdown)
+            if isinstance(gate, GatewayLink):
+                relay = threading.Thread(target=gate.run, args=(connect.origin,), daemon=True)
+                relay.start()
+                stack.callback(relay.join)
+                stack.callback(gate.stop.set)
             print(f"RUDRA Connect worker listener at {connect.origin}", flush=True)
-            if gate:
+            if isinstance(gate, GatewayLink):
+                print(f"RUDRA Gateway origin {gate.origin}. Check readiness in Studio.", flush=True)
+            elif gate:
                 print(f"Approved private invitation origin {gate.origin}. Verify the Serve route before sharing.", flush=True)
         atomic_write_json(control, {"url": server.url, "token": server.control_secret, "pid": os.getpid()})
         print(f"ARJUN Chat and RUDRA Studio at {server.url}", flush=True)

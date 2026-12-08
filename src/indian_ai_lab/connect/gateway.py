@@ -1,0 +1,288 @@
+"""Bounded HTTPS rendezvous. The gateway owns neither a ledger nor a model."""
+
+from __future__ import annotations
+
+import argparse
+import hmac
+import http.client
+import json
+import os
+import queue
+import secrets
+import ssl
+import threading
+import time
+from dataclasses import dataclass, field
+from importlib.resources import files
+from urllib.parse import urlsplit
+
+from indian_ai_lab.connect.protocol import OPERATIONS, check_token
+from indian_ai_lab.connect.service import (
+    ASSETS,
+    HTTP_PREFIX,
+    PACKAGE_LIMIT,
+    WorkerHandler,
+    WorkerServer,
+)
+from indian_ai_lab.data_factory.config import canonical
+from indian_ai_lab.distributed.artifacts import MAX_MESSAGE, decode
+
+PULL = "/relay/v1/pull"
+RESULT = "/relay/v1/result"
+INFO = HTTP_PREFIX + "info"
+DOWNLOAD = HTTP_PREFIX + "native"
+WRITE_ROUTES = {HTTP_PREFIX + route for route in ("redeem", "activate", "device", "pair", "native")}
+WRITE_ROUTES.update(HTTP_PREFIX + "worker/" + operation for operation in OPERATIONS | {"start", "stop"})
+RELAY_LIMIT = 2 * MAX_MESSAGE + 512
+
+
+def https_origin(origin: str) -> str:
+    url = urlsplit(origin)
+    port = url.port
+    if (url.scheme != "https" or not url.hostname or url.username is not None or url.path
+            or origin != f"https://{url.netloc}" or not origin.isascii() or port == 0
+            or any(char.isspace() for char in origin) or "\\" in origin):
+        raise ValueError("Configure a canonical HTTPS origin, without a path, query, or credentials.")
+    return origin
+
+
+@dataclass
+class Exchange:
+    path: str
+    body: str
+    token: str
+    ready: threading.Event = field(default_factory=threading.Event)
+    result: tuple[int, bytes] | None = None
+
+
+class Gateway(WorkerServer):
+    """One dedicated origin and one authenticated outbound coordinator channel."""
+
+    def __init__(self, port: int, origin: str, key: str, *, tls: ssl.SSLContext | None = None) -> None:
+        super().__init__(port, handler=GatewayHandler)
+        self.origin = https_origin(origin)
+        self.host = urlsplit(origin).netloc
+        self.key = check_token(key)
+        self.waiting: queue.Queue[str] = queue.Queue(8)
+        self.pending: dict[str, Exchange] = {}
+        self.pending_lock = threading.Lock()
+        self.clients = threading.BoundedSemaphore(8)
+        self.last_poll = float("-inf")
+        if tls is not None:
+            self.socket = tls.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
+
+    def service_actions(self) -> None:
+        pass
+
+    def exchange(self, request: Exchange) -> tuple[int, bytes] | None:
+        if time.monotonic() - self.last_poll > 4 or not self.clients.acquire(blocking=False):
+            return None
+        identifier = secrets.token_hex(32)
+        try:
+            with self.pending_lock:
+                self.pending[identifier] = request
+            self.waiting.put_nowait(identifier)
+            request.ready.wait(3)
+            return request.result
+        except queue.Full:
+            return None
+        finally:
+            with self.pending_lock:
+                self.pending.pop(identifier, None)
+            self.clients.release()
+
+    def pull(self) -> dict:
+        self.last_poll = time.monotonic()
+        while True:
+            try:
+                identifier = self.waiting.get(timeout=0.75)
+            except queue.Empty:
+                return {}
+            with self.pending_lock:
+                request = self.pending.get(identifier)
+                if request is not None:
+                    return {"id": identifier, "path": request.path, "body": request.body, "token": request.token}
+
+
+class GatewayHandler(WorkerHandler):
+    server: Gateway
+
+    def _send(self, status: int, payload: bytes, mime: str = "application/json") -> None:
+        try:
+            super()._send(status, payload, mime)
+        except (ConnectionError, TimeoutError, ssl.SSLEOFError):
+            return
+
+    def _bounded(self, maximum: int) -> bytes:
+        sizes = self.headers.get_all("Content-Length", [])
+        if (len(sizes) != 1 or not sizes[0].isascii() or not sizes[0].isdigit()
+                or self.headers.get("Transfer-Encoding") or not 0 < int(sizes[0]) <= maximum):
+            raise ValueError
+        body = self.rfile.read(int(sizes[0]))
+        if len(body) != int(sizes[0]):
+            raise ValueError
+        return body
+
+    def _relay(self, token: str, writing: bool) -> None:
+        gateway = self.server
+        if not hmac.compare_digest(token, gateway.key):
+            raise PermissionError
+        if self.path == PULL and not writing:
+            self._send(200, canonical(gateway.pull()))
+            return
+        if self.path != RESULT or not writing:
+            raise KeyError
+        identifier = check_token(self.headers.get("X-Rudra-Exchange"))
+        code = int(self.headers.get("X-Rudra-Status", "0"))
+        if code not in {200, 400, 403, 404, 409, 429, 503}:
+            raise ValueError
+        with gateway.pending_lock:
+            request = gateway.pending.get(identifier)
+        if request is None or request.ready.is_set():
+            raise KeyError
+        payload = self._bounded(PACKAGE_LIMIT if request.path == DOWNLOAD and code == 200 else MAX_MESSAGE)
+        with gateway.pending_lock:
+            if gateway.pending.get(identifier) is not request or request.ready.is_set():
+                raise KeyError
+            request.result = code, payload
+            request.ready.set()
+        self._send(200, b"{}")
+
+    def _run(self, writing: bool) -> None:
+        try:
+            gateway = self.server
+            if self.headers.get_all("Host", []) != [gateway.host]:
+                raise PermissionError
+            auth = self.headers.get_all("Authorization", [])
+            token = auth[0][7:] if len(auth) == 1 and auth[0].startswith("Bearer ") else ""
+            if token:
+                check_token(token)
+            if self.path in {PULL, RESULT}:
+                return self._relay(token, writing)
+            if not writing and self.path in ASSETS:
+                filename, mime = ASSETS[self.path]
+                return self._send(200, files("indian_ai_lab.connect").joinpath("assets", filename).read_bytes(), mime)
+            if (writing and self.path not in WRITE_ROUTES) or (not writing and self.path != INFO):
+                raise KeyError
+            sensitive = self.path in {DOWNLOAD, HTTP_PREFIX + "redeem", HTTP_PREFIX + "activate", HTTP_PREFIX + "pair"}
+            if not gateway.rate("participants", sensitive):
+                return self._send(429, b'{"error":"Gateway rate limit reached."}')
+            body = ""
+            if writing:
+                if self.headers.get_all("Origin", []) != [gateway.origin]:
+                    raise PermissionError
+                if self.headers.get_all("Content-Type", []) != ["application/json"]:
+                    raise ValueError
+                body = self._bounded(MAX_MESSAGE).decode("utf-8")
+                decode(body.encode("utf-8"))
+            result = gateway.exchange(Exchange(self.path, body, token))
+            if result is None:
+                return self._send(503, b'{"error":"Coordinator unavailable. Retry after it reconnects."}')
+            code, payload = result
+            mime = "application/octet-stream" if self.path == DOWNLOAD and code == 200 else "application/json"
+            self._send(code, payload, mime)
+        except (ConnectionError, TimeoutError, ssl.SSLEOFError):
+            pass
+        except KeyError:
+            self._send(404, b'{"error":"Gateway endpoint unavailable."}')
+        except PermissionError:
+            self._send(403, b'{"error":"Gateway authentication or origin check failed."}')
+        except (ValueError, TypeError):
+            self._send(400, b'{"error":"Invalid gateway message."}')
+
+
+class GatewayLink:
+    """Initiates every connection from the coordinator and forwards allowlisted requests locally."""
+
+    require_enrollment_consent = True
+
+    def __init__(self, origin: str, key: str, *, context: ssl.SSLContext | None = None) -> None:
+        self.origin = https_origin(origin)
+        self.key = check_token(key)
+        self.local_key = secrets.token_hex(32)
+        self.context = context or ssl.create_default_context()
+        if not self.context.check_hostname or self.context.verify_mode != ssl.CERT_REQUIRED:
+            raise ValueError("Gateway TLS must verify certificates and hostnames.")
+        self.connected_at = float("-inf")
+        self.stop = threading.Event()
+        self.enabled = True
+
+    def accepts(self, headers) -> bool:
+        value = headers.get("X-Rudra-Local", "")
+        return self.enabled and value.isascii() and hmac.compare_digest(value, self.local_key) and headers.get_all("Host", []) == [
+            urlsplit(self.origin).netloc,
+        ]
+
+    def ready(self, _backend: str) -> bool:
+        return self.enabled and time.monotonic() - self.connected_at < 4
+
+    def _request(self, method: str, path: str, body: bytes | None = None, **headers: str) -> tuple[int, bytes]:
+        url = urlsplit(self.origin)
+        conn = http.client.HTTPSConnection(url.hostname, url.port, timeout=2, context=self.context)
+        try:
+            conn.request(method, path, body, {"Authorization": f"Bearer {self.key}", **headers})
+            response = conn.getresponse()
+            data = response.read(RELAY_LIMIT + 1)
+            if len(data) > RELAY_LIMIT:
+                raise ValueError("Gateway response exceeds the relay limit.")
+            return response.status, data
+        finally:
+            conn.close()
+
+    def _forward(self, backend: str, request: dict) -> None:
+        identifier = check_token(request["id"])
+        path = request["path"]
+        if path not in WRITE_ROUTES and path != INFO:
+            raise ValueError("Invalid relay path.")
+        data = request["body"].encode("utf-8")
+        if len(data) > MAX_MESSAGE or (path == INFO) == bool(data):
+            raise ValueError("Invalid relay body.")
+        headers = {"Host": urlsplit(self.origin).netloc, "X-Forwarded-Proto": "https",
+                   "X-Rudra-Local": self.local_key, "Origin": self.origin, "Content-Type": "application/json"}
+        if request["token"]:
+            headers["Authorization"] = "Bearer " + check_token(request["token"])
+        local = http.client.HTTPConnection("127.0.0.1", urlsplit(backend).port, timeout=2)
+        try:
+            local.request("GET" if path == INFO else "POST", path, data or None, headers)
+            response = local.getresponse()
+            maximum = PACKAGE_LIMIT if path == DOWNLOAD and response.status == 200 else MAX_MESSAGE
+            content = response.read(maximum + 1)
+            if len(content) > maximum:
+                raise ValueError("Coordinator response exceeds the relay limit.")
+        finally:
+            local.close()
+        self._request("POST", RESULT, content, **{"X-Rudra-Exchange": identifier, "X-Rudra-Status": str(response.status)})
+
+    def run(self, backend: str) -> None:
+        while not self.stop.is_set():
+            if self.enabled:
+                try:
+                    status, body = self._request("GET", PULL)
+                    if status == 200:
+                        request = json.loads(body)
+                        if request and self.enabled:
+                            self._forward(backend, request)
+                        self.connected_at = time.monotonic()
+                        continue
+                except (OSError, ValueError, KeyError, TypeError, AttributeError, PermissionError, http.client.HTTPException):
+                    pass
+            self.connected_at = float("-inf")
+            self.stop.wait(0.5)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--origin", required=True)
+    parser.add_argument("--port", type=int, default=18767)
+    args = parser.parse_args()
+    key = os.environ.get("RUDRA_GATEWAY_KEY", "")
+    with Gateway(args.port, args.origin, key) as server:
+        print(f"RUDRA Gateway loopback backend ready for {server.origin}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()

@@ -12,6 +12,7 @@ const {chromium} = require(resolve(process.env.RUDRA_QA_PLAYWRIGHT));
 const output = resolve(process.argv[2]);
 const launcher = resolve(process.argv[3]);
 const chrome = process.env.RUDRA_QA_CHROME;
+const gateway = process.env.RUDRA_QA_GATEWAY;
 const python = resolve(".venv/Scripts/python.exe");
 const run = "connect_qa_" + randomBytes(5).toString("hex");
 await mkdir(output, {recursive: true});
@@ -42,7 +43,8 @@ async function until(check, timeout = 20000) {
 }
 
 const studioProcess = spawn(python, ["-m", "indian_ai_lab.web.server", "--port", "0", "--connect-port", "0",
-  "--state-root", resolve("runs", run + "_studio"), "--connect-run", run, "--connect-package", launcher],
+  "--state-root", resolve(process.env.RUDRA_QA_STUDIO_STATE || `runs/${run}_studio`),
+  "--connect-run", run, "--connect-package", launcher, ...(gateway ? ["--connect-gateway", gateway] : [])],
 {windowsHide: true, stdio: ["ignore", "pipe", "pipe"]});
 let startup = "", diagnostics = "";
 studioProcess.stdout.on("data", (chunk) => { startup += chunk; });
@@ -56,7 +58,8 @@ try {
     if (studioProcess.exitCode !== null) throw new Error("Studio launch failed " + diagnostics);
     return startup.match(/ARJUN Chat and RUDRA Studio at (http:\/\/127\.0\.0\.1:\d+)\s+Local sign-in key: ([\w-]+)/);
   });
-  browser = await chromium.launch({headless: true, executablePath: chrome, chromiumSandbox: true});
+  browser = await chromium.launch({headless: true, executablePath: chrome, chromiumSandbox: true,
+    args: gateway ? [`--ignore-certificate-errors-spki-list=${process.env.RUDRA_QA_SPKI}`] : []});
   const browserVersion = browser.version();
   const adminSession = await browser.newContext({viewport: {width: 1366, height: 900}});
   studio = await adminSession.newPage();
@@ -69,10 +72,12 @@ try {
   await studio.reload();
   await studio.getByRole("button", {name: "Connect", exact: true}).click();
   await studio.getByRole("heading", {name: "Connect New Computer"}).waitFor();
+  if (gateway) await until(async function gatewayReady() { return (await snapshot()).remote_ready; });
   await studio.screenshot({path: resolve(output, "studio-connect.png"), fullPage: true});
 
   async function invite(name, slot, mode) {
     await studio.getByLabel("Device name").fill(name);
+    if (gateway) await studio.getByLabel("Access route").selectOption("peer");
     await studio.getByLabel("Training slot").selectOption(slot);
     await studio.getByLabel("Compute mode").selectOption(mode);
     await studio.getByLabel("Maximum scheduling target").fill("80");
@@ -97,6 +102,7 @@ try {
   const nativeInvitation = await invite("Native research worker", "worker_a", "native");
   assert.match(new URL(nativeInvitation).hash, /^#invite=[a-f0-9]{64}$/);
   await nativePage.goto(nativeInvitation);
+  await nativePage.getByLabel("Device display name").fill("Native research worker");
   await nativePage.getByRole("button", {name: "Request access"}).click({timeout: 12000});
   await nativePage.getByText("awaiting founder approval", {exact: false}).waitFor();
   await approve();
@@ -116,6 +122,7 @@ try {
   const started = performance.now();
   const invitation = await invite("Browser research worker", "worker_b", "browser");
   await page.goto(invitation);
+  await page.getByLabel("Device display name").fill("Browser research worker");
   await page.getByRole("button", {name: "Request access"}).click();
   await page.getByText("awaiting founder approval", {exact: false}).waitFor();
   assert.equal(new URL(page.url()).hash, "");
@@ -217,9 +224,35 @@ try {
   assert(ledger.per_update.every((item) => item.gradient_max_abs_diff <= 1e-12 && item.loss_abs_diff <= 1e-12));
   assert.deepEqual(pageErrors, []);
   await reconnect.screenshot({path: resolve(output, "browser-completed.png"), fullPage: true});
-  const evidence = {scope: "one machine, loopback", chromium: browserVersion, enrollment_ms: enrollmentMs,
+  await studio.getByRole("button", {name: "Refresh devices"}).click();
+  await studio.getByText("5/5 committed optimizer steps and rounds", {exact: true}).waitFor();
+  const before = (await snapshot()).devices.find((device) => device.node === "worker_b");
+  const browserCard = studio.locator("article").filter({has: studio.getByRole("heading", {name: before.label, exact: true})});
+  await browserCard.getByText("Device details", {exact: true}).click();
+  await browserCard.getByLabel("Device alias").fill("Browser QA device");
+  await browserCard.getByRole("button", {name: "Save alias"}).click();
+  const renamed = await until(async function aliasSaved() {
+    const device = (await snapshot()).devices.find((row) => row.device_id === before.device_id);
+    return device?.label === "Browser QA device" ? device : null;
+  });
+  assert.deepEqual(renamed.contribution, before.contribution);
+  await studio.screenshot({path: resolve(output, "network-compute.png"), fullPage: true});
+  if (process.env.RUDRA_QA_STUDIO_STATE) {
+    await studio.getByRole("button", {name: "Training", exact: true}).click();
+    await studio.getByRole("heading", {name: "Training loss by step"}).first().waitFor();
+    await studio.screenshot({path: resolve(output, "local-arjun-training.png"), fullPage: true});
+  }
+  if (gateway) {
+    for (const path of ["/api/connect", "/api/login", "/control/shutdown"]) {
+      assert.equal(await reconnect.evaluate(async (path) => (await fetch(path)).status, path), 404);
+    }
+  }
+  const evidence = {scope: gateway ? "one machine, HTTPS gateway and outbound coordinator link" : "one machine, loopback",
+    chromium: browserVersion, enrollment_ms: enrollmentMs,
     fragment_removed: true, native_download_verified: true, cancelled_fetch: true, pause_resume: true,
-    closed_tab_disconnected: true, same_enrollment_test_reconnect: true, native, ledger, gpu};
+    closed_tab_disconnected: true, same_enrollment_test_reconnect: true, renamed_device: true,
+    contribution: (await snapshot()).devices.filter((device) => device.device_id).map(({label, device_id, contribution}) =>
+      ({label, device_id, contribution})), native, ledger, gpu};
   await writeFile(resolve(output, "chromium-evidence.json"), JSON.stringify(evidence, null, 2) + "\n");
   console.log("Chromium Connect verification complete. Evidence written.");
 } catch (error) {

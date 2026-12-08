@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import secrets
 import sqlite3
 import threading
@@ -24,9 +25,9 @@ from indian_ai_lab.connect.protocol import (
 )
 from indian_ai_lab.data_factory.config import canonical, identifier, sha256
 from indian_ai_lab.distributed.artifacts import MAX_MESSAGE, decode
-from indian_ai_lab.distributed.authority import Authority, Conflict
+from indian_ai_lab.distributed.authority import WORKERS, Authority, Conflict
 from indian_ai_lab.distributed.process import MIB, ResourcePause, check_memory
-from indian_ai_lab.distributed.training import SCHEMA, RunConfig
+from indian_ai_lab.distributed.training import SCHEMA, RunConfig, integer
 from indian_ai_lab.utils.validation import load_json_config
 
 if TYPE_CHECKING:
@@ -67,14 +68,17 @@ class Participation:
     heartbeat: float
     policy: Policy
     registration: dict
+    device_id: str
+    audience: str
+    started: float
     next_claim: float = 0
 
 
 class Pilot:
-    """Only the gateway holds ledger credentials, and only for its dedicated run."""
+    """The local coordinator is the only holder of this pilot's ledger credentials."""
 
     def __init__(self, root: Path, port: int, rounds: int = 5, *, package: NativePackage | None = None,
-                 inviter: str = "TEAM HIND") -> None:
+                 inviter: str = "TEAM HIND", dynamic: bool = False) -> None:
         self.config = RunConfig("rudra_connect", identifier(root.name), WORKLOAD, rounds)
         if root.exists():
             self.authority = Authority(root)
@@ -84,6 +88,17 @@ class Pilot:
         else:
             self.authority, self.keys = Authority.create(root, self.config)
         self.invites = Invitations(root)
+        self.dynamic = dynamic
+        self.round_sequence = 0
+        self.round_roster: tuple[str, ...] = ()
+        with self.authority.session(write=True) as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS connect_scheduler (version INTEGER NOT NULL)")
+            existing = conn.execute("SELECT version FROM connect_scheduler").fetchone()
+            version = 2 if dynamic else 1
+            if existing is None:
+                conn.execute("INSERT INTO connect_scheduler VALUES (?)", (version,))
+            elif existing["version"] != version:
+                raise ValueError("Use the scheduler version recorded when this Connect run was created.")
         self.package = package
         self.inviter = inviter
         self.lock = threading.RLock()
@@ -91,47 +106,137 @@ class Pilot:
         self.fence = self.authority.activate("host_a", self.keys["host_a"], port)
         self.health = "Ready"
 
-    def _contact(self, node: str, operation: str, data: dict) -> dict:
-        return self.authority.contact(self.fence, node, self.keys[node], operation, data, remote=True)
+    def _contact(self, node: str, operation: str, data: dict, **kwargs) -> dict:
+        return self.authority.contact(self.fence, node, self.keys[node], operation, data, remote=True, **kwargs)
 
-    def _release(self, node: str) -> None:
-        if self.active.pop(node, None):
+    def _release(self, node: str, status: str = "Offline") -> None:
+        if state := self.active.pop(node, None):
             try:
                 self._contact(node, "disconnect", {})
             except Conflict:
                 pass
+            with self.authority.session(write=True) as conn:
+                conn.execute("UPDATE connect_devices SET last_state=? WHERE id=?", (status, state.device_id))
 
     def _sweep(self) -> None:
         now = time.monotonic()
         for node, state in list(self.active.items()):
             if now >= min(state.heartbeat + HEARTBEAT_SECONDS, state.deadline):
-                self._release(node)
+                self._release(node, "Reconnecting" if now < state.deadline else "Offline")
 
     def tick(self) -> None:
         with self.lock:
             self._sweep()
             check_memory(128 * MIB, 240 * MIB)
-            self.authority.advance(self.fence, halt_at=self.config.rounds)
+            self.authority.advance(self.fence, halt_at=self.config.rounds, connect_tracking=True)
 
     def close(self) -> None:
         with self.lock:
             for node in list(self.active):
                 self._release(node)
 
+    def disconnect_audience(self, audience: str) -> None:
+        with self.lock:
+            for node, state in list(self.active.items()):
+                if state.audience == audience:
+                    self._release(node)
+
+    def pause_device(self, identifier: str, paused: bool) -> dict:
+        with self.lock:
+            with self.authority.session(write=True) as conn:
+                if conn.execute("UPDATE connect_devices SET paused=? WHERE id=?", (paused, identifier)).rowcount != 1:
+                    raise ValueError("Registered device unavailable.")
+            for node, state in list(self.active.items()):
+                if paused and state.device_id == identifier:
+                    self._release(node, "Paused")
+        return {"paused": paused}
+
+    def _slots(self, node: str) -> tuple[int, ...] | None:
+        if not self.dynamic:
+            return None
+        step = self.authority.status(self.keys["admin"])["round"] + 1
+        if step != self.round_sequence:
+            self.round_sequence = step
+            self.round_roster = tuple(self.active)
+        roster = tuple(worker for worker in self.round_roster if worker in self.active)
+        if not roster:
+            self.round_roster = roster = tuple(self.active)
+        if node not in roster:
+            return ()
+        preferred = WORKERS.index(node)
+        return (preferred, 1 - preferred) if len(roster) == 1 else (preferred,)
+
     def snapshot(self) -> dict:
         with self.lock:
             self._sweep()
             ledger = self.authority.status(self.keys["admin"])
+            devices, rounds = self._records(ledger)
             return {
-                "devices": [{**row, "connected": row["status"] == "approved" and row["node"] in self.active}
-                            for row in self.invites.list()],
+                "devices": devices,
                 "round": ledger["round"],
                 "rounds": self.config.rounds,
                 "bytes": sum(ledger["traffic"].values()),
                 "epoch": self.fence.epoch,
+                "coordinator": ledger["coordinator"],
+                "run": self.config.run_id,
+                "workload": WORKLOAD,
+                "checkpoint": ledger["checkpoint_sha256"],
+                "paused": ledger["paused"],
+                "scheduler_version": 2 if self.dynamic else 1,
+                "history": rounds,
                 "native_package": self.package is not None,
                 "health": self.health,
             }
+
+    def _records(self, ledger: dict) -> tuple[list[dict], list[dict]]:
+        rows = self.invites.list()
+        with self.authority.session() as conn:
+            records = {row["id"]: dict(row) for row in conn.execute("SELECT * FROM connect_devices")}
+            attempts = conn.execute("""SELECT c.*,j.update_id,j.result,t.committed,j.expiry
+                FROM connect_jobs c LEFT JOIN jobs j USING(round,epoch,slot,attempt)
+                LEFT JOIN rounds r ON r.round=c.round AND r.epoch=c.epoch
+                LEFT JOIN connect_round_times t ON t.round=r.round ORDER BY c.round,c.slot,c.attempt""").fetchall()
+            rounds = [dict(row) for row in conn.execute("""SELECT r.round,r.loss,r.count,t.committed
+                FROM rounds r LEFT JOIN connect_round_times t USING(round) ORDER BY round""")]
+        totals: dict[str, dict] = {}
+        for item in attempts:
+            counts = totals.setdefault(item["device"], {"assigned": 0, "accepted": 0, "pending": 0,
+                "committed": 0, "samples": 0, "compute_ms_reported": 0, "daily": {}, "by_round": {}})
+            counts["assigned"] += 1
+            if item["update_id"]:
+                counts["accepted"] += 1
+                if item["committed"] is not None:
+                    result = json.loads(item["result"])
+                    counts["committed"] += 1
+                    counts["samples"] += result["count"]
+                    counts["compute_ms_reported"] += (result["end_ns"] - result["start_ns"]) / 1e6
+                    day = time.strftime("%Y-%m-%d", time.gmtime(item["committed"]))
+                    counts["daily"][day] = counts["daily"].get(day, 0) + result["count"]
+                    counts["by_round"][item["round"]] = counts["by_round"].get(item["round"], 0) + result["count"]
+            if (item["round"] == ledger["round"] + 1 and item["epoch"] == self.fence.epoch
+                    and (item["update_id"] or (item["expiry"] or 0) > time.time())):
+                counts["pending"] += 1
+        devices = []
+        for row in rows:
+            details = records.get(row["id"], {})
+            counts = totals.get(row["id"], {})
+            state = self.active.get(row["node"])
+            connected = bool(state and state.device_id == row["id"])
+            status = {"pending": "Pending approval", "approved": details.get("last_state") or "Offline",
+                      "revoked": "Revoked", "expired": "Offline", "issued": "Invitation issued"}[row["status"]]
+            if row["status"] == "approved" and details.get("paused"):
+                status = "Paused"
+            if connected:
+                status = "Computing" if counts.get("pending") else "Connected"
+            hardware = details.get("telemetry")
+            devices.append({**row, "device_id": row["id"] if details else None,
+                "connected": connected, "connection_state": status,
+                "founder_paused": bool(details.get("paused")), "last_heartbeat": details.get("last_seen"),
+                "uptime_seconds": time.monotonic() - state.started if connected else None,
+                "upload": details.get("upload", 0), "download": details.get("download", 0),
+                "duplicates": details.get("duplicate", 0), "rejected": details.get("rejected", 0),
+                "contribution": counts, "hardware": json.loads(hardware) if hardware else None})
+        return devices, rounds
 
     def change(self, identifier: str, approve: bool) -> dict:
         with self.lock:
@@ -139,6 +244,41 @@ class Pilot:
             if not approve:
                 self._release(row["node"])
             return row
+
+    def _heartbeat(self, device_id: str, telemetry: dict | None = None) -> None:
+        with self.authority.session(write=True) as conn:
+            conn.execute("UPDATE connect_devices SET last_seen=?, telemetry=coalesce(?,telemetry) WHERE id=?",
+                         (time.time(), canonical(telemetry).decode() if telemetry else None, device_id))
+
+    def _telemetry(self, payload: dict, row: dict) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("Expected a device telemetry object.")
+        limits = {"logical_cpus": (1, 4096), "ram_total_mib": (1, 2**24), "ram_available_mib": (0, 2**24),
+                  "rtt_ms": (0, 30000), "cpu_percent": (0, 100)}
+        allowed = {"logical_cpus", "rtt_ms"} if row["mode"] == "browser" else {*limits, "hostname", "cpu_model"}
+        if set(payload) - allowed:
+            raise ValueError("Unsupported device telemetry.")
+        result = {field: integer(value, *limits[field]) if field in limits else self._hardware_label(value)
+                  for field, value in payload.items()}
+        if result.get("ram_available_mib", 0) > result.get("ram_total_mib", 2**24):
+            raise ValueError("Available RAM exceeds total RAM.")
+        return {**result, "source": "browser-reported" if row["mode"] == "browser" else "native-reported"}
+
+    @staticmethod
+    def _hardware_label(value: object) -> str:
+        if not isinstance(value, str) or not 1 <= len(value) <= 96 or not value.isprintable():
+            raise ValueError("Invalid hardware label.")
+        return value
+
+    def record_traffic(self, token: str, audience: str, size_in: int, size_out: int) -> None:
+        self.authority.traffic(self.fence, size_in, size_out)
+        try:
+            row = self.invites.device(token, audience, worker=True)
+        except PermissionError:
+            return
+        with self.authority.session(write=True) as conn:
+            conn.execute("UPDATE connect_devices SET upload=upload+?,download=download+? WHERE id=?",
+                         (size_in, size_out, row["id"]))
 
     def worker(self, operation: str, token: str, audience: str, data: dict) -> dict:
         with self.lock:
@@ -150,13 +290,21 @@ class Pilot:
             if not isinstance(payload, dict):
                 raise ValueError("Invalid worker payload.")
             node = row["node"]
+            device_id = row["id"]
             state = self.active.get(node)
             now = time.monotonic()
             if operation == "start":
                 if self.health != "Ready":
                     raise Conflict(self.health)
-                if set(payload) != {"mode", "duty", "seconds", "consent"} or payload["mode"] != row["mode"]:
+                if set(payload) - {"telemetry", "workload"} != {"mode", "duty", "seconds", "consent"} or (
+                    payload["mode"] != row["mode"] or payload.get("workload", WORKLOAD) != WORKLOAD
+                ):
                     raise ValueError("Select the approved compute backend.")
+                telemetry = self._telemetry(payload.get("telemetry", {}), row)
+                with self.authority.session() as conn:
+                    paused = conn.execute("SELECT paused FROM connect_devices WHERE id=?", (device_id,)).fetchone()[0]
+                if paused:
+                    raise Conflict("The founder paused this device.")
                 policy = Policy(payload["duty"], payload["seconds"])
                 if payload["consent"] is not True or policy.duty > row["duty"] or policy.seconds > row["seconds"]:
                     raise PermissionError("Compute consent and the approved policy are required.")
@@ -171,38 +319,55 @@ class Pilot:
                         "pid": secrets.randbelow(2**32 - 1) + 1, "device": "cpu", "task": WORKLOAD,
                         "schema_version": SCHEMA,
                     })
-                    state = Participation(nonce, now + policy.seconds, now, policy, registration)
+                    state = Participation(nonce, now + policy.seconds, now, policy, registration, device_id, audience, now)
                     self.active[node] = state
+                self._heartbeat(device_id, telemetry)
                 return {**state.registration, "identity": self.config.identity}
             if operation == "stop":
+                if payload not in ({}, {"paused": True}):
+                    raise ValueError("Invalid disconnect message.")
                 if state is not None and state.nonce == nonce:
-                    self._release(node)
+                    self._release(node, "Paused" if payload else "Offline")
                 return {}
-            if state is None or state.nonce != nonce:
+            if state is None or state.nonce != nonce or state.device_id != device_id:
                 raise Conflict("Session is paused or expired. Start again to contribute.")
-            if operation in {"status", "claim"} and payload:
+            if operation == "claim" and payload:
                 raise ValueError("This operation has no payload.")
+            telemetry = self._telemetry(payload, row) if operation == "status" and payload else None
             state.heartbeat = now
+            self._heartbeat(device_id, telemetry)
             if operation == "claim":
                 if self.health != "Ready":
                     return {"job": None, "finished": False}
                 if now < state.next_claim:
                     return {"job": None, "finished": False}
                 state.next_claim = now + 0.25 * 100 / state.policy.duty
-            return self._contact(node, operation, payload)
+            try:
+                result = self._contact(node, operation, {} if telemetry else payload,
+                                       claim_slots=self._slots(node) if operation == "claim" else None,
+                                       connect_device=device_id)
+            except (Conflict, ValueError, TypeError):
+                if operation == "submit":
+                    with self.authority.session(write=True) as conn:
+                        conn.execute("UPDATE connect_devices SET rejected=rejected+1 WHERE id=?", (device_id,))
+                raise
+            if result.get("duplicate"):
+                with self.authority.session(write=True) as conn:
+                    conn.execute("UPDATE connect_devices SET duplicate=duplicate+1 WHERE id=?", (device_id,))
+            return result
 
 
 class WorkerServer(ThreadingHTTPServer):
     request_queue_size = 12
     daemon_threads = True
 
-    def __init__(self, port: int, gate: Ingress | None = None) -> None:
+    def __init__(self, port: int, gate: Ingress | None = None, *, handler=None) -> None:
         self.gate = gate
         self.pilot: Pilot
         self.slots = threading.BoundedSemaphore(12)
         self.limits: dict[str, tuple[int, int]] = {}
         self.limit_lock = threading.Lock()
-        super().__init__(("127.0.0.1", port), WorkerHandler)
+        super().__init__(("127.0.0.1", port), handler or WorkerHandler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
 
     def process_request(self, request, address) -> None:
@@ -319,7 +484,7 @@ class WorkerHandler(BaseHTTPRequestHandler):
             result = self._dispatch(route, body, token, audience)
             raw = canonical(result)
             if route.startswith("worker/"):
-                pilot.authority.traffic(pilot.fence, size, len(raw))
+                pilot.record_traffic(token, audience, size, len(raw))
             self._send(200, raw)
         except (ConnectionError, TimeoutError):
             pass
@@ -340,8 +505,13 @@ class WorkerHandler(BaseHTTPRequestHandler):
         pilot = self.server.pilot
         invites = pilot.invites
         with pilot.lock:
-            if route == "redeem" and set(data) == {"invitation", "device"}:
-                return invites.redeem(data["invitation"], data["device"], audience)
+            if route == "redeem" and set(data) in ({"invitation", "device"}, {"invitation", "device", "name", "consent"}):
+                needs_consent = "name" in data or (
+                    audience == "peer" and getattr(self.server.gate, "require_enrollment_consent", False)
+                )
+                if needs_consent and (data.get("consent") is not True or data.get("name") is None):
+                    raise PermissionError("Device registration consent is required.")
+                return invites.redeem(data["invitation"], data["device"], audience, data.get("name"))
             if route == "activate" and set(data) == {"code", "worker"}:
                 row = invites.activate(data["code"], data["worker"], audience)
                 pilot._release(row["node"])

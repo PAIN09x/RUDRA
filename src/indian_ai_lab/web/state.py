@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
+import platform
 import re
 import secrets
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -273,7 +276,8 @@ class Workspace:
             ):
                 self.model = None
 
-    def begin_training(self, model_id: str, device: str, steps: int, resume_id: str | None = None) -> str:
+    def begin_training(self, model_id: str, device: str, steps: int, resume_id: str | None = None,
+                       source: str | None = None) -> str:
         with self.lock:
             if self.generating or (self.job and self.job.process.poll() is None):
                 raise RuntimeError("A compute job is already running")
@@ -285,30 +289,55 @@ class Workspace:
             if resume_id and not run_id.startswith("studio_"):
                 raise ValueError("Studio can resume runs created through Studio")
             path = self.directory / run_id
-            if resume_id and not path.is_dir():
+            if resume_id and (source is not None or not path.is_dir()):
                 raise ValueError("Studio run unavailable")
-            if not resume_id:
-                path.mkdir(exist_ok=False)
             stop = path / f"stop_{secrets.token_hex(6)}.signal"
             log = path / "output.log"
             command = [sys.executable, "-m", "indian_ai_lab.cli", "model"]
             if resume_id:
                 command.append("resume")
             else:
-                config, _ = self.configured(model_id)
+                config, approved = self.configured(model_id)
                 raw = load_json_config(config)
                 bounded(self.root, Path(raw["dataset_path"]))
                 bounded(self.root, Path(raw["tokenizer_path"]))
-                raw["training"].update(device=device, max_steps=24, warmup_steps=min(raw["training"]["warmup_steps"], 24))
-                config = path / "config.json"
-                atomic_write_json(config, raw)
-                command += ["train", "--config", str(config)]
+                if source is not None:
+                    self._fork_checkpoint(approved, source, device, steps, raw, run_id)
+                    path.mkdir(exist_ok=False)
+                    command.append("resume")
+                else:
+                    path.mkdir(exist_ok=False)
+                    raw["training"].update(device=device, max_steps=24,
+                                           warmup_steps=min(raw["training"]["warmup_steps"], 24))
+                    config = path / "config.json"
+                    atomic_write_json(config, raw)
+                    command += ["train", "--config", str(config)]
             command += ["--run-id", run_id, "--stop-after-steps", str(steps), "--stop-file", str(stop),
                         "--json-only", "--project-root", str(self.root)]
             with log.open("ab") as stream:
                 process = subprocess.Popen(command, cwd=self.root, stdin=subprocess.DEVNULL, stdout=stream, stderr=stream)
             self.job = Job(run_id, process, stop, log)
             return run_id
+
+    def _fork_checkpoint(self, approved: Path, source: str, device: str, steps: int, raw: dict, run_id: str) -> None:
+        from indian_ai_lab.storage.run_registry import get_checkpoints_root, initialize_run_dir
+
+        if not isinstance(source, str) or not re.fullmatch(r"step_[0-9]{6}", source):
+            raise ValueError("Choose an existing step_XXXXXX generation of the approved model run.")
+        step = int(source[5:])
+        if not step < steps <= raw["training"]["max_steps"] or raw["training"]["device"] != device:
+            raise ValueError("Use the source training device and choose a later step within its scheduler.")
+        origin = bounded(approved.parent, approved.parent / source)
+        fields = ("manifest.json", "state.json", "model.safetensors", "optimizer.safetensors")
+        for name in fields:
+            item = origin / name
+            if item.is_symlink() or not item.is_file() or item.stat().st_size > 52_428_800:
+                raise ValueError("The requested checkpoint generation is unavailable or exceeds bounds.")
+        destination = get_checkpoints_root(self.root) / run_id / source
+        destination.mkdir(parents=True, exist_ok=False)
+        for name in fields:
+            shutil.copyfile(origin / name, destination / name)
+        initialize_run_dir(run_id, raw, self.root)
 
     def stop_training(self) -> None:
         with self.lock:
@@ -331,6 +360,7 @@ class Workspace:
                         "exit_code": job.process.poll() if job else None}
         ram = psutil.virtual_memory()
         resource = {"cpu_percent": cpu, "logical_cpus": psutil.cpu_count(),
+                    "cpu_model": os.environ.get("PROCESSOR_IDENTIFIER") or platform.processor() or None,
                     "ram_available_mib": ram.available / 1024**2, "ram_total_mib": ram.total / 1024**2,
                     "server_rss_mib": rss / 1024**2, "tree_rss_mib": tree / 1024**2,
                     "gpu": self._gpu()}
@@ -366,15 +396,44 @@ class Workspace:
                     except ValueError:
                         continue
                     if "train_loss" in entry:
-                        recent = {field: entry.get(field) for field in ("step", "train_loss", "val_loss", "tokens_per_sec")}
+                        recent = {field: entry.get(field) for field in (
+                            "step", "train_loss", "val_loss", "tokens_per_sec", "valid_tokens_processed", "resources",
+                        )}
                         history.append(recent)
             latest = self.root / "checkpoints" / "phase01" / path.name / "latest.json"
+            summary_path = root / "summary.json"
+            summary = load_json_config(summary_path) if summary_path.is_file() else {}
+            validation = self._validation_history(root / "events.jsonl")
+            if summary.get("steps_completed") == recent.get("step") and summary.get("final_val"):
+                validation = [row for row in validation if row["step"] != recent["step"]]
+                validation.append({"step": recent["step"], "loss": summary["final_val"]["loss"]})
             output = path / "output.log"
             log = ""
             if output.is_file():
                 with output.open("rb") as stream:
                     stream.seek(max(0, output.stat().st_size - 4096))
                     log = stream.read(4096).decode("utf-8", "replace")
+            checkpoint = load_json_config(latest).get("latest_generation") if latest.is_file() else None
             results.append({"id": path.name, "metrics": recent, "history": history[-48:],
-                            "checkpoint": latest.is_file(), "log": log})
+                            "validation": validation[-48:], "checkpoint": checkpoint, "log": log})
         return results
+
+    @staticmethod
+    def _validation_history(path: Path) -> list[dict]:
+        if not path.is_file():
+            return []
+        with path.open("rb") as stream:
+            skip = max(0, path.stat().st_size - 16_384)
+            stream.seek(skip)
+            if skip:
+                stream.readline()
+            records = stream.read(16_384).splitlines()
+        result = {}
+        for raw in records:
+            try:
+                item = json.loads(raw)
+            except ValueError:
+                continue
+            if item.get("event") == "eval_end":
+                result[item["step"]] = item["val_loss"]
+        return [{"step": step, "loss": loss} for step, loss in sorted(result.items())]

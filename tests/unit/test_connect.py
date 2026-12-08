@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import secrets
 import shutil
+import socket
 import ssl
 import subprocess
 import threading
@@ -15,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from indian_ai_lab.connect.gateway import Gateway, GatewayLink
 from indian_ai_lab.connect.native import HTTPSWorker, Rejected
 from indian_ai_lab.connect.network import TailscaleIngress
 from indian_ai_lab.connect.protocol import JOB_FIELDS, Policy
@@ -243,7 +246,8 @@ def test_tailscale_discovery_matches_the_cli_device_name(monkeypatch):
         TailscaleIngress.discover("someone-else")
 
 
-def test_native_tls_identity_reuses_public_ca_fixture(pilot, tmp_path):
+@pytest.fixture
+def connect_tls(tmp_path):
     import importlib.util
 
     openssl = shutil.which("openssl")
@@ -259,6 +263,11 @@ def test_native_tls_identity_reuses_public_ca_fixture(pilot, tmp_path):
     certificate, key, ca = provision.issue(Path(openssl), tmp_path, "127.0.0.1")
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(certificate, key)
+    return tls, ca
+
+
+def test_native_tls_identity_reuses_public_ca_fixture(pilot, connect_tls):
+    tls, ca = connect_tls
     with service(pilot, context=tls) as listener:
         unknown = HTTPSWorker(f"https://127.0.0.1:{listener.server_port}")
         with pytest.raises(ssl.SSLCertVerificationError):
@@ -270,6 +279,155 @@ def test_native_tls_identity_reuses_public_ca_fixture(pilot, tmp_path):
         unknown.tls.load_verify_locations(ca)
         with pytest.raises(Rejected, match="outside"):
             unknown.call("device", {})
+
+
+def test_gateway_separates_routes_and_relays_approved_worker(pilot, connect_tls):
+    tls, ca = connect_tls
+    trust = ssl.create_default_context(cafile=str(ca))
+    with socket.socket() as reserve:
+        reserve.bind(("127.0.0.1", 0))
+        port = reserve.getsockname()[1]
+    origin = f"https://127.0.0.1:{port}"
+    key = secrets.token_hex(32)
+    link = GatewayLink(origin, key, context=trust)
+    pilot.package = NativePackage(b"MZ-test-payload", sha256(b"MZ-test-payload"))
+    with Gateway(port, origin, key, tls=tls) as gateway, service(pilot, link) as worker:
+        server = threading.Thread(target=gateway.serve_forever)
+        server.start()
+        agent = threading.Thread(target=link.run, args=(worker.origin,))
+
+        def request(path, body=None, context=trust, **headers):
+            connection = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=5)
+            try:
+                connection.request("GET" if body is None else "POST", path, body, headers)
+                response = connection.getresponse()
+                return response.status, response.read()
+            finally:
+                connection.close()
+
+        try:
+            with pytest.raises(ssl.SSLCertVerificationError):
+                request("/", context=ssl.create_default_context())
+            assert request("/relay/v1/pull")[0] == 403
+            assert request("/relay/v1/pull", Authorization="Bearer " + secrets.token_hex(32))[0] == 403
+            assert request("/api/v1/info")[0] == 503
+            for route in ("/api/connect", "/control/shutdown", "/api/login", "/../server.key"):
+                assert request(route)[0] == 404
+            assert request("/api/v1/redeem", b"{}", Origin="https://wrong.example")[0] == 403
+            assert request("/api/v1/redeem", b" " * 32_769, Origin=origin)[0] == 400
+            agent.start()
+            for _ in range(100):
+                if link.ready(worker.origin):
+                    break
+                time.sleep(.03)
+            assert request("/api/v1/info")[0] == 200
+            invitation, secret = pilot.invites.create({**INVITE, "audience": "peer", "mode": "native"})
+            client = HTTPSWorker(origin)
+            client.tls = trust
+            device = secrets.token_hex(32)
+            with pytest.raises(Rejected, match="consent"):
+                client.call("redeem", {"invitation": secret, "device": device})
+            assert client.call("redeem", {"invitation": secret, "device": device,
+                                          "name": "QA Windows", "consent": True})["label"] == "QA Windows"
+            pilot.change(invitation, True)
+            headers = {"Content-Type": "application/json", "Origin": origin, "Authorization": "Bearer " + device}
+            assert request("/api/v1/native", b"{}", **headers) == (200, b"MZ-test-payload")
+            client.token = device
+            pair = client.call("pair", {})["code"]
+            client.token = secrets.token_hex(32)
+            client.call("activate", {"code": pair, "worker": client.token})
+            with pytest.raises(Rejected, match="used"):
+                client.call("activate", {"code": pair, "worker": client.token})
+            nonce = secrets.token_hex(32)
+            client.call("worker/start", {"nonce": nonce, "payload": {
+                "mode": "native", "consent": True, "seconds": 60, "duty": 50,
+                "telemetry": {"logical_cpus": 8, "ram_total_mib": 8000, "ram_available_mib": 2500},
+            }})
+            assert client.call("worker/claim", {"nonce": nonce, "payload": {}})["job"]["round"] == 1
+            row = pilot.snapshot()["devices"][0]
+            assert row["connected"] and row["upload"] > 0 and row["download"] > 0
+            assert row["hardware"]["ram_available_mib"] == 2500
+            link.enabled = False
+            pilot.disconnect_audience("peer")
+            assert not pilot.snapshot()["devices"][0]["connected"]
+        finally:
+            link.stop.set()
+            if agent.ident:
+                agent.join(timeout=5)
+            gateway.shutdown()
+            server.join()
+
+
+def test_dynamic_round_roster_and_persistent_accounting(tmp_path, monkeypatch):
+    monkeypatch.setattr("indian_ai_lab.connect.service.check_memory", lambda *_: None)
+    root = tmp_path / "dynamic"
+    pilot = Pilot(root, 18766, rounds=3, dynamic=True)
+    sessions = {}
+    for node in ("worker_a", "worker_b"):
+        invitation, _, token, _ = enroll(pilot, node=node)
+        pilot.change(invitation, True)
+        sessions[node] = (invitation, token, secrets.token_hex(32))
+
+    def send(node, operation, payload):
+        _, token, nonce = sessions[node]
+        return pilot.worker(operation, token, "local", {"nonce": nonce, "payload": payload})
+
+    def claim(node):
+        pilot.active[node].next_claim = 0
+        return send(node, "claim", {})["job"]
+
+    def update(node, job):
+        assignment = {field: job[field] for field in JOB_FIELDS}
+        checkpoint = send(node, "model", assignment)["checkpoint"].encode()
+        state = verify_generation(checkpoint, pilot.config, job["version"], job["checkpoint_sha256"], job["checkpoint_bytes"])
+        gradient, loss = compute(pilot.config, state["state"]["parameters"], job["start"], job["count"])
+        receipt = {**assignment, "count": job["count"], "gradient_sum": gradient, "loss_sum": loss,
+                   "names": list(pilot.config.names), "start_ns": 1, "end_ns": 2}
+        assert not send(node, "submit", receipt)["duplicate"]
+        assert send(node, "submit", receipt)["duplicate"]
+
+    start = {"mode": "browser", "consent": True, "seconds": 60, "duty": 50, "workload": "linear_fp64"}
+    with pytest.raises(ValueError, match="backend"):
+        send("worker_a", "start", {**start, "workload": "decoder"})
+    send("worker_a", "start", start)
+    first = claim("worker_a")
+    send("worker_b", "start", start)
+    assert claim("worker_b") is None
+    update("worker_a", first)
+    update("worker_a", claim("worker_a"))
+    pilot.tick()
+    replacement = claim("worker_b")
+    assert replacement["round"] == 2
+    send("worker_b", "stop", {})
+    update("worker_a", claim("worker_a"))
+    reissued = claim("worker_a")
+    assert reissued["attempt"] == replacement["attempt"] + 1
+    update("worker_a", reissued)
+    pilot.tick()
+    send("worker_b", "start", start)
+    for node in sessions:
+        update(node, claim(node))
+    pilot.tick()
+    expected, _ = reference(pilot.config)
+    ledger = pilot.authority.status(pilot.keys["admin"], full=True)
+    assert ledger["state"] == expected
+    a, token, _ = sessions["worker_a"]
+    pilot.invites.rename(a, "Renamed device")
+    pilot.close()
+    reopened = Pilot(root, 18766, rounds=3, dynamic=True)
+    try:
+        assert reopened.invites.device(token, "local")["label"] == "Renamed device"
+        result = next(row for row in reopened.snapshot()["devices"] if row["device_id"] == a)
+        assert result["contribution"]["committed"] == result["duplicates"] == 5
+        assert result["contribution"]["samples"] == sum(result["contribution"]["daily"].values())
+        with reopened.authority.session(write=True) as conn:
+            conn.execute("UPDATE connect_invitations SET enrolled_until=0 WHERE id=?", (a,))
+        with pytest.raises(PermissionError):
+            reopened.invites.device(token, "local")
+        reopened.invites.renew(a)
+        assert reopened.invites.device(token, "local")["device_id"] == a
+    finally:
+        reopened.close()
 
 
 def test_native_package_checks_manifest(tmp_path):

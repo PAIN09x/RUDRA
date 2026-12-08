@@ -378,7 +378,8 @@ class Authority:
             _event(conn, "worker_revoked", worker=node)
 
     def contact(self, fence: Fence, node: str, token: str, action: str, payload: dict[str, Any],
-                *, staged: Path | None = None, peer: str | None = None, remote: bool = False) -> dict[str, Any]:
+                *, staged: Path | None = None, peer: str | None = None, remote: bool = False,
+                claim_slots: tuple[int, ...] | None = None, connect_device: str | None = None) -> dict[str, Any]:
         with self.session(write=True) as conn:
             _auth(conn, node, token, "worker")
             run = _fence(conn, fence)
@@ -413,24 +414,40 @@ class Authority:
             if action == "status":
                 return {"paused": bool(run["paused"]), "round": run["committed"], "epoch": run["epoch"]}
             if action == "claim":
-                return self._claim(conn, run, config, node, private=peer is not None or remote)
+                result = self._claim(conn, run, config, node, private=peer is not None or remote, slots=claim_slots)
+                if connect_device and (job := result["job"]):
+                    conn.execute("INSERT INTO connect_jobs VALUES (?,?,?,?,?,?)",
+                                 (job["round"], job["epoch"], job["slot"], job["attempt"], connect_device, time.time()))
+                return result
             if action in {"model", "submit", "tensor_model", "tensor_submit"}:
+                if connect_device and not conn.execute("""SELECT 1 FROM connect_jobs
+                    WHERE round=? AND epoch=? AND slot=? AND attempt=? AND device=?""",
+                    (*(payload.get(key) for key in ("round", "epoch", "slot", "attempt")), connect_device),
+                ).fetchone():
+                    raise Conflict("Assignment belongs to a different enrollment or epoch")
                 return self._work(conn, run, config, node, action, payload, staged)
             raise ValueError("Unsupported protocol operation")
 
     def _claim(
         self, conn: sqlite3.Connection, run: sqlite3.Row, config: RunConfig | DecoderRun, node: str,
-        *, private: bool = False,
+        *, private: bool = False, slots: tuple[int, ...] | None = None,
     ) -> dict[str, Any]:
         step = run["committed"] + 1
         if run["paused"] or step > config.rounds:
             return {"job": None, "finished": step > config.rounds}
-        slot = WORKERS.index(node)
         now = time.time()
-        job = conn.execute("SELECT * FROM jobs WHERE round = ? AND epoch = ? AND slot = ?",
-                           (step, run["epoch"], slot)).fetchone()
-        if job is not None and (job["update_id"] is not None or job["expiry"] > now):
+        candidates = (WORKERS.index(node),) if slots is None else slots
+        if slots is not None and (config.task != "linear_fp64" or not private or any(slot not in (0, 1) for slot in slots)):
+            raise ValueError("Flexible slots require the private Connect FP64 workload")
+        jobs = {job["slot"]: job for job in conn.execute("SELECT * FROM jobs WHERE round=? AND epoch=?",
+                                                       (step, run["epoch"]))}
+        available = [slot for slot in candidates if slot not in jobs or
+                     (jobs[slot]["update_id"] is None and jobs[slot]["expiry"] <= now)]
+        if not available or (slots is not None and any(job["node"] == node and job["update_id"] is None
+                                                      and job["expiry"] > now for job in jobs.values())):
             return {"job": None, "finished": False}
+        slot = available[0]
+        job = jobs.get(slot)
         attempt = 1 if job is None else job["attempt"] + 1
         if attempt > 8:
             conn.execute("UPDATE run SET paused = 1")
@@ -531,7 +548,7 @@ class Authority:
                      (update_id, request_hash, _encoded(data), step, run["epoch"], slot))
         return {"update_id": update_id, "duplicate": False}
 
-    def advance(self, fence: Fence, *, halt_at: int, crash: str = "") -> bool:
+    def advance(self, fence: Fence, *, halt_at: int, crash: str = "", connect_tracking: bool = False) -> bool:
         with self.session(write=True) as conn:
             run = _fence(conn, fence)
             config = self._config(run)
@@ -564,6 +581,8 @@ class Authority:
             conn.execute("INSERT INTO rounds VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                          (step, fence.epoch, fence.host, checksum, size, loss, count, _encoded(aggregate)))
             conn.execute("UPDATE run SET committed = ?, checksum = ?, bytes = ?", (step, checksum, size))
+            if connect_tracking:
+                conn.execute("INSERT INTO connect_round_times VALUES (?,?)", (step, time.time()))
         if crash == "after_commit":
             os._exit(72)
         return True

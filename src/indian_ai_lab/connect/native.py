@@ -5,6 +5,8 @@ from __future__ import annotations
 import ctypes
 import getpass
 import http.client
+import os
+import platform
 import secrets
 import ssl
 import sys
@@ -21,11 +23,16 @@ from indian_ai_lab.distributed.training import RunConfig, compute
 class Rejected(RuntimeError):
     """A bounded response from the authenticated coordinator."""
 
+    def __init__(self, message: str, status: int = 0) -> None:
+        super().__init__(message)
+        self.status = status
+
 
 class HTTPSWorker:
     def __init__(self, origin: str, token: str = "") -> None:
         url = urlsplit(origin)
-        if (not url.hostname or url.netloc != url.hostname + (f":{url.port}" if url.port else "")
+        host = f"[{url.hostname}]" if url.hostname and ":" in url.hostname else url.hostname
+        if (not host or url.netloc != host + (f":{url.port}" if url.port else "")
                 or url.path or url.query or url.fragment
                 or (url.scheme != "https" and (url.scheme, url.hostname) != ("http", "127.0.0.1"))):
             raise ValueError("Use an approved HTTPS coordinator address.")
@@ -48,7 +55,7 @@ class HTTPSWorker:
             reply = connection.getresponse()
             body = decode(reply.read(MAX_MESSAGE + 1))
             if reply.status != 200:
-                raise Rejected(str(body.get("error", "Coordinator request rejected."))[:200])
+                raise Rejected(str(body.get("error", "Coordinator request rejected."))[:200], reply.status)
             return body
         finally:
             connection.close()
@@ -62,9 +69,9 @@ def _parse_pair(value: str) -> tuple[str, str]:
     return f"{url.scheme}://{url.netloc}", check_token(fragment["pair"][0])
 
 
-def _check_memory() -> None:
+def _check_memory() -> dict:
     if sys.platform != "win32":
-        return
+        return {}
 
     class MemoryStatus(ctypes.Structure):
         _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [
@@ -77,9 +84,10 @@ def _check_memory() -> None:
     memory.length = ctypes.sizeof(memory)
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)) or memory.available < 256 * 1024**2:
         raise Rejected("The worker needs at least 256 MiB of available system memory.")
+    return {"ram_total_mib": memory.total // 1024**2, "ram_available_mib": memory.available // 1024**2}
 
 
-def run_session(transport, policy: Policy, controls, report=print) -> str:
+def run_session(transport, policy: Policy, controls, report=print, *, share_hardware: bool = False) -> str:
     """Run one explicitly authorized session with a bounded workload and timeout."""
     nonce = secrets.token_hex(32)
 
@@ -87,14 +95,32 @@ def run_session(transport, policy: Policy, controls, report=print) -> str:
         return transport.call("worker/" + operation, {"nonce": nonce, "payload": payload})
 
     deadline = time.monotonic() + policy.seconds
-    _check_memory()
+    memory = _check_memory()
+    details = {}
+    if share_hardware:
+        details = {**memory, "logical_cpus": os.cpu_count() or 1, "hostname": platform.node()[:96],
+                   "cpu_model": (os.environ.get("PROCESSOR_IDENTIFIER") or platform.processor())[:96]}
+        details = {field: value for field, value in details.items() if value}
     try:
-        registration = call("start", {"mode": "native", "consent": True, **asdict(policy)})
+        sent = time.monotonic()
+        registration = call("start", {"mode": "native", "consent": True, **asdict(policy),
+                                      **({"telemetry": details} if details else {})})
         config = check_workload(registration["config"])
+        rtt = round((time.monotonic() - sent) * 1000)
+        last_status = 0.0
+        pending_round = 0
         while time.monotonic() < deadline:
             if command := controls(0):
                 return command
-            _check_memory()
+            memory = _check_memory()
+            if share_hardware and time.monotonic() - last_status > 2:
+                sent = time.monotonic()
+                state = call("status", {**details, **memory, "rtt_ms": rtt})
+                last_status = time.monotonic()
+                rtt = round((last_status - sent) * 1000)
+                if pending_round and state["round"] >= pending_round:
+                    report(f"Round {pending_round} committed by the coordinator.")
+                    pending_round = 0
             assignment = call("claim", {})
             if assignment.get("finished"):
                 return "finished"
@@ -120,7 +146,9 @@ def run_session(transport, policy: Policy, controls, report=print) -> str:
                       "count": job["count"], "start_ns": started, "end_ns": ended}
             try:
                 receipt = call("submit", result)
-            except (OSError, http.client.HTTPException):
+            except (OSError, http.client.HTTPException, Rejected) as exc:
+                if isinstance(exc, Rejected) and exc.status not in {429, 503}:
+                    raise
                 if time.monotonic() >= deadline:
                     return "timeout"
                 if command := controls(0):
@@ -128,6 +156,7 @@ def run_session(transport, policy: Policy, controls, report=print) -> str:
                 receipt = call("submit", result)
             if not is_hash(receipt.get("update_id")) or type(receipt.get("duplicate")) is not bool:
                 raise ValueError("Coordinator acknowledgement is invalid.")
+            pending_round = job["round"]
             report(f"Round {job['round']}: {job['count']} samples acknowledged. CPU {(ended - started) / 1e6:.2f} ms.")
             rest = max(0.2, (ended - started) / 1e9 * (100 / policy.duty - 1))
             if command := controls(min(rest, max(0, deadline - time.monotonic()))):
@@ -176,6 +205,7 @@ def main() -> int:
         transport.token = credential
         maximum = Policy(enrolled["duty"], enrolled["seconds"])
         print(f"Paired as {enrolled['label']}. CPU workers use one compute thread.", flush=True)
+        share_hardware = input("Share hostname, CPU identification and system RAM with the coordinator? [y/N] ").lower() == "y"
         while True:
             print("Scheduling target controls rest intervals. Actual CPU use varies.", flush=True)
             duty = int(input(f"Scheduling target (10–{maximum.duty}, Enter for maximum): ") or maximum.duty)
@@ -192,7 +222,8 @@ def main() -> int:
                 return 0
             print("Connected when the coordinator accepts your session. Press P to pause or Q to disconnect.", flush=True)
             try:
-                relative = run_session(transport, policy, _windows_controls, lambda message: print(message, flush=True))
+                relative = run_session(transport, policy, _windows_controls,
+                                       lambda message: print(message, flush=True), share_hardware=share_hardware)
             except ssl.SSLCertVerificationError:
                 raise
             except (OSError, Rejected, http.client.HTTPException) as error:

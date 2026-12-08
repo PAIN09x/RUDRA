@@ -306,10 +306,12 @@ function ask(field, input) {
   return label;
 }
 
-function chart(title, values, unit) {
+function chart(title, values, unit, axis = []) {
   const panel = node("article", "", "card chart");
   panel.append(node("h2", title));
-  const observations = values.filter(Number.isFinite);
+  const points = values.map((value, index) => ({value, x: axis[index] ?? index}))
+    .filter((point) => Number.isFinite(point.value));
+  const observations = points.map((point) => point.value);
   if (!observations.length) {
     panel.append(node("p", "No samples available."));
     return panel;
@@ -332,15 +334,16 @@ function chart(title, values, unit) {
   drawing.fillStyle = drawing.strokeStyle;
   drawing.lineWidth = 3;
   drawing.beginPath();
-  observations.forEach((value, index) => {
-    const x = 8 + index * 464 / Math.max(1, observations.length - 1);
+  points.forEach(({value, x: point}, index) => {
+    const x = 8 + (point - points[0].x) * 464 / (points.at(-1).x - points[0].x || 1);
     const y = span ? 88 - (value - bottom) * 72 / span : 52;
     if (!index) drawing.moveTo(x, y);
     else drawing.lineTo(x, y);
   });
   drawing.stroke();
   if (observations.length === 1) drawing.fillRect(8, 50, 4, 4);
-  panel.append(node("p", `${latest.toFixed(2)} ${unit} · ${observations.length} samples`), figure);
+  const range = axis.length ? ` · ${points[0].x}–${points.at(-1).x}` : "";
+  panel.append(node("p", `${latest.toFixed(2)} ${unit} · ${observations.length} measurements${range}`), figure);
   return panel;
 }
 
@@ -387,11 +390,16 @@ async function telemetryPanel(content, selected) {
     for (const run of data.runs) {
       const panel = card(run.id, run.metrics.step === undefined ? "Awaiting metrics" : "Step " + run.metrics.step);
       const info = node("dl");
-      fields(info, {"Train loss": run.metrics.train_loss, "Validation loss": run.metrics.val_loss,
-        "Tokens/s": run.metrics.tokens_per_sec, Checkpoint: run.checkpoint ? "Recorded" : "Pending"});
+      fields(info, {"Train loss": run.metrics.train_loss, "Validation loss": run.validation.at(-1)?.loss,
+        "Tokens/s": run.metrics.tokens_per_sec, "Valid token exposures": run.metrics.valid_tokens_processed,
+        Checkpoint: run.checkpoint || "Pending"});
       panel.append(info);
-      if (run.history.length) cardGrid(panel, chart("Training loss", run.history.map((row) => row.train_loss), ""),
-        chart("Validation loss", run.history.map((row) => row.val_loss), ""));
+      if (run.history.length) cardGrid(panel,
+        chart("Training loss by step", run.history.map((row) => row.train_loss), "", run.history.map((row) => row.step)),
+        chart("Validation loss by step", run.validation.map((row) => row.loss), "", run.validation.map((row) => row.step)),
+        chart("Tokens per second by step", run.history.map((row) => row.tokens_per_sec), "tokens/s", run.history.map((row) => row.step)),
+        chart("Training process RAM", run.history.map((row) => row.resources?.process_rss_mb), "MiB"),
+        chart("Training process peak allocated VRAM", run.history.map((row) => row.resources?.peak_vram_allocated_mb), "MiB"));
       if (run.checkpoint) {
         panel.append(action("Resume verified checkpoint", () => studioAction(async () => {
           const settings = $("training-form").elements;
@@ -431,9 +439,12 @@ function trainingForm(content) {
   steps.max = "24";
   steps.value = "3";
   steps.required = true;
+  const source = node("input");
+  source.placeholder = "step_000018";
+  source.pattern = "step_[0-9]{6}";
   const launch = node("button", "Start bounded run", "primary");
   form.append(ask("Model configuration, dataset and tokenizer", model), ask("Device", device),
-    ask("Stop at optimizer step", steps), launch,
+    ask("Stop at optimizer step", steps), ask("Fork approved generation (optional)", source), launch,
     action("Graceful stop", () => studioAction(async () => {
       await api("/api/training/stop", {});
       status("studio-status", "Stop requested at the next committed step.");
@@ -441,7 +452,8 @@ function trainingForm(content) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     studioAction(async () => {
-      const run = await api("/api/training/start", {model: model.value, device: device.value, steps: steps.valueAsNumber});
+      const run = await api("/api/training/start", {model: model.value, device: device.value,
+        steps: steps.valueAsNumber, source: source.value || null});
       status("studio-status", "Started " + run.id);
     });
   });
@@ -590,9 +602,9 @@ async function connectPanel(content) {
     input.required = true;
     return input;
   };
-  const audience = selector(data.remote_ready
-    ? [["peer", "Approved private peer"], ["local", "This computer"]]
-    : [["local", "This computer"]]);
+  const audience = selector([["local", "This computer"], ["peer", "Approved HTTPS gateway"]]);
+  audience.options[1].disabled = !data.remote_ready;
+  if (data.remote_ready) audience.value = "peer";
   const slot = selector([["worker_a", "Worker A"], ["worker_b", "Worker B"]]);
   const mode = selector(data.native_package ? [["browser", "Browser"], ["native", "Windows launcher"]]
     : [["browser", "Browser"]]);
@@ -631,35 +643,139 @@ async function connectPanel(content) {
     });
   });
   const diagnostics = node("p");
+  const controls = node("div", "", "card form-grid");
+  const overview = node("div");
   const list = node("div");
+  const samples = [];
+  const openDetails = new Set();
+  let refreshing = false;
   async function refreshDevices() {
-    const snapshot = await api("/api/connect");
-    diagnostics.textContent = `Round ${snapshot.round}/${snapshot.rounds} · Epoch ${snapshot.epoch} · ${snapshot.bytes} training JSON bytes · ${snapshot.health}`;
-    list.replaceChildren();
-    for (const row of snapshot.devices) {
-      const item = card(row.label, row.connected ? "Connected" : row.status);
-      item.append(node("p", `${row.node} · ${row.mode} · ${row.audience} · ${row.duty}% scheduling target · ${row.seconds}s max`));
-      if (row.status === "pending") item.append(action("Approve device", () => change("approve", row.id)));
-      if (["issued", "pending", "approved"].includes(row.status)) {
-        item.append(action("Revoke", () => {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      const [snapshot, local] = await Promise.all([api("/api/connect"), api("/api/studio")]);
+      if (!content.isConnected || tab !== "Connect") return;
+      diagnostics.textContent = snapshot.remote_ready ? `Gateway connected · ${snapshot.remote_origin}`
+        : (snapshot.remote_origin ? "Gateway unavailable. Check HTTPS and coordinator credentials."
+          : "Configure an approved HTTPS gateway to invite a remote computer.");
+      audience.options[1].disabled = !snapshot.remote_ready;
+      if (!snapshot.remote_ready && audience.value === "peer") audience.value = "local";
+      controls.replaceChildren();
+      if (snapshot.gateway_enabled !== null) controls.append(action(snapshot.gateway_enabled ? "Stop gateway link" : "Start gateway link",
+        () => change("gateway", null, {enabled: !snapshot.gateway_enabled})));
+      controls.append(action(snapshot.paused ? "Resume shared run" : "Pause shared run",
+        () => change("pause_run", null, {paused: !snapshot.paused})), action("Open local ARJUN training", () => {
+        tab = "Training";
+        return studioAction(renderStudio);
+      }));
+      networkDashboard(overview, snapshot, local, samples);
+      if (list.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+      list.replaceChildren();
+      for (const row of snapshot.devices) {
+        const item = card(row.label, row.connection_state);
+        item.append(node("p", `${row.mode === "browser" ? "Browser Web Worker · FP64" : "Windows CPU · FP64"} · ${row.audience === "local" ? "Loopback" : "Private HTTPS enrollment"}`));
+        if (row.status === "pending") item.append(action("Approve device", () => change("approve", row.id)));
+        if (row.status === "approved") item.append(action(row.founder_paused ? "Allow compute" : "Pause device",
+          () => change("pause_device", row.id, {paused: !row.founder_paused})));
+        if (row.renewable) item.append(action("Renew access", () => change("renew", row.id)));
+        if (row.renewable || ["issued", "pending", "approved"].includes(row.status)) item.append(action("Revoke", () => {
           if (confirm("Revoke this invitation and disconnect the device?")) change("revoke", row.id);
         }));
+        if (row.device_id) {
+          const detail = deviceDetails(row);
+          detail.open = openDetails.has(row.id);
+          detail.ontoggle = () => detail.open ? openDetails.add(row.id) : openDetails.delete(row.id);
+          const alias = node("input");
+          alias.maxLength = 48;
+          alias.value = row.label;
+          detail.append(ask("Device alias", alias), action("Save alias", () => change("rename", row.id, {name: alias.value.trim()})));
+          item.append(detail);
+        }
+        list.append(item);
       }
-      list.append(item);
+    } finally {
+      refreshing = false;
     }
   }
-  function change(operation, id) {
+  function change(operation, id, extras = {}) {
     studioAction(async () => {
-      await api("/api/connect/" + operation, {id});
+      await api("/api/connect/" + operation, id ? {id, ...extras} : extras);
       share.replaceChildren();
       await refreshDevices();
     });
   }
-  panel.append(node("p", data.remote_ready
-    ? "Private HTTPS is configured. Confirm the approved peer can open the worker page."
-    : "This worker page is reachable on this computer. Configure private HTTPS for a friend."),
-    form, diagnostics, action("Refresh devices", () => studioAction(refreshDevices)), list);
+  panel.append(diagnostics, form);
+  content.append(node("h2", "Network and Compute"), controls, overview,
+    action("Refresh devices", () => studioAction(refreshDevices)), list);
   await refreshDevices();
+  if (tab === "Connect") refresh = setInterval(() => studioAction(refreshDevices), 2500);
+}
+
+function deviceDetails(row) {
+  const detail = node("details");
+  detail.append(node("summary", "Device details"));
+  const info = node("dl");
+  const hardware = row.hardware || {};
+  const work = row.contribution || {};
+  fields(info, {"Device ID": row.device_id, "Telemetry source": hardware.source || "Unavailable",
+    Hostname: hardware.hostname || "Unavailable", "CPU model": hardware.cpu_model || "Unavailable",
+    "Logical threads": hardware.logical_cpus ?? "Unavailable", "System RAM (MiB)": hardware.ram_total_mib ?? "Unavailable",
+    "Available system RAM (MiB)": hardware.ram_available_mib ?? "Unavailable", "CPU utilization (%)": hardware.cpu_percent ?? "Unavailable",
+    "GPU / utilization / VRAM / temperature": "Unavailable", "Valid training tokens": "Unavailable for FP64 linear workload",
+    "Committed samples": work.samples ?? 0, "Assigned jobs": work.assigned ?? 0, "Accepted updates": work.accepted ?? 0,
+    "Pending jobs or updates": work.pending ?? 0, "Committed updates": work.committed ?? 0, "Rejected submissions": row.rejected,
+    "Duplicate receipts": row.duplicates, "Reported committed compute (ms)": work.compute_ms_reported?.toFixed(2) ?? 0,
+    "Last heartbeat": row.last_heartbeat ? new Date(row.last_heartbeat * 1000).toLocaleString() : "Unavailable",
+    "Application round-trip (ms)": hardware.rtt_ms ?? "Unavailable", "Uploaded JSON bytes": row.upload,
+    "Downloaded JSON bytes": row.download, "Current session uptime (s)": row.uptime_seconds?.toFixed(1) ?? "Offline"});
+  detail.append(info);
+  const rounds = Object.entries(work.by_round || {});
+  const days = Object.entries(work.daily || {});
+  cardGrid(detail, chart("Committed samples by round", rounds.map(([, count]) => count), "samples", rounds.map(([round]) => Number(round))),
+    chart("Daily committed samples (UTC)", days.map(([, count]) => count), "samples"));
+  if (days.length) detail.append(node("p", days.map(([day, count]) => `${day} · ${count.toLocaleString()}`).join(" | ")));
+  return detail;
+}
+
+function networkDashboard(target, shared, local, samples) {
+  const now = performance.now();
+  const last = samples.at(-1);
+  const connected = shared.devices.filter((row) => row.connected).length;
+  const computing = shared.devices.filter((row) => row.connection_state === "Computing").length;
+  const resources = local.resources;
+  const traffic = last ? (shared.bytes - last.bytes) / ((now - last.time) / 1000) : null;
+  samples.push({time: now, bytes: shared.bytes, traffic, connected, ...resources});
+  if (samples.length > 48) samples.shift();
+  const round = shared.history.at(-1);
+  const prior = shared.history.at(-2);
+  const throughput = prior?.committed && round?.committed > prior.committed
+    ? `${(round.count / (round.committed - prior.committed)).toFixed(0)} committed samples/s` : "Waiting for two timed commits";
+  target.replaceChildren();
+  cardGrid(target, card("Registered devices", String(shared.devices.filter((row) => row.device_id).length),
+    `${connected} online · ${computing} with pending work`),
+  card("Active coordinator", shared.coordinator, `Epoch ${shared.epoch} · No eligible physical standby`),
+  card("Shared FP64 run", shared.run, `${shared.round}/${shared.rounds} committed optimizer steps and rounds`),
+  card("Shared throughput", throughput, round ? `Last round loss ${round.loss.toFixed(6)}` : "Waiting for a committed round"),
+  card("Shared checkpoint", shared.checkpoint.slice(0, 12), shared.paused ? "Paused" : shared.health),
+  card("Training traffic", `${shared.bytes.toLocaleString()} bytes`, Number.isFinite(traffic) ? `${traffic.toFixed(0)} JSON bytes/s` : "Sampling"));
+  const run = local.runs.find((item) => item.id === local.activity.training) || local.runs[0];
+  if (run) cardGrid(target, card("Local ARJUN Transformer", run.id,
+    `Step ${run.metrics.step ?? "pending"} · checkpoint ${run.checkpoint || "pending"}`),
+  card("Local losses and throughput", `Train ${run.metrics.train_loss?.toFixed(4) ?? "pending"} · Validation ${run.validation.at(-1)?.loss?.toFixed(4) ?? "pending"}`,
+    `${run.metrics.tokens_per_sec ?? "Pending"} tokens/s · ${run.metrics.valid_tokens_processed ?? "Pending"} valid token exposures`));
+  const host = node("dl");
+  fields(host, {"Coordinator CPU (device-wide)": resources.cpu_model || "Unavailable", "Logical threads": resources.logical_cpus,
+    GPU: resources.gpu?.name || "Unavailable", "GPU temperature (°C)": resources.gpu?.temperature_c,
+    "System RAM available (MiB)": resources.ram_available_mib.toFixed(0), "System RAM total (MiB)": resources.ram_total_mib.toFixed(0),
+    "Device VRAM available (MiB)": resources.gpu?.vram_free_mb, "Studio process RSS (MiB)": resources.server_rss_mib.toFixed(0)});
+  target.append(host);
+  cardGrid(target, chart("Shared loss by committed round", shared.history.map((item) => item.loss), "", shared.history.map((item) => item.round)),
+    chart("Connected workers", samples.map((item) => item.connected), "workers"),
+    chart("Coordinator CPU utilization", samples.map((item) => item.cpu_percent), "%"),
+    chart("Coordinator GPU utilization", samples.map((item) => item.gpu?.utilization_percent), "%"),
+    chart("Coordinator RAM in use", samples.map((item) => item.ram_total_mib - item.ram_available_mib), "MiB"),
+    chart("Coordinator VRAM in use", samples.map((item) => item.gpu?.vram_used_mb), "MiB"),
+    chart("Training network throughput", samples.map((item) => item.traffic), "JSON bytes/s"));
 }
 
 async function renderStudio() {

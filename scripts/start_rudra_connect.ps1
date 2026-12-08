@@ -1,10 +1,12 @@
 param(
-    [string]$Run = "connect_pilot",
+    [string]$Run = "own_network_pilot",
     [string]$Peer,
+    [string]$Gateway,
     [string]$Inviter = "TEAM HIND",
     [int]$StudioPort = 8765,
     [int]$WorkerPort = 18766,
-    [switch]$BrowserOnly
+    [switch]$BrowserOnly,
+    [switch]$FixedSlots
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,13 +18,23 @@ $Arguments = @("-m", "indian_ai_lab.web.server", "--project-root", $Project, "--
 if ($Peer) {
     $Arguments += @("--connect-peer", $Peer)
 }
+if ($Gateway) {
+    $Arguments += @("--connect-gateway", $Gateway)
+}
+if (-not $FixedSlots) {
+    $Arguments += "--connect-dynamic"
+}
 
 if (-not $BrowserOnly) {
-    $Build = Join-Path $Project "runs\connect_windows_worker_1"
+    $Build = Join-Path $Project "runs\connect_windows_worker_2"
     New-Item -ItemType Directory -Path $Build -Force | Out-Null
     $Launcher = Join-Path $Build "RUDRA-Connect.exe"
     if (-not (Test-Path -LiteralPath $Launcher)) {
         $Runtime = Join-Path $Build "python-3.13.17-embed-amd64.zip"
+        $Cached = Join-Path $Project "runs\p052-native-build\python-3.13.17-embed-amd64.zip"
+        if (-not (Test-Path -LiteralPath $Runtime) -and (Test-Path -LiteralPath $Cached)) {
+            $Runtime = $Cached
+        }
         if (-not (Test-Path -LiteralPath $Runtime)) {
             $Download = Join-Path $Build ("python-download-" + [guid]::NewGuid().ToString("N") + ".tmp")
             $Url = "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip"

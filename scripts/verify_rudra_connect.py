@@ -8,6 +8,7 @@ import secrets
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import psutil
 
@@ -20,7 +21,7 @@ from indian_ai_lab.distributed.training import compute, reference
 
 def native() -> dict:
     origin, code = _parse_pair(sys.stdin.readline())
-    if not origin.startswith("http://127.0.0.1:"):
+    if urlsplit(origin).hostname != "127.0.0.1":
         raise ValueError("QA native workers are restricted to loopback.")
     transport = HTTPSWorker(origin)
     secret = secrets.token_hex(32)

@@ -19,7 +19,11 @@
       <section class="panel" aria-labelledby="join-title">
         <h2 id="join-title">Join the training pilot</h2>
         <p id="status" role="status">Checking your invitation.</p>
-        <button id="enroll" hidden>Request access</button>
+        <div id="enrollment" hidden>
+          <label>Device display name <input id="device-name" maxlength="48" required autocomplete="off"></label>
+          <p class="note">Request access to share this name with your inviter. Compute requires separate consent.</p>
+          <button id="enroll">Request access</button>
+        </div>
         <button id="refresh" hidden>Check approval</button>
         <div id="browser" hidden>
           <p>Compute gradients for a small linear model on one browser worker. Keep this tab visible to participate.</p>

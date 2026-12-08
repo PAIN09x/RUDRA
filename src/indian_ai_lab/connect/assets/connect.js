@@ -9,7 +9,7 @@ const jobFields = ["round", "epoch", "version", "slot", "attempt"];
 const invitationURL = new URLSearchParams(location.hash.slice(1));
 let invitation = invitationURL.get("invite");
 if (location.hash) history.replaceState(null, "", location.pathname);
-let token = invitation ? "" : sessionStorage.getItem(storageKey) || "";
+let token = invitation ? "" : sessionStorage.getItem(storageKey) || localStorage.getItem(storageKey) || "";
 let device;
 let participation;
 let gpuExperiment;
@@ -94,7 +94,7 @@ function stop(message, resume) {
     clearTimeout(active.timer);
     active.abort.abort();
     active.worker.stop();
-    api("worker/stop", {body: {nonce: active.nonce, payload: {}}, keepalive: true}).catch(() => {});
+    api("worker/stop", {body: {nonce: active.nonce, payload: resume ? {paused: true} : {}}, keepalive: true}).catch(() => {});
   }
   setControls(false, resume);
   if (message) status(message);
@@ -116,12 +116,30 @@ async function run() {
     body: {nonce: active.nonce, payload}, signal: abort.signal,
   });
   try {
-    const registration = await call("start", {mode: "browser", consent: true, seconds, duty});
+    const threads = navigator.hardwareConcurrency;
+    const telemetry = threads >= 1 && threads <= 4096 ? {logical_cpus: threads} : {};
+    const started = performance.now();
+    const registration = await call("start", {mode: "browser", workload: "linear_fp64", consent: true,
+      seconds, duty, telemetry});
+    const report = {...telemetry, rtt_ms: Math.round(performance.now() - started)};
     if (registration.config?.task !== "linear_fp64") throw new Error("The workload is incompatible with this browser.");
     status("Connected. Waiting for an assigned batch.");
+    let lastReport = 0;
+    let pendingRound = 0;
     while (!abort.signal.aborted) {
+      if (performance.now() - lastReport > 2000 || lastReport === 0) {
+        const sent = performance.now();
+        const info = await call("status", report);
+        report.rtt_ms = Math.round(performance.now() - sent);
+        lastReport = performance.now();
+        if (pendingRound && info.round >= pendingRound) {
+          $("receipt").textContent = `Round ${pendingRound} committed by the coordinator.`;
+          pendingRound = 0;
+        }
+      }
       const {job, finished} = await call("claim");
       if (finished) {
+        if (pendingRound) $("receipt").textContent = `Round ${pendingRound} committed by the coordinator.`;
         stop("Pilot complete. The coordinator committed all rounds.", false);
         return;
       }
@@ -142,6 +160,7 @@ async function run() {
         ack = await call("submit", contribution);
       }
       if (!secretPattern.test(ack.update_id) || typeof ack.duplicate !== "boolean") throw new Error("Missing coordinator receipt.");
+      pendingRound = job.round;
       $("receipt").textContent = "Round " + job.round + ": " + job.count.toLocaleString() + " samples acknowledged · " +
         computed.elapsed.toFixed(2) + " ms CPU compute.";
       await wait(Math.max(200, computed.elapsed * (100 / duty - 1)), abort.signal);
@@ -154,7 +173,7 @@ async function run() {
 async function checkDevice() {
   clearTimeout(approvalTimer);
   device = await api("device", {body: {}});
-  $("enroll").hidden = true;
+  $("enrollment").hidden = true;
   $("refresh").hidden = device.status !== "pending";
   $("browser").hidden = device.status !== "approved" || device.mode !== "browser";
   $("native").hidden = device.status !== "approved" || device.mode !== "native";
@@ -174,10 +193,12 @@ async function checkDevice() {
 }
 
 async function enroll() {
+  const name = $("device-name").value.trim();
+  if (!name) return $("device-name").reportValidity();
   $("enroll").disabled = true;
   token = random();
   try {
-    await api("redeem", {body: {invitation, device: token}, credential: ""});
+    await api("redeem", {body: {invitation, device: token, name, consent: true}, credential: ""});
   } catch (error) {
     if (error.status) throw error;
     await api("device", {body: {}});
@@ -186,6 +207,7 @@ async function enroll() {
   }
   invitation = null;
   sessionStorage.setItem(storageKey, token);
+  localStorage.setItem(storageKey, token);
   await checkDevice();
 }
 
@@ -265,8 +287,7 @@ async function gpuCheck() {
 function showError(error) {
   status(error.message);
   if (error.status === 403 && !invitation) {
-    sessionStorage.removeItem(storageKey);
-    $("refresh").hidden = true;
+    $("refresh").hidden = false;
   }
 }
 
@@ -300,7 +321,7 @@ async function initialize() {
   if (!isSecureContext || !crypto.subtle) throw new Error("Open the approved HTTPS invitation in a supported browser.");
   if (secretPattern.test(invitation)) {
     status("Request access. Your inviter must approve this device before compute can start.");
-    $("enroll").hidden = false;
+    $("enrollment").hidden = false;
   } else if (secretPattern.test(token)) {
     await checkDevice();
   } else {
