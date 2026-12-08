@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>RUDRA Connect · TEAM HIND</title>
+  <link rel="stylesheet" href="/connect.css">
+  <script type="module" src="/connect.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <span class="brand">TEAM HIND</span>
+      <h1>RUDRA Connect</h1>
+      <p id="inviter">Connecting to the invitation service…</p>
+    </header>
+    <div class="layout">
+      <section class="panel" aria-labelledby="join-title">
+        <h2 id="join-title">Join the training pilot</h2>
+        <p id="status" role="status">Checking your invitation.</p>
+        <button id="enroll" hidden>Request access</button>
+        <button id="refresh" hidden>Check approval</button>
+        <div id="browser" hidden>
+          <p>Compute gradients for a small linear model on one browser worker. Keep this tab visible to participate.</p>
+          <label>Scheduling target <output id="duty-value"></output>
+            <input id="duty" type="range" min="10" max="100" value="25">
+          </label>
+          <p class="note">This sets the rest interval between assignments. Actual CPU use varies.</p>
+          <label>Session duration in seconds
+            <input id="seconds" type="number" min="30" max="240" value="120">
+          </label>
+          <label class="consent"><input id="consent" type="checkbox">
+            I agree to contribute compute while this tab is visible and connected.
+          </label>
+          <div class="buttons">
+            <button id="start">Connect</button>
+            <button id="pause" class="secondary" disabled>Pause</button>
+            <button id="disconnect" class="secondary" disabled>Disconnect</button>
+          </div>
+          <p id="receipt" aria-live="polite"></p>
+        </div>
+        <div id="native" hidden>
+          <p>Download the Windows x64 launcher, open it, then paste a one-time pairing code when prompted.</p>
+          <div class="buttons">
+            <button id="download">Verify and download</button>
+            <button id="pair" class="secondary" disabled>Generate pairing code</button>
+          </div>
+          <label id="pair-field" hidden>Pairing code and coordinator address
+            <input id="pair-code" readonly>
+          </label>
+          <button id="copy-code" class="secondary" hidden>Copy pairing code</button>
+          <p class="note">Windows may prompt for consent because the pilot launcher is unsigned. Compute requires separate consent in the launcher.</p>
+        </div>
+      </section>
+      <aside class="panel">
+        <h2>This browser</h2>
+        <dl id="capabilities"></dl>
+        <button id="gpu-test" class="secondary" hidden>Run WebGPU comparison</button>
+        <p id="gpu-result" aria-live="polite"></p>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
