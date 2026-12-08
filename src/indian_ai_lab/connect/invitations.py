@@ -1,0 +1,168 @@
+"""Durable short-lived invitations and approved device credentials."""
+
+from __future__ import annotations
+
+import re
+import secrets
+import sqlite3
+import time
+from pathlib import Path
+
+from indian_ai_lab.connect.protocol import MAX_SESSION_SECONDS, WORKLOAD, Policy, check_token
+from indian_ai_lab.data_factory.config import sha256
+from indian_ai_lab.distributed.authority import WORKERS, Authority
+from indian_ai_lab.distributed.training import integer
+
+DDL = """
+CREATE TABLE IF NOT EXISTS connect_invitations (
+    id TEXT PRIMARY KEY, invitation_hash TEXT UNIQUE, expires REAL NOT NULL,
+    node TEXT NOT NULL, label TEXT NOT NULL, mode TEXT NOT NULL, audience TEXT NOT NULL,
+    duty INTEGER NOT NULL, seconds INTEGER NOT NULL, status TEXT NOT NULL,
+    device_hash TEXT UNIQUE, enrolled_until REAL, pair_hash TEXT UNIQUE, pair_until REAL,
+    worker_hash TEXT UNIQUE
+)
+"""
+ENROLLMENT_SECONDS = 3600
+
+
+def token_hash(token: object) -> str:
+    return sha256(check_token(token).encode("ascii"))
+
+
+class Invitations:
+    def __init__(self, root: Path) -> None:
+        self.authority = Authority(root)
+        with self.authority.session(write=True) as conn:
+            conn.execute(DDL)
+
+    @staticmethod
+    def _expire(conn: sqlite3.Connection, now: float) -> None:
+        conn.execute("""
+            UPDATE connect_invitations SET status='expired', invitation_hash=NULL,
+              device_hash=NULL, worker_hash=NULL, pair_hash=NULL
+            WHERE (status IN ('issued','pending') AND expires<=?)
+               OR (status='approved' AND enrolled_until<=?)
+            """, (now, now))
+
+    def create(self, data: dict) -> tuple[str, str]:
+        if set(data) != {"node", "label", "mode", "audience", "workload", "expires", "duty", "seconds"}:
+            raise ValueError("Complete all invitation fields.")
+        name, node, mode, audience = (data[field] for field in ("label", "node", "mode", "audience"))
+        if (not isinstance(name, str) or not re.fullmatch(r"[\w .'-]{1,48}", name)
+                or node not in WORKERS or mode not in ("browser", "native")
+                or audience not in ("local", "peer") or data["workload"] != WORKLOAD):
+            raise ValueError("Choose a valid device name, slot, mode and workload.")
+        expiration = integer(data["expires"], 30, 3600)
+        policy = Policy(data["duty"], data["seconds"])
+        invitation, identifier = secrets.token_hex(32), secrets.token_hex(12)
+        now = time.time()
+        with self.authority.session(write=True) as conn:
+            self._expire(conn, now)
+            if conn.execute("""
+                SELECT 1 FROM connect_invitations
+                WHERE node=? AND status IN ('issued','pending','approved')
+                """, (node,)).fetchone():
+                raise ValueError("This slot already has an active invitation or device.")
+            conn.execute("DELETE FROM connect_invitations WHERE expires<? AND status IN ('revoked','expired')",
+                         (now - 86400,))
+            if conn.execute("SELECT count(*) FROM connect_invitations").fetchone()[0] >= 256:
+                raise ValueError("The invitation history has reached its daily limit.")
+            conn.execute("""
+                INSERT INTO connect_invitations
+                 (id, invitation_hash, expires, node, label, mode, audience, duty, seconds, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued')
+                """, (identifier, token_hash(invitation), now + expiration, node, name, mode,
+                      audience, policy.duty, policy.seconds))
+        return identifier, invitation
+
+    def redeem(self, invitation: str, device: str, audience: str) -> dict:
+        with self.authority.session(write=True) as conn:
+            now = time.time()
+            row = conn.execute("""
+                SELECT * FROM connect_invitations WHERE invitation_hash=? AND audience=?
+                  AND status='issued' AND expires>?
+                """, (token_hash(invitation), audience, now)).fetchone()
+            if row is None:
+                raise PermissionError("This invitation expired, was revoked, or has already been used.")
+            conn.execute("""
+                UPDATE connect_invitations SET status='pending', invitation_hash=NULL, device_hash=?
+                WHERE id=?
+                """, (token_hash(device), row["id"]))
+            return self._public(row, status="pending")
+
+    def change(self, identifier: str, approve: bool) -> dict:
+        if not isinstance(identifier, str) or not re.fullmatch(r"[a-f0-9]{24}", identifier):
+            raise ValueError("Invalid invitation identifier.")
+        now = time.time()
+        with self.authority.session(write=True) as conn:
+            self._expire(conn, now)
+            row = conn.execute("SELECT * FROM connect_invitations WHERE id=?", (identifier,)).fetchone()
+            if row is None or row["status"] in ("expired", "revoked") or (approve and row["status"] != "pending"):
+                raise ValueError("The invitation is no longer eligible for this action.")
+            if approve:
+                conn.execute("""
+                    UPDATE connect_invitations SET status='approved', enrolled_until=?,
+                        worker_hash=CASE WHEN mode='browser' THEN device_hash ELSE NULL END WHERE id=?
+                    """, (now + ENROLLMENT_SECONDS, identifier))
+            else:
+                conn.execute("""
+                    UPDATE connect_invitations SET status='revoked', invitation_hash=NULL, device_hash=NULL,
+                      worker_hash=NULL, pair_hash=NULL WHERE id=?
+                    """, (identifier,))
+            return self._public(row, status="approved" if approve else "revoked")
+
+    def device(self, token: str, audience: str, *, worker: bool = False) -> dict:
+        column = "worker_hash" if worker else "device_hash"
+        with self.authority.session() as conn:
+            row = conn.execute(f"SELECT * FROM connect_invitations WHERE {column}=? AND audience=?",
+                               (token_hash(token), audience)).fetchone()
+        now = time.time()
+        if row and ((row["status"] == "approved" and row["enrolled_until"] > now)
+                    or (not worker and row["status"] == "pending" and row["expires"] > now)):
+            return self._public(row)
+        raise PermissionError("This device enrollment is expired, revoked, or still awaiting approval.")
+
+    def pair(self, device: str, audience: str) -> str:
+        code = secrets.token_hex(32)
+        now = time.time()
+        with self.authority.session(write=True) as conn:
+            changed = conn.execute("""
+                UPDATE connect_invitations SET pair_hash=?, pair_until=?
+                WHERE device_hash=? AND audience=? AND mode='native' AND status='approved'
+                  AND enrolled_until>?
+                """, (token_hash(code), now + 120, token_hash(device), audience, now)).rowcount
+            if changed != 1:
+                raise PermissionError("Native pairing is unavailable or already complete.")
+        return code
+
+    def activate(self, code: str, worker: str, audience: str) -> dict:
+        now = time.time()
+        with self.authority.session(write=True) as conn:
+            row = conn.execute("""
+                SELECT * FROM connect_invitations
+                WHERE pair_hash=? AND audience=? AND pair_until>? AND enrolled_until>?
+                  AND status='approved' AND mode='native'
+                """, (token_hash(code), audience, now, now)).fetchone()
+            if row is None:
+                raise PermissionError("Native pairing expired or has already been used.")
+            conn.execute("UPDATE connect_invitations SET pair_hash=NULL, worker_hash=? WHERE id=?",
+                         (token_hash(worker), row["id"]))
+            return self._public(row)
+
+    def list(self) -> list[dict]:
+        with self.authority.session(write=True) as conn:
+            self._expire(conn, time.time())
+            return [self._public(row) for row in conn.execute(
+                "SELECT * FROM connect_invitations ORDER BY expires DESC",
+            )]
+
+    @staticmethod
+    def _public(row: sqlite3.Row, *, status: str | None = None) -> dict:
+        return {
+            **{key: row[key] for key in ("id", "node", "label", "mode", "audience", "duty", "seconds", "expires")},
+            "status": status or row["status"],
+            "enrolled_until": row["enrolled_until"],
+            "native_paired": row["mode"] == "native" and row["worker_hash"] is not None,
+            "workload": WORKLOAD,
+            "max_session_seconds": MAX_SESSION_SECONDS,
+        }

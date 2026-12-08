@@ -1,12 +1,13 @@
 # CURRENT_STATUS.md — Canonical Project Status (TEAM HIND — RUDRA)
 
-- **Last Updated:** 2026-12-07
+- **Last Updated:** 2026-12-08
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
 - **Active Scope:** Phase 05.1 (Distributed Correctness, Physical Network and Web V2) — `READY FOR FOUNDER REVIEW` for local work. Physical gates remain `BLOCKED` pending the overlay, verified endpoints and cross-host authority.
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)
 - **Phase 05 Authorization:** `AUTHORIZED` for private physical shared training, local ARJUN Chat and RUDRA Studio. Physical Transformer training requires Phase 04.1 local correctness verification first.
+- **Phase 05.2 Authorization:** `AUTHORIZED` by the founder for RUDRA Connect onboarding and the lightweight shared training pilot. Private HTTPS exposure has a separate founder approval gate.
 - **Phase 06+ Authorization:** `NOT AUTHORIZED`
 
 ## Historical Phase 01 baseline

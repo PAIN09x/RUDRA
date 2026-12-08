@@ -378,7 +378,7 @@ class Authority:
             _event(conn, "worker_revoked", worker=node)
 
     def contact(self, fence: Fence, node: str, token: str, action: str, payload: dict[str, Any],
-                *, staged: Path | None = None, peer: str | None = None) -> dict[str, Any]:
+                *, staged: Path | None = None, peer: str | None = None, remote: bool = False) -> dict[str, Any]:
         with self.session(write=True) as conn:
             _auth(conn, node, token, "worker")
             run = _fence(conn, fence)
@@ -405,12 +405,15 @@ class Authority:
             conn.execute("UPDATE workers SET last_seen = ? WHERE node = ?", (time.time(), node))
             if action == "disconnect":
                 conn.execute("UPDATE workers SET connected = 0 WHERE node = ?", (node,))
+                if remote:
+                    conn.execute("UPDATE jobs SET expiry=0 WHERE node=? AND epoch=? AND update_id IS NULL",
+                                 (node, run["epoch"]))
                 _event(conn, "worker_disconnected", worker=node)
                 return {}
             if action == "status":
                 return {"paused": bool(run["paused"]), "round": run["committed"], "epoch": run["epoch"]}
             if action == "claim":
-                return self._claim(conn, run, config, node, private=peer is not None)
+                return self._claim(conn, run, config, node, private=peer is not None or remote)
             if action in {"model", "submit", "tensor_model", "tensor_submit"}:
                 return self._work(conn, run, config, node, action, payload, staged)
             raise ValueError("Unsupported protocol operation")
