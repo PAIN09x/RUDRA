@@ -1,0 +1,194 @@
+{
+  "scope": "one machine, loopback",
+  "chromium": "158.0.8127.108",
+  "enrollment_ms": 3739.2208999999966,
+  "fragment_removed": true,
+  "native_download_verified": true,
+  "cancelled_fetch": true,
+  "pause_resume": true,
+  "closed_tab_disconnected": true,
+  "same_enrollment_test_reconnect": true,
+  "native": {
+    "exit": "finished",
+    "receipts": [
+      "Round 1: 8192 samples acknowledged. CPU 94.60 ms.",
+      "Round 2: 12288 samples acknowledged. CPU 52.46 ms.",
+      "Round 3: 6144 samples acknowledged. CPU 39.29 ms.",
+      "Round 4: 8192 samples acknowledged. CPU 14.18 ms.",
+      "Round 5: 12288 samples acknowledged. CPU 27.29 ms."
+    ],
+    "seconds": 8.837508600001456,
+    "rss_bytes": 19816448
+  },
+  "ledger": {
+    "rounds": 5,
+    "updates": 10,
+    "samples": 76801,
+    "per_update": [
+      {
+        "round": 1,
+        "slot": 0,
+        "count": 8192,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 94.6031
+      },
+      {
+        "round": 1,
+        "slot": 1,
+        "count": 8192,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 6.2
+      },
+      {
+        "round": 2,
+        "slot": 0,
+        "count": 12288,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 52.4637
+      },
+      {
+        "round": 2,
+        "slot": 1,
+        "count": 6144,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 4.5
+      },
+      {
+        "round": 3,
+        "slot": 0,
+        "count": 6144,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 39.2898
+      },
+      {
+        "round": 3,
+        "slot": 1,
+        "count": 1025,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 0.2
+      },
+      {
+        "round": 4,
+        "slot": 0,
+        "count": 8192,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 14.1804
+      },
+      {
+        "round": 4,
+        "slot": 1,
+        "count": 8192,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 1.9
+      },
+      {
+        "round": 5,
+        "slot": 0,
+        "count": 12288,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 27.2913
+      },
+      {
+        "round": 5,
+        "slot": 1,
+        "count": 6144,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 0.8
+      }
+    ],
+    "aggregate_gradient_max_abs_diff": 2.7755575615628914e-17,
+    "parameter_max_abs_diff": 0,
+    "checkpoint_sha256": "aefad1cb83813241ecffe0ba1d268255166656b0518af245601b0ef9a969e8cb",
+    "json_payload_bytes": {
+      "request_bytes": 7376,
+      "response_bytes": 13412
+    },
+    "events": {
+      "coordinator_online": 1,
+      "job_assigned": 13,
+      "lease_reissued": 3,
+      "worker_disconnected": 5,
+      "worker_registered": 5
+    }
+  },
+  "gpu": {
+    "adapter": {
+      "vendor": "intel",
+      "architecture": "gen-12lp",
+      "device": "",
+      "fallback": false,
+      "features": [
+        "bgra8unorm-storage",
+        "clip-distances",
+        "core-features-and-limits",
+        "depth-clip-control",
+        "depth32float-stencil8",
+        "dual-source-blending",
+        "float32-blendable",
+        "float32-filterable",
+        "indirect-first-instance",
+        "primitive-index",
+        "rg11b10ufloat-renderable",
+        "shader-f16",
+        "subgroup-size-control",
+        "subgroups",
+        "texture-component-swizzle",
+        "texture-compression-bc",
+        "texture-compression-bc-sliced-3d",
+        "texture-compression-unaligned",
+        "texture-formats-tier1",
+        "texture-formats-tier2",
+        "timestamp-query"
+      ],
+      "limits": {
+        "maxBufferSize": 2147483648,
+        "maxComputeWorkgroupSizeX": 1024,
+        "maxStorageBufferBindingSize": 2147483644
+      }
+    },
+    "experiment": {
+      "backend": "WebGPU FP32",
+      "samples": 8192,
+      "result": [
+        -1789.232587194594,
+        982.0036193169653,
+        640.8925437583167
+      ],
+      "expected": [
+        -1789.2326165771483,
+        982.0036718749999,
+        640.8925675262451
+      ],
+      "errors": [
+        0.000029382554203039035,
+        0.000052558034553840116,
+        0.000023767928382767423
+      ],
+      "tolerances": [
+        0.0035784652331542965,
+        0.0019640073437499996,
+        0.0012817851350524902
+      ],
+      "cpuMs": 127.89999997615814,
+      "gpuMs": 0.065536,
+      "dispatchMs": 1.5,
+      "uploadMs": 34.19999998807907,
+      "downloadMs": 34.30000001192093,
+      "bufferBytes": 262196,
+      "fallbackAdapter": false,
+      "pass": true
+    },
+    "ui": "Passed · queue 8.00 ms · upload 44.20 ms · readback 72.20 ms · max error 5.26e-5 · allocated buffers 262,196 bytes.",
+    "deviceLoss": "WebGPU device lost (destroyed). CPU remains available."
+  }
+}

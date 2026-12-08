@@ -37,6 +37,12 @@ The browser and Windows launcher use platform trust and hostname validation. The
 
 The scheduling target controls the time spent waiting between assignments. Actual hardware utilization depends on the device and OS. Windows compute is single threaded and pauses under 256 MiB available RAM. Browser training runs in one Web Worker, with a maximum assignment of 16,384 generated samples. Session duration is 30 to 240 seconds and can be narrowed by the invitation. Each request has a four to five second client timeout, with a separate 15-second heartbeat deadline. No service worker starts or carries computation across a page close.
 
+## Physical acceptance run
+
+Use fresh run names for the native, browser CPU, and mixed runs. Keep the founder's worker on the local route, and assign the approved peer the remote route. Create distinct invitations for the two slots and obtain both participants' consent. For browser WebGPU, run the comparison on the peer before or after training and record the adapter, capability limits and output it reports.
+
+For each training run, record the two participating device labels, five committed rounds, sample counts, accepted update identities, checkpoint hash, and measured payload bytes. Pause a live worker, check that scheduling stops for that device, and resume the same approved enrollment. Verify the final parameters and each accepted update using the Python reference. The local ledger verification script can read the completed run using `.\.venv\Scripts\python.exe scripts/verify_rudra_connect.py ledger runs/<pilot-run>`. Share the resulting evidence with personal device and network information removed.
+
 ## Protocol and authority
 
 | Boundary | Version 1 |
