@@ -1,0 +1,567 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-08",
+  "team": "TEAM HIND",
+  "platform": "RUDRA",
+  "phase": "05.3",
+  "status": "READY FOR FOUNDER REVIEW",
+  "git": {
+    "base": "af97764",
+    "verified_implementation": "f216734",
+    "private": true,
+    "branch": "feature/phase-05-3-rudra-own-network"
+  },
+  "gates": {
+    "local_https_gateway": "PASS",
+    "browser_native_mixed_training_same_workstation": "PASS",
+    "dynamic_fp64_rounds": "PASS",
+    "local_arjun_cuda_fork_and_resume": "PASS",
+    "remote_invitation": "BLOCKED",
+    "physical_two_pc_training": "BLOCKED",
+    "physical_transformer_training": "GATED",
+    "physical_host_authority": "UNVERIFIED",
+    "original_705k_fp32_pooled_reference_tolerance": "FAILED"
+  },
+  "preflight": {
+    "active_interface": "Wi-Fi",
+    "outbound_ipv4_https": true,
+    "local_ipv4_private": true,
+    "routable_ipv6_on_active_interface": false,
+    "lan_router_icmp": true,
+    "public_ipv4_ingress": "UNVERIFIED",
+    "carrier_nat": "UNVERIFIED",
+    "approved_external_gateway": "NOT AVAILABLE",
+    "consenting_second_computer": "NOT AVAILABLE",
+    "minimum_requirement": "Approved reachable host on TCP 443 with DNS and a browser-trusted certificate, plus a consenting second computer."
+  },
+  "caddy": {
+    "scope": "one machine, loopback only",
+    "version": "2.11.9",
+    "deployment_file": "deployment/phase05_3/Caddyfile",
+    "trusted_tls": true,
+    "participant_route": 200,
+    "relayed_coordinator_info": 200,
+    "studio_route": 404,
+    "unauthenticated_relay": 403
+  },
+  "gateway_browser_native": {
+    "scope": "one machine, HTTPS gateway and outbound coordinator link",
+    "chromium": "158.0.8127.108",
+    "enrollment_ms": 3842.7353999999996,
+    "fragment_removed": true,
+    "native_download_verified": true,
+    "cancelled_fetch": true,
+    "pause_resume": true,
+    "closed_tab_disconnected": true,
+    "same_enrollment_test_reconnect": true,
+    "renamed_device": true,
+    "gateway_controls": true,
+    "contribution": [
+      {
+        "label": "Browser QA device",
+        "device_id": "bf078e9fcf0739f7b8c386e3",
+        "contribution": {
+          "assigned": 6,
+          "accepted": 5,
+          "pending": 0,
+          "committed": 5,
+          "samples": 29697,
+          "compute_ms_reported": 9.700000000000001,
+          "daily": {
+            "2026-12-08": 29697
+          },
+          "by_round": {
+            "1": 8192,
+            "2": 6144,
+            "3": 1025,
+            "4": 8192,
+            "5": 6144
+          },
+          "accepted_by_round": {
+            "1": 1,
+            "2": 1,
+            "3": 1,
+            "4": 1,
+            "5": 1
+          }
+        },
+        "hardware": {
+          "logical_cpus": 8,
+          "rtt_ms": 126,
+          "source": "browser-reported"
+        }
+      },
+      {
+        "label": "Native research worker",
+        "device_id": "a4deb5e35be4757396188e47",
+        "contribution": {
+          "assigned": 5,
+          "accepted": 5,
+          "pending": 0,
+          "committed": 5,
+          "samples": 47104,
+          "compute_ms_reported": 49.0699,
+          "daily": {
+            "2026-12-08": 47104
+          },
+          "by_round": {
+            "1": 8192,
+            "2": 12288,
+            "3": 6144,
+            "4": 8192,
+            "5": 12288
+          },
+          "accepted_by_round": {
+            "1": 1,
+            "2": 1,
+            "3": 1,
+            "4": 1,
+            "5": 1
+          }
+        },
+        "hardware": {
+          "cpu_model": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+          "cpu_percent": 94,
+          "gpu_model": "NVIDIA GeForce GTX 1650",
+          "gpu_percent": 24,
+          "gpu_temperature_c": 60,
+          "logical_cpus": 8,
+          "ram_available_mib": 638,
+          "ram_total_mib": 7975,
+          "rtt_ms": 78,
+          "source": "native-reported",
+          "vram_available_mib": 3818,
+          "vram_total_mib": 4096,
+          "vram_used_mib": 121
+        }
+      }
+    ],
+    "native": {
+      "exit": "finished",
+      "receipts": [
+        "Round 1: 8192 samples acknowledged. CPU 8.69 ms.",
+        "Round 2: 12288 samples acknowledged. CPU 12.76 ms.",
+        "Round 3: 6144 samples acknowledged. CPU 8.69 ms.",
+        "Round 3 committed by the coordinator.",
+        "Round 4: 8192 samples acknowledged. CPU 8.34 ms.",
+        "Round 5: 12288 samples acknowledged. CPU 10.59 ms."
+      ],
+      "seconds": 4.41283369998564,
+      "rss_bytes": 32321536
+    },
+    "ledger": {
+      "rounds": 5,
+      "updates": 10,
+      "samples": 76801,
+      "per_update": [
+        {
+          "round": 1,
+          "slot": 0,
+          "count": 8192,
+          "gradient_max_abs_diff": 0,
+          "loss_abs_diff": 0,
+          "compute_ms": 8.6878
+        },
+        {
+          "round": 1,
+          "slot": 1,
+          "count": 8192,
+          "gradient_max_abs_diff": 0,
+          "loss_abs_diff": 0,
+          "compute_ms": 4.2
+        },
+        {
+          "round": 2,
+          "slot": 0,
+          "count": 12288,
+          "gradient_max_abs_diff": 0,
+          "loss_abs_diff": 0,
+          "compute_ms": 12.7608
+        },
+        {
+          "round": 2,
+          "slot": 1,
+          "count": 6144,
+          "gradient_max_abs_diff": 0,
+          "loss_abs_diff": 0,
+          "compute_ms": 4.7
+        },
+        {
+          "round": 3,
+          "slot": 0,
+          "count": 6144,
+          "gradient_max_abs_diff": 0,
+          "loss_abs_diff": 0,
+          "compute_ms": 8.69
+        },
+        {
+          "round": 3,
+          "slot": 1,
+          "count": 1025,
+          "gradient_max_abs_diff": 0,
+          "loss_abs_diff": 0,
+          "compute_ms": 0.2
+        },
+        {
+          "round": 4,
+          "slot": 0,
+          "count": 8192,
+          "gradient_max_abs_diff": 0,
+          "loss_abs_diff": 0,
+          "compute_ms": 8.3424
+        },
+        {
+          "round": 4,
+          "slot": 1,
+          "count": 8192,
+          "gradient_max_abs_diff": 0,
+          "loss_abs_diff": 0,
+          "compute_ms": 0.3
+        },
+        {
+          "round": 5,
+          "slot": 0,
+          "count": 12288,
+          "gradient_max_abs_diff": 0,
+          "loss_abs_diff": 0,
+          "compute_ms": 10.5889
+        },
+        {
+          "round": 5,
+          "slot": 1,
+          "count": 6144,
+          "gradient_max_abs_diff": 0,
+          "loss_abs_diff": 0,
+          "compute_ms": 0.3
+        }
+      ],
+      "aggregate_gradient_max_abs_diff": 2.7755575615628914e-17,
+      "parameter_max_abs_diff": 0,
+      "checkpoint_sha256": "0d4b4cf021d59e97425596a751f054770e985569344a4387a60408b46a183b4b",
+      "json_payload_bytes": {
+        "request_bytes": 8924,
+        "response_bytes": 13136
+      },
+      "events": {
+        "coordinator_online": 1,
+        "job_assigned": 11,
+        "lease_reissued": 1,
+        "worker_disconnected": 5,
+        "worker_registered": 5
+      }
+    },
+    "gpu": {
+      "adapter": {
+        "vendor": "intel",
+        "architecture": "gen-12lp",
+        "device": "",
+        "fallback": false,
+        "features": [
+          "bgra8unorm-storage",
+          "clip-distances",
+          "core-features-and-limits",
+          "depth-clip-control",
+          "depth32float-stencil8",
+          "dual-source-blending",
+          "float32-blendable",
+          "float32-filterable",
+          "indirect-first-instance",
+          "primitive-index",
+          "rg11b10ufloat-renderable",
+          "shader-f16",
+          "subgroup-size-control",
+          "subgroups",
+          "texture-component-swizzle",
+          "texture-compression-bc",
+          "texture-compression-bc-sliced-3d",
+          "texture-compression-unaligned",
+          "texture-formats-tier1",
+          "texture-formats-tier2",
+          "timestamp-query"
+        ],
+        "limits": {
+          "maxBufferSize": 2147483648,
+          "maxComputeWorkgroupSizeX": 1024,
+          "maxStorageBufferBindingSize": 2147483644
+        }
+      },
+      "experiment": {
+        "backend": "WebGPU FP32",
+        "samples": 8192,
+        "result": [
+          -1789.232587194594,
+          982.0036193169653,
+          640.8925437583167
+        ],
+        "expected": [
+          -1789.2326165771483,
+          982.0036718749999,
+          640.8925675262451
+        ],
+        "errors": [
+          2.9382554203039035e-05,
+          5.2558034553840116e-05,
+          2.3767928382767423e-05
+        ],
+        "tolerances": [
+          0.0035784652331542965,
+          0.0019640073437499996,
+          0.0012817851350524902
+        ],
+        "cpuMs": 3.5,
+        "gpuMs": 0.065536,
+        "dispatchMs": 2.199999988079071,
+        "uploadMs": 2.199999988079071,
+        "downloadMs": 30,
+        "bufferBytes": 262196,
+        "fallbackAdapter": false,
+        "pass": true
+      },
+      "ui": "Passed \u00b7 GPU 0.066 ms \u00b7 upload 6.70 ms \u00b7 readback 51.00 ms \u00b7 max error 5.26e-5 \u00b7 allocated buffers 262,196 bytes.",
+      "deviceLoss": "WebGPU device lost (destroyed). CPU remains available."
+    }
+  },
+  "windows_launcher": {
+    "unsigned": true,
+    "embedded_runtime_self_test": "PASS",
+    "sha256": "e5241ab2ae352f9479eb80cb746d7bc0e6330f2df3333941036dad18fc14c500"
+  },
+  "local_arjun": {
+    "run": "studio_6ec72eee1382",
+    "preflight": {
+      "cpu_percent": 70.4,
+      "logical_cpus": 8,
+      "ram_available_mib": 861.5234375,
+      "ram_total_mib": 7975.3046875,
+      "server_rss_mib": 24.140625,
+      "tree_rss_mib": 24.140625,
+      "gpu": {
+        "source": "nvml",
+        "device_count": 1,
+        "name": "NVIDIA GeForce GTX 1650",
+        "driver_version": "610.47",
+        "vram_total_mb": 4096.0,
+        "vram_used_mb": 331.4,
+        "vram_free_mb": 3764.6,
+        "temperature_c": 55.0,
+        "utilization_percent": 1.0,
+        "compute_capability": "7.5"
+      }
+    },
+    "stopped": {
+      "status": "INTERRUPTED",
+      "device_used": "cuda",
+      "parameter_count": 705408,
+      "steps_completed": 19,
+      "valid_tokens_processed": 2145,
+      "final_train_loss": 5.700796,
+      "final_val": {
+        "loss": 5.5310826262166675,
+        "valid_tokens": 121,
+        "perplexity": 252.41703645165728
+      },
+      "tokens_per_sec": 125.6,
+      "peak_vram_allocated_mb": 77.525,
+      "peak_process_rss_mb": 1256.12,
+      "last_checkpoint_generation": "step_000019",
+      "resumed_from_generation": "step_000018",
+      "preflight_available_ram_mb": 863.5,
+      "preflight_available_vram_mb": 3299.3
+    },
+    "resumed": {
+      "status": "COMPLETED",
+      "device_used": "cuda",
+      "parameter_count": 705408,
+      "steps_completed": 22,
+      "valid_tokens_processed": 2474,
+      "final_train_loss": 5.244815,
+      "final_val": {
+        "loss": 5.487538424405185,
+        "valid_tokens": 121,
+        "perplexity": 241.66160578915847
+      },
+      "tokens_per_sec": 325.71,
+      "peak_vram_allocated_mb": 77.525,
+      "peak_process_rss_mb": 1270.01,
+      "last_checkpoint_generation": "step_000022",
+      "resumed_from_generation": "step_000019",
+      "preflight_available_ram_mb": 920.4,
+      "preflight_available_vram_mb": 3299.3
+    },
+    "source_files_unchanged": true,
+    "source_step": 18,
+    "history": [
+      {
+        "step": 19,
+        "train_loss": 5.700796,
+        "val_loss": 5.591801288699315,
+        "tokens_per_sec": 256.92,
+        "valid_tokens_processed": 2145,
+        "resources": {
+          "process_rss_mb": 1256.12,
+          "system_ram_available_mb": 315.0,
+          "system_ram_total_mb": 7975.3,
+          "system_ram_percent_used": 96.1,
+          "vram_free_mb": 3197.3,
+          "vram_total_mb": 4095.75,
+          "peak_vram_allocated_mb": 77.525,
+          "peak_vram_reserved_mb": 78.0,
+          "gpu_temperature_c": 57.0,
+          "gpu_utilization_percent": 19.0
+        }
+      },
+      {
+        "step": 20,
+        "train_loss": 5.649934,
+        "val_loss": 5.495367002881263,
+        "tokens_per_sec": 197.84,
+        "valid_tokens_processed": 2249,
+        "resources": {
+          "process_rss_mb": 1260.87,
+          "system_ram_available_mb": 402.9,
+          "system_ram_total_mb": 7975.3,
+          "system_ram_percent_used": 94.9,
+          "vram_free_mb": 3197.3,
+          "vram_total_mb": 4095.75,
+          "peak_vram_allocated_mb": 77.525,
+          "peak_vram_reserved_mb": 78.0,
+          "gpu_temperature_c": 58.0,
+          "gpu_utilization_percent": 19.0
+        }
+      },
+      {
+        "step": 21,
+        "train_loss": 5.849937,
+        "val_loss": 5.495367002881263,
+        "tokens_per_sec": 337.93,
+        "valid_tokens_processed": 2366,
+        "resources": {
+          "process_rss_mb": 1261.43,
+          "system_ram_available_mb": 431.7,
+          "system_ram_total_mb": 7975.3,
+          "system_ram_percent_used": 94.6,
+          "vram_free_mb": 3197.3,
+          "vram_total_mb": 4095.75,
+          "peak_vram_allocated_mb": 77.525,
+          "peak_vram_reserved_mb": 78.0,
+          "gpu_temperature_c": 58.0,
+          "gpu_utilization_percent": 19.0
+        }
+      },
+      {
+        "step": 22,
+        "train_loss": 5.244815,
+        "val_loss": 5.487538424405185,
+        "tokens_per_sec": 440.06,
+        "valid_tokens_processed": 2474,
+        "resources": {
+          "process_rss_mb": 1261.53,
+          "system_ram_available_mb": 437.4,
+          "system_ram_total_mb": 7975.3,
+          "system_ram_percent_used": 94.5,
+          "vram_free_mb": 3197.3,
+          "vram_total_mb": 4095.75,
+          "peak_vram_allocated_mb": 77.525,
+          "peak_vram_reserved_mb": 78.0,
+          "gpu_temperature_c": 58.0,
+          "gpu_utilization_percent": 19.0
+        }
+      }
+    ],
+    "recorded_utc_epoch": 1796736095.5357294,
+    "new_valid_token_exposures": 457,
+    "checkpoint_manifest_sha256": "22ea620dbe3a1fc9097b8247f1845bb3f3596b1f92ec488ded9b9b244ad672fc"
+  },
+  "screenshots_sha256": {
+    "screenshots/browser-completed.png": "50cd9a98e06f2c9f7dfa9f36939c62ec15a9b3d0b96739760c91636d80c0459a",
+    "screenshots/browser-mobile.png": "f8ac54f4b5fea334f76c7cd9608ebaa395c940de6111fc442b639f275fc01901",
+    "screenshots/browser-pending.png": "524a79f09050f3821b19cebf3d1b03e7c29ca579c0733cc6bbd7c25021d77f91",
+    "screenshots/browser-webgpu.png": "a6c58d38e9a9c2109cd245faba9b687c1bad3d11f5daa88671354e02580e960e",
+    "screenshots/local-arjun-training.png": "701923cebb8887c8adc7831bde5f59ae29b5871fe0ed39383fcbc2172a0513e5",
+    "screenshots/native-onboarding.png": "457e7519b8725a48e31bdec87fb33df0ddbf829a791671a331851ce331d1853c",
+    "screenshots/network-compute.png": "52b051a67414c28b5ae019911530d94bdf6027b6ce53e26628329ecf4720106c"
+  },
+  "test_summary": {
+    "first_full_windows": {
+      "passed": 161,
+      "failures": 0,
+      "seconds": 386.66
+    },
+    "second_full_windows": {
+      "tests": 162,
+      "failures": 5,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 157,
+      "seconds": 366.21,
+      "resource_failures": [
+        {
+          "case": "test_cpu_deterministic_resume_exact",
+          "reason": "resource_floor",
+          "available_mib": 252.5,
+          "required_mib": 256
+        },
+        {
+          "case": "test_cpu_stochastic_dropout_resume_exact",
+          "reason": "resource_floor",
+          "available_mib": 230.4,
+          "required_mib": 256
+        },
+        {
+          "case": "test_cuda_deterministic_resume_equivalence",
+          "reason": "resource_floor",
+          "available_mib": 230.7,
+          "required_mib": 256
+        },
+        {
+          "case": "test_cli_phase01_e2e_and_offline_html_report",
+          "reason": "resource_floor",
+          "available_mib": 253.5,
+          "required_mib": 256
+        },
+        {
+          "case": "test_decoder_cli_fresh_process_resume[cuda]",
+          "reason": "corpus_memory_floor"
+        }
+      ],
+      "fresh_process_case_seconds": {
+        "test_fresh_process_cpu_dropout": 38.404,
+        "test_fresh_process_cuda_dropout": 57.119,
+        "test_decoder_cli_fresh_process_resume[cpu]": 94.553,
+        "test_decoder_cli_fresh_process_resume[cuda]": 24.663
+      }
+    },
+    "isolated_windows_phase01_retry": {
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 5,
+      "seconds": 45.593
+    },
+    "isolated_windows_phase04_cuda_retry": {
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 1,
+      "seconds": 56.717,
+      "case_seconds": 53.723
+    },
+    "final_connect_tests_passed": 13,
+    "ruff": "PASS",
+    "pip_check": "PASS",
+    "javascript_syntax": "PASS",
+    "studio_http": {
+      "round_limit": 7,
+      "scheduler_version": 2,
+      "stale_resume_http_status": 400,
+      "checkpoint_step": 22
+    },
+    "private_cpu_ci": {
+      "passed": 158,
+      "deselected": 4,
+      "url": "https://github.com/PAIN09x/RUDRA/actions/runs/48072336981"
+    }
+  }
+}

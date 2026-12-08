@@ -576,12 +576,15 @@ def main() -> None:
     parser.add_argument("--studio", action="store_true")
     parser.add_argument("--connect-run", help="Dedicated run directory name under runs/")
     parser.add_argument("--connect-port", type=int, default=18766)
+    parser.add_argument("--connect-rounds", type=int, default=5, help="Committed round limit for the dedicated FP64 run")
     parser.add_argument("--connect-peer", help="Verified peer host name for approved Tailscale Serve")
     parser.add_argument("--connect-gateway", help="Approved HTTPS origin for the outbound RUDRA Gateway link")
     parser.add_argument("--connect-dynamic", action="store_true", help="Allow solo and mixed FP64 rounds")
     parser.add_argument("--connect-package", type=Path, help="Verified Windows Connect launcher and sibling manifest")
     parser.add_argument("--connect-inviter", default="TEAM HIND")
     args = parser.parse_args()
+    if not 1 <= args.connect_rounds <= 120:
+        parser.error("Connect rounds must be between 1 and 120.")
     state = Workspace(args.project_root, args.state_root)
     control = state.directory / "control.secret"
     from indian_ai_lab.phase04_cli import run_writer
@@ -606,7 +609,7 @@ def main() -> None:
                 gate = GatewayLink(args.connect_gateway, os.environ.get("RUDRA_GATEWAY_KEY", ""), run_name)
             package = NativePackage.load(args.connect_package) if args.connect_package else None
             connect = stack.enter_context(WorkerServer(args.connect_port, gate))
-            connect.pilot = Pilot(root, connect.server_port, package=package,
+            connect.pilot = Pilot(root, connect.server_port, args.connect_rounds, package=package,
                                   inviter=label(args.connect_inviter, 48), dynamic=args.connect_dynamic)
             server.connect = connect
             stack.callback(connect.pilot.close)

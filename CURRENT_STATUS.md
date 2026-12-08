@@ -2,12 +2,13 @@
 
 - **Last Updated:** 2026-12-08
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Active Scope:** Phase 05.3 (RUDRA own network and live compute) — `AUTHORIZED` by the founder on 2026-12-08. Physical verification requires an approved reachable gateway and a consenting second computer.
+- **Active Scope:** Phase 05.3 (RUDRA own network and live compute) — `READY FOR FOUNDER REVIEW` for the local implementation. Remote invitation and physical two-PC verification remain `BLOCKED`.
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)
 - **Phase 05 Authorization:** `AUTHORIZED` for private physical shared training, local ARJUN Chat and RUDRA Studio. Physical Transformer training requires Phase 04.1 local correctness verification first.
 - **Phase 05.2 Authorization:** `AUTHORIZED` by the founder for RUDRA Connect onboarding and the lightweight shared training pilot. Private HTTPS exposure has a separate founder approval gate.
+- **Phase 05.3 Authorization:** `AUTHORIZED` by the founder on 2026-12-08 for the outbound gateway, enrollment, live compute monitoring and a bounded local ARJUN experiment. External gateway exposure still requires the approved infrastructure.
 - **Phase 06+ Authorization:** `NOT AUTHORIZED`
 
 ## Historical Phase 01 baseline
@@ -69,6 +70,12 @@
 - Ten local Connect tests passed. The private CPU source CI passed 155 tests. Three Windows fresh-process cases timed out in the first run. The Phase 01 CUDA case passed in isolation, and the Phase 04 CPU and CUDA cases passed with a diagnostic subprocess deadline of 180 seconds. [Private source CI](https://github.com/PAIN09x/RUDRA/actions/runs/48062794232).
 - Both recorded overlay addresses were confirmed. The second device was offline during verification and the effective tailnet policy was broader than the approved route. No training ran on the second PC.
 
+## Phase 05.3 handoff
+
+- RUDRA Gateway works over HTTPS with an outbound run-bound coordinator link. Studio remains on loopback. Chromium and a Windows native worker process committed five rounds, ten updates and 76,801 samples on one workstation through the gateway. Final parameters matched the Python reference. Dynamic FP64 tests verified solo scheduling, joining and retry at safe round boundaries without changing the batch ranges.
+- The 705,408-parameter CUDA ARJUN fork stopped safely at step 19 and resumed to step 22. It processed 457 new valid-token exposures. Its final training and validation losses were 5.244815 and 5.487538. The source generation hashes matched before and after the experiment.
+- The local Windows suite first passed 161 tests. A later sweep passed 157 and encountered five existing integration cases stopped by their memory floors. All five passed on isolated retries at the original deadlines. The private source CPU CI passed 158 tests. [Phase 05.3 report](reports/phase05_3/PHASE_05_3_FINAL_REPORT.md) · [Setup](documentation/PHASE_05_3_RUDRA_OWN_NETWORK.md)
+
 ## Next gate
 
-- Review Phase 05.2 local evidence, verify the restricted private HTTPS route, and complete the consented physical two-PC pilot. Phase 05.1 numerical review remains open. Physical Transformer training, physical handoff, and Phase 06 and later remain gated.
+- Review Phase 05.3. A real remote invitation requires a founder-approved externally reachable HTTPS gateway and a consenting second PC. The original 705K FP32 pooled-reference tolerance, physical Transformer training, durable physical handoff, and Phase 06 and later remain gated.

@@ -401,12 +401,17 @@ async function telemetryPanel(content, selected) {
         chart("Training process RAM", run.history.map((row) => row.resources?.process_rss_mb), "MiB"),
         chart("Training process peak allocated VRAM", run.history.map((row) => row.resources?.peak_vram_allocated_mb), "MiB"));
       if (run.checkpoint) {
-        panel.append(action("Resume verified checkpoint", () => studioAction(async () => {
+        const resume = action("Resume verified checkpoint", () => studioAction(async () => {
           const settings = $("training-form").elements;
+          const target = settings.namedItem("steps");
+          if (target.valueAsNumber <= run.checkpoint_step) target.value = String(run.checkpoint_step + 1);
           await api("/api/training/start", {resume: run.id, model: settings.namedItem("model").value,
-            device: settings.namedItem("device").value, steps: settings.namedItem("steps").valueAsNumber});
-          status("studio-status", "Resume requested.");
-        })));
+            device: settings.namedItem("device").value, steps: target.valueAsNumber});
+          status("studio-status", `Resume requested through step ${target.value}.`);
+        }));
+        resume.disabled = run.checkpoint_step >= run.max_steps;
+        panel.append(resume);
+        if (resume.disabled) panel.append(node("p", "This run reached its configured optimizer step limit."));
       }
       if (run.log) {
         const detail = node("details");

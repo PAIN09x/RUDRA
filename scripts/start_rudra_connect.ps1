@@ -5,6 +5,7 @@ param(
     [string]$Inviter = "TEAM HIND",
     [int]$StudioPort = 8765,
     [int]$WorkerPort = 18766,
+    [ValidateRange(1,120)][int]$Rounds = 5,
     [switch]$BrowserOnly,
     [switch]$FixedSlots
 )
@@ -13,7 +14,8 @@ $ErrorActionPreference = "Stop"
 $Project = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Python = Join-Path $Project ".venv\Scripts\python.exe"
 $Arguments = @("-m", "indian_ai_lab.web.server", "--project-root", $Project, "--studio", "--open-browser",
-    "--port", $StudioPort, "--connect-run", $Run, "--connect-port", $WorkerPort, "--connect-inviter", $Inviter)
+    "--port", $StudioPort, "--connect-run", $Run, "--connect-port", $WorkerPort, "--connect-inviter", $Inviter,
+    "--connect-rounds", $Rounds)
 
 if ($Peer) {
     $Arguments += @("--connect-peer", $Peer)

@@ -295,6 +295,14 @@ class Workspace:
             log = path / "output.log"
             command = [sys.executable, "-m", "indian_ai_lab.cli", "model"]
             if resume_id:
+                latest = self.root / "checkpoints" / "phase01" / run_id / "latest.json"
+                config = load_json_config(self.root / "runs" / run_id / "config.json")
+                try:
+                    step = load_json_config(latest).get("step")
+                except (OSError, ValueError):
+                    step = None  # The resume engine can recover without a valid latest pointer.
+                if steps > config["training"]["max_steps"] or (type(step) is int and steps <= step):
+                    raise ValueError("Choose an optimizer step after the current checkpoint and within this run's schedule.")
                 command.append("resume")
             else:
                 config, approved = self.configured(model_id)
@@ -401,6 +409,9 @@ class Workspace:
                         )}
                         history.append(recent)
             latest = self.root / "checkpoints" / "phase01" / path.name / "latest.json"
+            checkpoint = load_json_config(latest) if latest.is_file() else {}
+            config = root / "config.json"
+            max_steps = load_json_config(config)["training"]["max_steps"] if config.is_file() else None
             summary_path = root / "summary.json"
             summary = load_json_config(summary_path) if summary_path.is_file() else {}
             validation = self._validation_history(root / "events.jsonl")
@@ -413,9 +424,9 @@ class Workspace:
                 with output.open("rb") as stream:
                     stream.seek(max(0, output.stat().st_size - 4096))
                     log = stream.read(4096).decode("utf-8", "replace")
-            checkpoint = load_json_config(latest).get("latest_generation") if latest.is_file() else None
             results.append({"id": path.name, "metrics": recent, "history": history[-48:],
-                            "validation": validation[-48:], "checkpoint": checkpoint, "log": log})
+                            "validation": validation[-48:], "checkpoint": checkpoint.get("latest_generation"),
+                            "checkpoint_step": checkpoint.get("step"), "max_steps": max_steps, "log": log})
         return results
 
     @staticmethod
