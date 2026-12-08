@@ -13,6 +13,7 @@ import threading
 import time
 import webbrowser
 from collections import defaultdict, deque
+from contextlib import ExitStack
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,7 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from indian_ai_lab.hardware.memory_budget import ResourceBudgetExceeded
 from indian_ai_lab.utils.validation import atomic_write_json, get_project_root, load_json_config
-from indian_ai_lab.web.state import Workspace, bounded, key, prompt_context
+from indian_ai_lab.web.state import Workspace, bounded, key, label, prompt_context
 
 WEB_FILES = {"/": ("index.html", "text/html; charset=utf-8"),
              "/app.css": ("app.css", "text/css; charset=utf-8"),
@@ -51,6 +52,7 @@ class Server(ThreadingHTTPServer):
         self.bootstrap_enabled = bootstrap
         self.bootstrap: dict[str, tuple[str, float, bool]] = {}
         self.console_input = ""
+        self.connect = None
         self.slots = threading.BoundedSemaphore(12)
         super().__init__(("127.0.0.1", port), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
@@ -312,6 +314,14 @@ class Handler(BaseHTTPRequestHandler):
             value = state.models()
         elif path == "/api/studio":
             value = state.telemetry()
+        elif path == "/api/connect":
+            worker = self.server.connect
+            value = {"enabled": False} if worker is None else {
+                "enabled": True, **worker.pilot.snapshot(), "local_origin": worker.origin,
+                "remote_origin": worker.gate.origin if worker.gate else None,
+                "remote_ready": bool(worker.gate and worker.gate.ready(worker.origin)),
+                "peer_online": worker.gate.peer_online if worker.gate else None,
+            }
         elif path == "/api/cluster":
             value = {"cluster": None}
             cluster = self._cluster()
@@ -388,9 +398,30 @@ class Handler(BaseHTTPRequestHandler):
             result = {}
         elif path.startswith("/api/cluster/"):
             result = self._cluster_control(path.removeprefix("/api/cluster/"), data)
+        elif path.startswith("/api/connect/"):
+            result = self._connect_control(path.removeprefix("/api/connect/"), data)
         else:
             raise KeyError
         self._json(result)
+
+    def _connect_control(self, operation: str, data: dict) -> dict:
+        worker = self.server.connect
+        if worker is None:
+            raise KeyError
+        if operation == "create":
+            origin = worker.origin
+            if data.get("audience") == "peer":
+                if worker.gate is None or not worker.gate.ready(worker.origin):
+                    raise ValueError("The approved private HTTPS route is unavailable.")
+                origin = worker.gate.origin
+            if data.get("mode") == "native" and worker.pilot.package is None:
+                raise ValueError("Start Connect with a verified Windows worker package.")
+            with worker.pilot.lock:
+                identifier, secret = worker.pilot.invites.create(data)
+            return {"id": identifier, "link": f"{origin}/#invite={secret}"}
+        if operation in ("approve", "revoke") and set(data) == {"id"}:
+            return worker.pilot.change(data["id"], operation == "approve")
+        raise KeyError
 
     def _cluster(self) -> tuple | None:
         from indian_ai_lab.distributed.authority import Authority
@@ -522,13 +553,41 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--open-browser", action="store_true")
     parser.add_argument("--studio", action="store_true")
+    parser.add_argument("--connect-run", help="Dedicated run directory name under runs/")
+    parser.add_argument("--connect-port", type=int, default=18766)
+    parser.add_argument("--connect-peer", help="Verified peer host name for approved Tailscale Serve")
+    parser.add_argument("--connect-package", type=Path, help="Verified Windows Connect launcher and sibling manifest")
+    parser.add_argument("--connect-inviter", default="TEAM HIND")
     args = parser.parse_args()
     state = Workspace(args.project_root, args.state_root)
     control = state.directory / "control.secret"
     from indian_ai_lab.phase04_cli import run_writer
 
     bootstrap = args.open_browser and os.name == "nt" and sys.stdin.isatty()
-    with run_writer(state.directory / "service.lock"), Server(state, args.port, bootstrap=bootstrap) as server:
+    with ExitStack() as stack:
+        stack.enter_context(run_writer(state.directory / "service.lock"))
+        server = stack.enter_context(Server(state, args.port, bootstrap=bootstrap))
+        if args.connect_run:
+            from indian_ai_lab.connect.network import TailscaleIngress
+            from indian_ai_lab.connect.service import NativePackage, Pilot, WorkerServer
+            from indian_ai_lab.data_factory.config import identifier
+
+            run_name = identifier(args.connect_run)
+            root = bounded(state.root / "runs", state.root / "runs" / run_name)
+            stack.enter_context(run_writer(root.with_suffix(".connect.lock")))
+            gate = TailscaleIngress.discover(args.connect_peer) if args.connect_peer else None
+            package = NativePackage.load(args.connect_package) if args.connect_package else None
+            connect = stack.enter_context(WorkerServer(args.connect_port, gate))
+            connect.pilot = Pilot(root, connect.server_port, package=package, inviter=label(args.connect_inviter, 48))
+            server.connect = connect
+            stack.callback(connect.pilot.close)
+            thread = threading.Thread(target=connect.serve_forever, kwargs={"poll_interval": 0.25}, daemon=True)
+            thread.start()
+            stack.callback(thread.join)
+            stack.callback(connect.shutdown)
+            print(f"RUDRA Connect worker listener at {connect.origin}", flush=True)
+            if gate:
+                print(f"Approved private invitation origin {gate.origin}. Verify the Serve route before sharing.", flush=True)
         atomic_write_json(control, {"url": server.url, "token": server.control_secret, "pid": os.getpid()})
         print(f"ARJUN Chat and RUDRA Studio at {server.url}", flush=True)
         print(f"Local sign-in key: {server.login_secret}", flush=True)

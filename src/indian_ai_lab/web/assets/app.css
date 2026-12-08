@@ -118,3 +118,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); bor
   .composer { padding: .55rem; }
   .login { margin-inline: .8rem; }
 }
+.connect-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .8rem; margin-block: 1rem; }
+.connect-fields label { display: grid; gap: .35rem; align-content: start; }
+.connect-fields input, .connect-fields select { width: 100%; }
+.connect-fields + button + div { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .7rem; }
+.connect-fields + button + div input { flex: 1 1 16rem; min-width: 0; }

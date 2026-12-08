@@ -557,6 +557,111 @@ function workerPanel(content, data, hosts = false) {
   content.append(controls);
 }
 
+async function connectPanel(content) {
+  const data = await api("/api/connect");
+  if (tab !== "Connect") return;
+  const panel = card("Connect New Computer", data.enabled ? data.health : "Onboarding service is off");
+  content.append(panel);
+  if (!data.enabled) {
+    panel.append(node("p", "Start Studio with a Connect pilot run to create invitations."));
+    return;
+  }
+
+  const form = node("form");
+  const device = node("input");
+  device.required = true;
+  device.maxLength = 48;
+  device.placeholder = "e.g. Research laptop";
+  const selector = (options) => {
+    const select = node("select");
+    for (const [value, text] of options) {
+      const option = node("option", text);
+      option.value = value;
+      select.append(option);
+    }
+    return select;
+  };
+  const number = (min, max, value) => {
+    const input = node("input");
+    input.type = "number";
+    input.min = min;
+    input.max = max;
+    input.value = value;
+    input.required = true;
+    return input;
+  };
+  const audience = selector(data.remote_ready
+    ? [["peer", "Approved private peer"], ["local", "This computer"]]
+    : [["local", "This computer"]]);
+  const slot = selector([["worker_a", "Worker A"], ["worker_b", "Worker B"]]);
+  const mode = selector(data.native_package ? [["browser", "Browser"], ["native", "Windows launcher"]]
+    : [["browser", "Browser"]]);
+  const workload = selector([["linear_fp64", "Linear regression (FP64)"]]);
+  const expires = number(1, 60, 15);
+  const duty = number(10, 100, 25);
+  const seconds = number(30, 240, 120);
+  const inputs = node("div");
+  inputs.className = "connect-fields";
+  for (const [name, input] of [["Device name", device], ["Access route", audience], ["Training slot", slot],
+    ["Compute mode", mode], ["Permitted workload", workload], ["Link expires in minutes", expires],
+    ["Maximum scheduling target (%)", duty], ["Maximum session (seconds)", seconds]]) {
+    const label = node("label", name);
+    label.append(input);
+    inputs.append(label);
+  }
+  const create = node("button", "Create invitation");
+  create.type = "submit";
+  const share = node("div");
+  form.append(inputs, create, share);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    studioAction(async () => {
+      const result = await api("/api/connect/create", {node: slot.value, label: device.value.trim(),
+        mode: mode.value, audience: audience.value, workload: workload.value,
+        expires: Number(expires.value) * 60, duty: Number(duty.value), seconds: Number(seconds.value)});
+      const link = node("input");
+      link.readOnly = true;
+      link.value = result.link;
+      link.setAttribute("aria-label", "One-time invitation link");
+      share.replaceChildren(link, action("Copy invitation link", () => studioAction(async () => {
+        await navigator.clipboard.writeText(result.link);
+        status("studio-status", "Invitation copied.");
+      })));
+      await refreshDevices();
+    });
+  });
+  const diagnostics = node("p");
+  const list = node("div");
+  async function refreshDevices() {
+    const snapshot = await api("/api/connect");
+    diagnostics.textContent = `Round ${snapshot.round}/${snapshot.rounds} · Epoch ${snapshot.epoch} · ${snapshot.bytes} training JSON bytes · ${snapshot.health}`;
+    list.replaceChildren();
+    for (const row of snapshot.devices) {
+      const item = card(row.label, row.connected ? "Connected" : row.status);
+      item.append(node("p", `${row.node} · ${row.mode} · ${row.audience} · ${row.duty}% scheduling target · ${row.seconds}s max`));
+      if (row.status === "pending") item.append(action("Approve device", () => change("approve", row.id)));
+      if (["issued", "pending", "approved"].includes(row.status)) {
+        item.append(action("Revoke", () => {
+          if (confirm("Revoke this invitation and disconnect the device?")) change("revoke", row.id);
+        }));
+      }
+      list.append(item);
+    }
+  }
+  function change(operation, id) {
+    studioAction(async () => {
+      await api("/api/connect/" + operation, {id});
+      share.replaceChildren();
+      await refreshDevices();
+    });
+  }
+  panel.append(node("p", data.remote_ready
+    ? "Private HTTPS is configured. Confirm the approved peer can open the worker page."
+    : "This worker page is reachable on this computer. Configure private HTTPS for a friend."),
+    form, diagnostics, action("Refresh devices", () => studioAction(refreshDevices)), list);
+  await refreshDevices();
+}
+
 async function renderStudio() {
   clearInterval(refresh);
   const selected = tab;
@@ -584,6 +689,8 @@ async function renderStudio() {
   } else if (selected === "Workers" || selected === "Hosts") {
     const network = await api("/api/cluster");
     if (tab === selected) workerPanel(content, network, selected === "Hosts");
+  } else if (selected === "Connect") {
+    await connectPanel(content);
   } else if (selected === "Settings") {
     content.append(card("Local access", "Loopback only", "Sign out from the header to end the current session."),
       card("Display", document.documentElement.dataset.theme === "dark" ? "Dark mode" : "Light mode"));
