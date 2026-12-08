@@ -75,7 +75,11 @@ class TailscaleIngress:
         snapshot = json.loads(subprocess.check_output([_tailscale(), "status", "--json"], timeout=8))
         if snapshot.get("BackendState") != "Running":
             raise RuntimeError("The founder overlay must be running.")
-        peers = [item for item in (snapshot.get("Peer") or {}).values() if item["HostName"] == peer_name]
+        approved_name = peer_name.strip().casefold()
+        peers = [
+            item for item in (snapshot.get("Peer") or {}).values()
+            if approved_name in (item["HostName"].casefold(), item["DNSName"].partition(".")[0].casefold())
+        ]
         if len(peers) != 1:
             raise ValueError("Use the unique approved peer device name shown in Tailscale status.")
         machine, friend = snapshot["Self"], peers[0]

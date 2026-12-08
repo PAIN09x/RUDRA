@@ -224,6 +224,25 @@ def test_serve_status_only_accepts_the_private_worker_route(monkeypatch):
     assert not gate.ready(backend)
 
 
+def test_tailscale_discovery_matches_the_cli_device_name(monkeypatch):
+    snapshot = {
+        "BackendState": "Running",
+        "Self": {"DNSName": "Founder.Example.ts.net.", "TailscaleIPs": ["100.64.0.1"]},
+        "Peer": {"known": {"HostName": "WINDOWS-RESEARCH", "DNSName": "research.example.ts.net.",
+                           "Online": False, "TailscaleIPs": ["100.64.0.2"], "UserID": 2}},
+        "User": {"2": {"LoginName": "approved@example.net"}},
+    }
+    monkeypatch.setattr("indian_ai_lab.connect.network._tailscale", lambda: "tailscale")
+    monkeypatch.setattr(subprocess, "check_output", lambda *args, **kwargs: json.dumps(snapshot).encode())
+    gate = TailscaleIngress.discover("research")
+    assert gate == TailscaleIngress.discover("windows-research")
+    assert gate.origin == "https://founder.example.ts.net"
+    assert gate.peer == "100.64.0.2"
+    assert not gate.peer_online
+    with pytest.raises(ValueError, match="unique"):
+        TailscaleIngress.discover("someone-else")
+
+
 def test_native_tls_identity_reuses_public_ca_fixture(pilot, tmp_path):
     import importlib.util
 
