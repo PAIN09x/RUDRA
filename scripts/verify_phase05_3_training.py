@@ -10,6 +10,14 @@ from indian_ai_lab.utils.validation import atomic_write_json
 from indian_ai_lab.web.state import Workspace
 
 
+def checkpoint_hashes(root: Path) -> dict[str, str]:
+    hashes = {}
+    for file in root.iterdir():
+        with file.open("rb") as handle:
+            hashes[file.name] = hashlib.file_digest(handle, "sha256").hexdigest()
+    return hashes
+
+
 def end(workspace: Workspace, run: str) -> dict:
     assert workspace.job is not None
     if workspace.job.process.wait(timeout=180):
@@ -30,7 +38,8 @@ def main() -> None:
     root = Path.cwd()
     workspace = Workspace(root, root / "runs" / "phase05_3_training_studio")
     baseline = root / "checkpoints" / "phase01" / "phase04_cuda_full" / "step_000018"
-    before = {file.name: hashlib.file_digest(file.open("rb"), "sha256").hexdigest() for file in baseline.iterdir()}
+    before = checkpoint_hashes(baseline)
+    source_state = json.loads((baseline / "state.json").read_text(encoding="utf-8"))
     preflight = workspace.telemetry()["resources"]
     run = workspace.begin_training("phase04_cuda", "cuda", 22, source=baseline.name)
     workspace.stop_training()
@@ -39,13 +48,15 @@ def main() -> None:
     workspace.begin_training("phase04_cuda", "cuda", 22, resume_id=run)
     resumed = end(workspace, run)
     assert resumed["steps_completed"] == 22 and resumed["resumed_from_generation"] == "step_000019", resumed
-    after = {file.name: hashlib.file_digest(file.open("rb"), "sha256").hexdigest() for file in baseline.iterdir()}
+    after = checkpoint_hashes(baseline)
     assert before == after
     assert resumed["parameter_count"] == 705_408
     report = next(row for row in workspace.training_runs() if row["id"] == run)
     assert report["checkpoint"] == resumed["last_checkpoint_generation"]
     atomic_write_json(args.output, {"run": run, "preflight": preflight, "stopped": stopped, "resumed": resumed,
-                     "source_files_unchanged": True, "source_step": 18, "history": report["history"],
+                     "source_files_unchanged": True, "source_step": 18, "source_hashes": before,
+                     "new_valid_token_exposures": resumed["valid_tokens_processed"] - source_state["samples_processed"],
+                     "history": report["history"],
                      "recorded_utc_epoch": time.time()})
     print(f"Studio ARJUN {run}, stop {stopped['steps_completed']}, resume {resumed['steps_completed']}")
 

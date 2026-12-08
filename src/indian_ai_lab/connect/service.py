@@ -201,10 +201,13 @@ class Pilot:
         totals: dict[str, dict] = {}
         for item in attempts:
             counts = totals.setdefault(item["device"], {"assigned": 0, "accepted": 0, "pending": 0,
-                "committed": 0, "samples": 0, "compute_ms_reported": 0, "daily": {}, "by_round": {}})
+                "committed": 0, "samples": 0, "compute_ms_reported": 0, "daily": {}, "by_round": {},
+                "accepted_by_round": {}})
             counts["assigned"] += 1
             if item["update_id"]:
                 counts["accepted"] += 1
+                accepted = counts["accepted_by_round"]
+                accepted[item["round"]] = accepted.get(item["round"], 0) + 1
                 if item["committed"] is not None:
                     result = json.loads(item["result"])
                     counts["committed"] += 1
@@ -254,14 +257,20 @@ class Pilot:
         if not isinstance(payload, dict):
             raise ValueError("Expected a device telemetry object.")
         limits = {"logical_cpus": (1, 4096), "ram_total_mib": (1, 2**24), "ram_available_mib": (0, 2**24),
-                  "rtt_ms": (0, 30000), "cpu_percent": (0, 100)}
-        allowed = {"logical_cpus", "rtt_ms"} if row["mode"] == "browser" else {*limits, "hostname", "cpu_model"}
+                  "rtt_ms": (0, 30000), "cpu_percent": (0, 100), "gpu_percent": (0, 100),
+                  "vram_total_mib": (1, 2**20), "vram_used_mib": (0, 2**20), "vram_available_mib": (0, 2**20),
+                  "gpu_temperature_c": (0, 130)}
+        allowed = {"logical_cpus", "rtt_ms"} if row["mode"] == "browser" else {
+            *limits, "hostname", "cpu_model", "gpu_model",
+        }
         if set(payload) - allowed:
             raise ValueError("Unsupported device telemetry.")
         result = {field: integer(value, *limits[field]) if field in limits else self._hardware_label(value)
                   for field, value in payload.items()}
         if result.get("ram_available_mib", 0) > result.get("ram_total_mib", 2**24):
             raise ValueError("Available RAM exceeds total RAM.")
+        if max(result.get("vram_available_mib", 0), result.get("vram_used_mib", 0)) > result.get("vram_total_mib", 2**20):
+            raise ValueError("Reported VRAM exceeds the device's total VRAM.")
         return {**result, "source": "browser-reported" if row["mode"] == "browser" else "native-reported"}
 
     @staticmethod

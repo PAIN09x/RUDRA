@@ -21,8 +21,9 @@ function status(message) {
 }
 
 async function api(route, {body, credential = token, signal, binary = false, keepalive = false} = {}) {
+  const deadline = AbortSignal.timeout(binary ? 35000 : 4500);
   const request = {credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(4500)]) : AbortSignal.timeout(4500), keepalive};
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline, keepalive};
   if (body !== undefined) {
     request.method = "POST";
     request.headers = {"Content-Type": "application/json"};

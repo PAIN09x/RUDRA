@@ -24,7 +24,7 @@ from indian_ai_lab.connect.service import (
     WorkerHandler,
     WorkerServer,
 )
-from indian_ai_lab.data_factory.config import canonical
+from indian_ai_lab.data_factory.config import canonical, identifier
 from indian_ai_lab.distributed.artifacts import MAX_MESSAGE, decode
 
 PULL = "/relay/v1/pull"
@@ -34,6 +34,7 @@ DOWNLOAD = HTTP_PREFIX + "native"
 WRITE_ROUTES = {HTTP_PREFIX + route for route in ("redeem", "activate", "device", "pair", "native")}
 WRITE_ROUTES.update(HTTP_PREFIX + "worker/" + operation for operation in OPERATIONS | {"start", "stop"})
 RELAY_LIMIT = 2 * MAX_MESSAGE + 512
+PACKAGE_TIMEOUT = 25
 
 
 def https_origin(origin: str) -> str:
@@ -58,15 +59,17 @@ class Exchange:
 class Gateway(WorkerServer):
     """One dedicated origin and one authenticated outbound coordinator channel."""
 
-    def __init__(self, port: int, origin: str, key: str, *, tls: ssl.SSLContext | None = None) -> None:
+    def __init__(self, port: int, origin: str, key: str, run: str, *, tls: ssl.SSLContext | None = None) -> None:
         super().__init__(port, handler=GatewayHandler)
         self.origin = https_origin(origin)
         self.host = urlsplit(origin).netloc
         self.key = check_token(key)
+        self.run_id = identifier(run)
         self.waiting: queue.Queue[str] = queue.Queue(8)
         self.pending: dict[str, Exchange] = {}
         self.pending_lock = threading.Lock()
         self.clients = threading.BoundedSemaphore(8)
+        self.download = threading.BoundedSemaphore(1)
         self.last_poll = float("-inf")
         if tls is not None:
             self.socket = tls.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
@@ -82,7 +85,7 @@ class Gateway(WorkerServer):
             with self.pending_lock:
                 self.pending[identifier] = request
             self.waiting.put_nowait(identifier)
-            request.ready.wait(3)
+            request.ready.wait(PACKAGE_TIMEOUT if request.path == DOWNLOAD else 3)
             return request.result
         except queue.Full:
             return None
@@ -107,6 +110,12 @@ class Gateway(WorkerServer):
 class GatewayHandler(WorkerHandler):
     server: Gateway
 
+    def handle(self) -> None:
+        try:
+            super().handle()
+        except (ConnectionError, TimeoutError, ssl.SSLError):
+            return
+
     def _send(self, status: int, payload: bytes, mime: str = "application/json") -> None:
         try:
             super()._send(status, payload, mime)
@@ -125,7 +134,7 @@ class GatewayHandler(WorkerHandler):
 
     def _relay(self, token: str, writing: bool) -> None:
         gateway = self.server
-        if not hmac.compare_digest(token, gateway.key):
+        if not hmac.compare_digest(token, gateway.key) or self.headers.get_all("X-Rudra-Run", []) != [gateway.run_id]:
             raise PermissionError
         if self.path == PULL and not writing:
             self._send(200, canonical(gateway.pull()))
@@ -175,7 +184,15 @@ class GatewayHandler(WorkerHandler):
                     raise ValueError
                 body = self._bounded(MAX_MESSAGE).decode("utf-8")
                 decode(body.encode("utf-8"))
-            result = gateway.exchange(Exchange(self.path, body, token))
+            if self.path == DOWNLOAD:
+                if not gateway.download.acquire(blocking=False):
+                    return self._send(429, b'{"error":"A launcher download is already in progress."}')
+                try:
+                    result = gateway.exchange(Exchange(self.path, body, token))
+                finally:
+                    gateway.download.release()
+            else:
+                result = gateway.exchange(Exchange(self.path, body, token))
             if result is None:
                 return self._send(503, b'{"error":"Coordinator unavailable. Retry after it reconnects."}')
             code, payload = result
@@ -187,7 +204,7 @@ class GatewayHandler(WorkerHandler):
             self._send(404, b'{"error":"Gateway endpoint unavailable."}')
         except PermissionError:
             self._send(403, b'{"error":"Gateway authentication or origin check failed."}')
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, RecursionError):
             self._send(400, b'{"error":"Invalid gateway message."}')
 
 
@@ -196,9 +213,10 @@ class GatewayLink:
 
     require_enrollment_consent = True
 
-    def __init__(self, origin: str, key: str, *, context: ssl.SSLContext | None = None) -> None:
+    def __init__(self, origin: str, key: str, run: str, *, context: ssl.SSLContext | None = None) -> None:
         self.origin = https_origin(origin)
         self.key = check_token(key)
+        self.run_id = identifier(run)
         self.local_key = secrets.token_hex(32)
         self.context = context or ssl.create_default_context()
         if not self.context.check_hostname or self.context.verify_mode != ssl.CERT_REQUIRED:
@@ -218,9 +236,11 @@ class GatewayLink:
 
     def _request(self, method: str, path: str, body: bytes | None = None, **headers: str) -> tuple[int, bytes]:
         url = urlsplit(self.origin)
-        conn = http.client.HTTPSConnection(url.hostname, url.port, timeout=2, context=self.context)
+        timeout = PACKAGE_TIMEOUT - 3 if path == RESULT and body and len(body) > MAX_MESSAGE else 2
+        conn = http.client.HTTPSConnection(url.hostname, url.port, timeout=timeout, context=self.context)
         try:
-            conn.request(method, path, body, {"Authorization": f"Bearer {self.key}", **headers})
+            conn.request(method, path, body,
+                         {"Authorization": f"Bearer {self.key}", "X-Rudra-Run": self.run_id, **headers})
             response = conn.getresponse()
             data = response.read(RELAY_LIMIT + 1)
             if len(data) > RELAY_LIMIT:
@@ -253,7 +273,14 @@ class GatewayLink:
             local.close()
         self._request("POST", RESULT, content, **{"X-Rudra-Exchange": identifier, "X-Rudra-Status": str(response.status)})
 
+    def _download(self, backend: str, request: dict) -> None:
+        try:
+            self._forward(backend, request)
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+            pass
+
     def run(self, backend: str) -> None:
+        download: threading.Thread | None = None
         while not self.stop.is_set():
             if self.enabled:
                 try:
@@ -261,10 +288,15 @@ class GatewayLink:
                     if status == 200:
                         request = json.loads(body)
                         if request and self.enabled:
-                            self._forward(backend, request)
+                            if request["path"] == DOWNLOAD:
+                                if download is None or not download.is_alive():
+                                    download = threading.Thread(target=self._download, args=(backend, request), daemon=True)
+                                    download.start()
+                            else:
+                                self._forward(backend, request)
                         self.connected_at = time.monotonic()
                         continue
-                except (OSError, ValueError, KeyError, TypeError, AttributeError, PermissionError, http.client.HTTPException):
+                except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, http.client.HTTPException):
                     pass
             self.connected_at = float("-inf")
             self.stop.wait(0.5)
@@ -273,10 +305,11 @@ class GatewayLink:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", required=True)
+    parser.add_argument("--run", required=True, help="Connect run accepted at this gateway")
     parser.add_argument("--port", type=int, default=18767)
     args = parser.parse_args()
     key = os.environ.get("RUDRA_GATEWAY_KEY", "")
-    with Gateway(args.port, args.origin, key) as server:
+    with Gateway(args.port, args.origin, key, args.run) as server:
         print(f"RUDRA Gateway loopback backend ready for {server.origin}", flush=True)
         try:
             server.serve_forever()

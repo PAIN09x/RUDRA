@@ -721,7 +721,11 @@ function deviceDetails(row) {
     Hostname: hardware.hostname || "Unavailable", "CPU model": hardware.cpu_model || "Unavailable",
     "Logical threads": hardware.logical_cpus ?? "Unavailable", "System RAM (MiB)": hardware.ram_total_mib ?? "Unavailable",
     "Available system RAM (MiB)": hardware.ram_available_mib ?? "Unavailable", "CPU utilization (%)": hardware.cpu_percent ?? "Unavailable",
-    "GPU / utilization / VRAM / temperature": "Unavailable", "Valid training tokens": "Unavailable for FP64 linear workload",
+    "GPU model": hardware.gpu_model ?? "Unavailable", "GPU utilization (%)": hardware.gpu_percent ?? "Unavailable",
+    "Device-wide VRAM in use (MiB)": hardware.vram_used_mib ?? "Unavailable",
+    "Device-wide VRAM available (MiB)": hardware.vram_available_mib ?? "Unavailable",
+    "GPU temperature (°C)": hardware.gpu_temperature_c ?? "Unavailable",
+    "GPU VRAM allocated by worker process": "Unavailable", "Valid training tokens": "Unavailable for FP64 linear workload",
     "Committed samples": work.samples ?? 0, "Assigned jobs": work.assigned ?? 0, "Accepted updates": work.accepted ?? 0,
     "Pending jobs or updates": work.pending ?? 0, "Committed updates": work.committed ?? 0, "Rejected submissions": row.rejected,
     "Duplicate receipts": row.duplicates, "Reported committed compute (ms)": work.compute_ms_reported?.toFixed(2) ?? 0,
@@ -730,8 +734,10 @@ function deviceDetails(row) {
     "Downloaded JSON bytes": row.download, "Current session uptime (s)": row.uptime_seconds?.toFixed(1) ?? "Offline"});
   detail.append(info);
   const rounds = Object.entries(work.by_round || {});
+  const accepted = Object.entries(work.accepted_by_round || {});
   const days = Object.entries(work.daily || {});
   cardGrid(detail, chart("Committed samples by round", rounds.map(([, count]) => count), "samples", rounds.map(([round]) => Number(round))),
+    chart("Accepted updates by round", accepted.map(([, count]) => count), "updates", accepted.map(([round]) => Number(round))),
     chart("Daily committed samples (UTC)", days.map(([, count]) => count), "samples"));
   if (days.length) detail.append(node("p", days.map(([day, count]) => `${day} · ${count.toLocaleString()}`).join(" | ")));
   return detail;
@@ -776,6 +782,8 @@ function networkDashboard(target, shared, local, samples) {
     chart("Coordinator RAM in use", samples.map((item) => item.ram_total_mib - item.ram_available_mib), "MiB"),
     chart("Coordinator VRAM in use", samples.map((item) => item.gpu?.vram_used_mb), "MiB"),
     chart("Training network throughput", samples.map((item) => item.traffic), "JSON bytes/s"));
+  if (run) cardGrid(target, chart("Local ARJUN tokens per second", run.history.map((item) => item.tokens_per_sec), "tokens/s",
+    run.history.map((item) => item.step)));
 }
 
 async function renderStudio() {

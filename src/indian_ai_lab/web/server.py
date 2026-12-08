@@ -603,7 +603,7 @@ def main() -> None:
                 parser.error("Choose one remote Connect route.")
             gate = TailscaleIngress.discover(args.connect_peer) if args.connect_peer else None
             if args.connect_gateway:
-                gate = GatewayLink(args.connect_gateway, os.environ.get("RUDRA_GATEWAY_KEY", ""))
+                gate = GatewayLink(args.connect_gateway, os.environ.get("RUDRA_GATEWAY_KEY", ""), run_name)
             package = NativePackage.load(args.connect_package) if args.connect_package else None
             connect = stack.enter_context(WorkerServer(args.connect_port, gate))
             connect.pilot = Pilot(root, connect.server_port, package=package,

@@ -26,7 +26,7 @@ if (-not $FixedSlots) {
 }
 
 if (-not $BrowserOnly) {
-    $Build = Join-Path $Project "runs\connect_windows_worker_2"
+    $Build = Join-Path $Project "runs\connect_windows_worker_05_3"
     New-Item -ItemType Directory -Path $Build -Force | Out-Null
     $Launcher = Join-Path $Build "RUDRA-Connect.exe"
     if (-not (Test-Path -LiteralPath $Launcher)) {

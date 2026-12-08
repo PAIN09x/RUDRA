@@ -12,23 +12,25 @@ In Studio, open **Connect**, create an invitation for **This computer**, then op
 
 ## One-time gateway setup
 
-Use an approved reachable host with a dedicated DNS name, a browser-trusted certificate for that name, and approved inbound TCP 443. The host can be a Linux server or another machine with a route reachable by both participants. The RUDRA backend uses the Python standard library. Run the two foreground services under the gateway administrator's normal service manager for steady use. Keep environment files and certificate keys readable only by the applicable service account.
+Use an approved reachable host with a dedicated DNS name, a browser-trusted certificate for that name, and approved inbound TCP 443. The host can be a Linux server or another machine with a route reachable by both participants. The backend needs Python 3.12 and the shared `psutil` dependency. Run the two foreground services under the gateway administrator's normal service manager for steady use. Keep environment files and certificate keys readable only by the applicable service account.
 
 1. Copy `src/indian_ai_lab` and `deployment/phase05_3/Caddyfile` from the verified revision to the gateway host. Omit local datasets, Studio state and checkpoints. Generate a random 32-byte secret as 64 hexadecimal characters and provision it privately as `RUDRA_GATEWAY_KEY` on the gateway and founder machine. Set `RUDRA_GATEWAY_ORIGIN` to the approved HTTPS origin on the gateway host. Supply the certificate chain path in `RUDRA_TLS_CERT` and its key path in `RUDRA_TLS_KEY`.
-2. Run the Gateway on the host from the source root. Start the Caddy HTTPS listener with the supplied deployment file. The backend listens only on `127.0.0.1:18767`. Install the certificate with its full chain and use the host operator's existing renewal process. [Caddy HTTPS configuration](https://caddyserver.com/docs/caddyfile/directives/tls)
+2. Run the Gateway on the host from the source root. Set `RUDRA_GATEWAY_BIND` to the approved ingress interface address before starting Caddy. The supplied configuration defaults to loopback. The Gateway backend listens only on `127.0.0.1:18767`. Install the certificate with its full chain and use the host operator's existing renewal process. [Caddy HTTPS configuration](https://caddyserver.com/docs/caddyfile/directives/tls)
 
    ```sh
-   PYTHONPATH=src python3 -m indian_ai_lab.connect.gateway --origin "$RUDRA_GATEWAY_ORIGIN"
+   python3.12 -m venv .venv
+   .venv/bin/python -m pip install 'psutil>=6,<8'
+   PYTHONPATH=src .venv/bin/python -m indian_ai_lab.connect.gateway --origin "$RUDRA_GATEWAY_ORIGIN" --run own_network_pilot
    caddy run --config deployment/phase05_3/Caddyfile --adapter caddyfile
    ```
 
-3. On the founder machine, provision `RUDRA_GATEWAY_KEY` in the launcher process environment and run the launcher with the approved origin. Studio shows when the authenticated coordinator link is ready. From an authorized browser on the second network, verify the certificate and worker page before sending the invitation. Choose **Approved HTTPS gateway** as the invitation route. The participant needs an existing browser only.
+3. On the founder machine, set the same `RUDRA_GATEWAY_KEY` and approved `RUDRA_GATEWAY_ORIGIN` in the launcher process environment. Use the same run name at both ends. Studio shows when the authenticated coordinator link is ready. From an authorized browser on the second network, verify the certificate and worker page before sending the invitation. Choose **Approved HTTPS gateway** as the invitation route. The participant needs an existing browser only.
 
    ```powershell
    .\scripts\start_rudra_connect.ps1 -Run own_network_pilot -BrowserOnly -Gateway $env:RUDRA_GATEWAY_ORIGIN
    ```
 
-Omit `-BrowserOnly` to offer the unsigned Windows launcher built around the pinned embeddable Python archive. Native participants can choose whether to share hostname, CPU identification and device-wide RAM. Windows prompts and platform certificate validation still apply. Browser participants can use the consented FP64 CPU Web Worker. The optional WebGPU comparison runs a small FP32 kernel and does not join Transformer training.
+Omit `-BrowserOnly` to offer the unsigned Windows launcher built around the pinned embeddable Python archive. Participants can opt in to sharing device-wide CPU, RAM and supported NVIDIA GPU readings. Sharing the Windows hostname requires separate consent. Windows prompts and platform certificate validation still apply. Browser participants can use the consented FP64 CPU Web Worker. The optional WebGPU comparison runs a small FP32 kernel and does not join Transformer training. [Windows CPU timing](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes) · [NVIDIA GPU telemetry](https://docs.nvidia.com/deploy/nvidia-smi/)
 
 ## Roles and controls
 

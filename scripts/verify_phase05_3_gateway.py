@@ -42,11 +42,12 @@ def main() -> None:
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, private_key)
     key = secrets.token_hex(32)
+    run = "connect_qa_" + secrets.token_hex(5)
     env = {**os.environ, "RUDRA_GATEWAY_KEY": key, "SSL_CERT_FILE": str(ca),
-           "RUDRA_QA_GATEWAY": origin, "RUDRA_QA_SPKI": spki}
+           "RUDRA_QA_GATEWAY": origin, "RUDRA_QA_SPKI": spki, "RUDRA_QA_CONNECT_RUN": run}
     if args.studio_state:
         env["RUDRA_QA_STUDIO_STATE"] = str(args.studio_state.resolve())
-    with Gateway(port, origin, key, tls=tls) as gateway:
+    with Gateway(port, origin, key, run, tls=tls) as gateway:
         thread = threading.Thread(target=gateway.serve_forever)
         thread.start()
         try:

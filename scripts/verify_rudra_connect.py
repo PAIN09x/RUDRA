@@ -34,7 +34,7 @@ def native() -> dict:
         time.sleep(wait)
         return ""
 
-    result = run_session(transport, Policy(80, 60), controls, receipts.append)
+    result = run_session(transport, Policy(80, 60), controls, receipts.append, share_hardware=True)
     return {"exit": result, "receipts": receipts, "seconds": time.perf_counter() - started,
             "rss_bytes": psutil.Process().memory_info().rss}
 

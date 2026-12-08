@@ -14,7 +14,7 @@ const launcher = resolve(process.argv[3]);
 const chrome = process.env.RUDRA_QA_CHROME;
 const gateway = process.env.RUDRA_QA_GATEWAY;
 const python = resolve(".venv/Scripts/python.exe");
-const run = "connect_qa_" + randomBytes(5).toString("hex");
+const run = process.env.RUDRA_QA_CONNECT_RUN || "connect_qa_" + randomBytes(5).toString("hex");
 await mkdir(output, {recursive: true});
 
 function capture(args, input) {
@@ -217,7 +217,7 @@ try {
   const native = await localNative;
   const ledger = await capture(["scripts/verify_rudra_connect.py", "ledger", resolve("runs", run)]);
   assert.equal(native.exit, "finished");
-  assert.equal(native.receipts.length, 5);
+  assert.equal(native.receipts.filter((line) => line.includes("samples acknowledged")).length, 5);
   assert.equal(ledger.rounds, 5);
   assert.equal(ledger.updates, 10);
   assert(ledger.parameter_max_abs_diff <= 1e-12);
@@ -236,7 +236,14 @@ try {
     return device?.label === "Browser QA device" ? device : null;
   });
   assert.deepEqual(renamed.contribution, before.contribution);
+  await studio.getByRole("heading", {name: "Browser QA device", exact: true}).waitFor();
   await studio.screenshot({path: resolve(output, "network-compute.png"), fullPage: true});
+  if (gateway) {
+    await studio.getByRole("button", {name: "Stop gateway link"}).click();
+    await until(async function linkStopped() { return !(await snapshot()).gateway_enabled; });
+    await studio.getByRole("button", {name: "Start gateway link"}).click();
+    await until(async function linkResumed() { return (await snapshot()).remote_ready; });
+  }
   if (process.env.RUDRA_QA_STUDIO_STATE) {
     await studio.getByRole("button", {name: "Training", exact: true}).click();
     await studio.getByRole("heading", {name: "Training loss by step"}).first().waitFor();
@@ -251,8 +258,11 @@ try {
     chromium: browserVersion, enrollment_ms: enrollmentMs,
     fragment_removed: true, native_download_verified: true, cancelled_fetch: true, pause_resume: true,
     closed_tab_disconnected: true, same_enrollment_test_reconnect: true, renamed_device: true,
-    contribution: (await snapshot()).devices.filter((device) => device.device_id).map(({label, device_id, contribution}) =>
-      ({label, device_id, contribution})), native, ledger, gpu};
+    gateway_controls: Boolean(gateway),
+    contribution: (await snapshot()).devices.filter((device) => device.device_id).map(({label, device_id, contribution, hardware}) => {
+      const {hostname: _hostname, ...shareable} = hardware || {};
+      return {label, device_id, contribution, hardware: shareable};
+    }), native, ledger, gpu};
   await writeFile(resolve(output, "chromium-evidence.json"), JSON.stringify(evidence, null, 2) + "\n");
   console.log("Chromium Connect verification complete. Evidence written.");
 } catch (error) {

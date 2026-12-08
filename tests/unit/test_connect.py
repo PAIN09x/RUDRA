@@ -25,6 +25,7 @@ from indian_ai_lab.connect.service import NativePackage, Pilot, WorkerServer
 from indian_ai_lab.data_factory.config import sha256
 from indian_ai_lab.distributed.artifacts import verify_generation
 from indian_ai_lab.distributed.authority import Conflict
+from indian_ai_lab.distributed.process import ResourcePause
 from indian_ai_lab.distributed.training import RunConfig, compute, reference
 
 INVITE = {"audience": "local", "node": "worker_a", "label": "Research PC", "mode": "browser",
@@ -281,7 +282,9 @@ def test_native_tls_identity_reuses_public_ca_fixture(pilot, connect_tls):
             unknown.call("device", {})
 
 
-def test_gateway_separates_routes_and_relays_approved_worker(pilot, connect_tls):
+def test_gateway_separates_routes_and_relays_approved_worker(pilot, connect_tls, monkeypatch):
+    # The in-process fixture shares pytest's imported runtimes. Check host limits separately.
+    monkeypatch.setattr("indian_ai_lab.connect.service.check_memory", lambda *_: None)
     tls, ca = connect_tls
     trust = ssl.create_default_context(cafile=str(ca))
     with socket.socket() as reserve:
@@ -289,9 +292,9 @@ def test_gateway_separates_routes_and_relays_approved_worker(pilot, connect_tls)
         port = reserve.getsockname()[1]
     origin = f"https://127.0.0.1:{port}"
     key = secrets.token_hex(32)
-    link = GatewayLink(origin, key, context=trust)
+    link = GatewayLink(origin, key, pilot.config.run_id, context=trust)
     pilot.package = NativePackage(b"MZ-test-payload", sha256(b"MZ-test-payload"))
-    with Gateway(port, origin, key, tls=tls) as gateway, service(pilot, link) as worker:
+    with Gateway(port, origin, key, pilot.config.run_id, tls=tls) as gateway, service(pilot, link) as worker:
         server = threading.Thread(target=gateway.serve_forever)
         server.start()
         agent = threading.Thread(target=link.run, args=(worker.origin,))
@@ -310,6 +313,7 @@ def test_gateway_separates_routes_and_relays_approved_worker(pilot, connect_tls)
                 request("/", context=ssl.create_default_context())
             assert request("/relay/v1/pull")[0] == 403
             assert request("/relay/v1/pull", Authorization="Bearer " + secrets.token_hex(32))[0] == 403
+            assert request("/relay/v1/pull", Authorization="Bearer " + key, **{"X-Rudra-Run": "other_run"})[0] == 403
             assert request("/api/v1/info")[0] == 503
             for route in ("/api/connect", "/control/shutdown", "/api/login", "/../server.key"):
                 assert request(route)[0] == 404
@@ -356,6 +360,21 @@ def test_gateway_separates_routes_and_relays_approved_worker(pilot, connect_tls)
                 agent.join(timeout=5)
             gateway.shutdown()
             server.join()
+
+
+def test_connect_worker_listener_recovers_after_memory_pressure(pilot, monkeypatch):
+    with WorkerServer(0) as listener:
+        listener.pilot = pilot
+
+        def low_memory(*_):
+            raise ResourcePause("Resource floor reached")
+
+        monkeypatch.setattr("indian_ai_lab.connect.service.check_memory", low_memory)
+        listener.service_actions()
+        assert "waiting for available memory" in pilot.snapshot()["health"]
+        monkeypatch.setattr("indian_ai_lab.connect.service.check_memory", lambda *_: None)
+        listener.service_actions()
+        assert pilot.snapshot()["health"] == "Ready"
 
 
 def test_dynamic_round_roster_and_persistent_accounting(tmp_path, monkeypatch):

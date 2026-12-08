@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import ctypes
 import getpass
 import http.client
@@ -9,9 +10,11 @@ import os
 import platform
 import secrets
 import ssl
+import subprocess
 import sys
 import time
 from dataclasses import asdict
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from indian_ai_lab.connect.protocol import JOB_FIELDS, VERSION, Policy, check_token, check_workload
@@ -87,7 +90,37 @@ def _check_memory() -> dict:
     return {"ram_total_mib": memory.total // 1024**2, "ram_available_mib": memory.available // 1024**2}
 
 
-def run_session(transport, policy: Policy, controls, report=print, *, share_hardware: bool = False) -> str:
+def _cpu_times() -> tuple[int, int] | None:
+    if sys.platform != "win32":
+        return None
+    idle, kernel, user = ctypes.c_uint64(), ctypes.c_uint64(), ctypes.c_uint64()
+    if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+        return None
+    return idle.value, kernel.value + user.value
+
+
+def _gpu_sample() -> dict:
+    if sys.platform != "win32":
+        return {}
+    system = Path(os.environ.get("SystemRoot", ""))
+    nvidia = system / "System32" / "nvidia-smi.exe"
+    if not system.is_absolute() or not nvidia.is_file():
+        return {}
+    fields = ("gpu_percent", "vram_total_mib", "vram_used_mib", "vram_available_mib", "gpu_temperature_c")
+    try:
+        result = subprocess.run([nvidia, "-i", "0", "--format=csv,noheader,nounits",
+            "--query-gpu=name,utilization.gpu,memory.total,memory.used,memory.free,temperature.gpu"],
+            check=True, timeout=1.5, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
+        name, *values = next(csv.reader(result.stdout.splitlines(), skipinitialspace=True))
+        return {"gpu_model": name[:96], **{field: int(value) for field, value in zip(fields, values, strict=True)
+                                          if value.strip().isdigit()}}
+    except (OSError, subprocess.SubprocessError, StopIteration, ValueError):
+        return {}
+
+
+def run_session(transport, policy: Policy, controls, report=print, *, share_hardware: bool = False,
+                share_hostname: bool = False) -> str:
     """Run one explicitly authorized session with a bounded workload and timeout."""
     nonce = secrets.token_hex(32)
 
@@ -97,14 +130,20 @@ def run_session(transport, policy: Policy, controls, report=print, *, share_hard
     deadline = time.monotonic() + policy.seconds
     memory = _check_memory()
     details = {}
+    last_cpu = None
     if share_hardware:
-        details = {**memory, "logical_cpus": os.cpu_count() or 1, "hostname": platform.node()[:96],
+        details = {**memory, "logical_cpus": os.cpu_count() or 1,
                    "cpu_model": (os.environ.get("PROCESSOR_IDENTIFIER") or platform.processor())[:96]}
+        if share_hostname:
+            details["hostname"] = platform.node()[:96]
         details = {field: value for field, value in details.items() if value}
+        last_cpu = _cpu_times()
+    gpu = _gpu_sample() if share_hardware else {}
+    last_gpu = time.monotonic()
     try:
         sent = time.monotonic()
         registration = call("start", {"mode": "native", "consent": True, **asdict(policy),
-                                      **({"telemetry": details} if details else {})})
+                                      **({"telemetry": {**details, **gpu}} if details else {})})
         config = check_workload(registration["config"])
         rtt = round((time.monotonic() - sent) * 1000)
         last_status = 0.0
@@ -114,8 +153,17 @@ def run_session(transport, policy: Policy, controls, report=print, *, share_hard
                 return command
             memory = _check_memory()
             if share_hardware and time.monotonic() - last_status > 2:
+                cpu = _cpu_times()
+                system = {}
+                if last_cpu and cpu and cpu[1] > last_cpu[1]:
+                    busy = 100 * (1 - (cpu[0] - last_cpu[0]) / (cpu[1] - last_cpu[1]))
+                    system["cpu_percent"] = round(max(0, min(100, busy)))
+                last_cpu = cpu
+                if time.monotonic() - last_gpu > 5:
+                    gpu = _gpu_sample()
+                    last_gpu = time.monotonic()
                 sent = time.monotonic()
-                state = call("status", {**details, **memory, "rtt_ms": rtt})
+                state = call("status", {**details, **memory, **system, **gpu, "rtt_ms": rtt})
                 last_status = time.monotonic()
                 rtt = round((last_status - sent) * 1000)
                 if pending_round and state["round"] >= pending_round:
@@ -205,7 +253,8 @@ def main() -> int:
         transport.token = credential
         maximum = Policy(enrolled["duty"], enrolled["seconds"])
         print(f"Paired as {enrolled['label']}. CPU workers use one compute thread.", flush=True)
-        share_hardware = input("Share hostname, CPU identification and system RAM with the coordinator? [y/N] ").lower() == "y"
+        share_hardware = input("Share device-wide CPU, RAM and GPU readings with the coordinator? [y/N] ").lower() == "y"
+        share_hostname = share_hardware and input("Also share your Windows hostname? [y/N] ").lower() == "y"
         while True:
             print("Scheduling target controls rest intervals. Actual CPU use varies.", flush=True)
             duty = int(input(f"Scheduling target (10–{maximum.duty}, Enter for maximum): ") or maximum.duty)
@@ -223,7 +272,8 @@ def main() -> int:
             print("Connected when the coordinator accepts your session. Press P to pause or Q to disconnect.", flush=True)
             try:
                 relative = run_session(transport, policy, _windows_controls,
-                                       lambda message: print(message, flush=True), share_hardware=share_hardware)
+                                       lambda message: print(message, flush=True), share_hardware=share_hardware,
+                                       share_hostname=share_hostname)
             except ssl.SSLCertVerificationError:
                 raise
             except (OSError, Rejected, http.client.HTTPException) as error:
