@@ -1,0 +1,73 @@
+{
+  "phase": "05.2",
+  "date": "2026-12-08",
+  "baseline_commit": "bd967e5404a5059ce77758ca0d938281d93d03ce",
+  "branch": "feature/phase-05-2-rudra-connect",
+  "verification_scope": "One Windows computer over loopback with a separate local TLS identity test",
+  "workload": "linear_fp64",
+  "gates": {
+    "invitations_and_approval": "PASS",
+    "chromium_desktop_and_mobile": "PASS",
+    "admin_endpoint_isolation": "PASS",
+    "windows_native_package_integrity": "PASS",
+    "private_https_deployment": "BLOCKED",
+    "native_tls_validation_fixture": "PASS",
+    "browser_cpu_gradients": "PASS",
+    "local_mixed_ledger": "PASS",
+    "duplicate_and_stale_update_checks": "PASS",
+    "consent_cancellation_and_resource_limits": "PASS",
+    "local_webgpu_and_device_loss": "PASS",
+    "physical_native": "BLOCKED",
+    "physical_browser_cpu": "BLOCKED",
+    "physical_browser_webgpu": "BLOCKED",
+    "physical_mixed_backends": "BLOCKED",
+    "direct_webrtc_and_overlay_free_bootstrap": "BLOCKED",
+    "physical_host_transfer_and_transformer": "SKIPPED",
+    "local_connect_tests": "PASS",
+    "local_regression_default_deadlines": "FAIL",
+    "phase04_fresh_process_diagnostic": "PASS",
+    "private_cpu_ci": "PASS"
+  },
+  "chromium_evidence": "chromium-evidence.json",
+  "native_package_manifest": "native_package_manifest.json",
+  "local_mixed": {
+    "committed_rounds": 5,
+    "accepted_updates": 10,
+    "samples": 76801,
+    "per_assignment_gradient_and_loss_max_abs_diff": 0.0,
+    "aggregate_gradient_max_abs_diff": 2.7755575615628914e-17,
+    "final_parameter_max_abs_diff": 0.0,
+    "training_json_request_bytes": 7376,
+    "training_json_response_bytes": 13412
+  },
+  "onboarding": {
+    "browser_participant_default_actions": 4,
+    "native_participant_default_actions": 11,
+    "local_automated_browser_enrollment_seconds": 3.7392209,
+    "local_native_training_session_seconds": 8.8375086,
+    "physical_onboarding_duration_seconds": null
+  },
+  "physical": {
+    "device_addresses_confirmed": true,
+    "peer_ping": "timeout",
+    "serve_enabled": false,
+    "source_restricted_effective_policy": false,
+    "verified_rounds": null,
+    "training_traffic_bytes": null
+  },
+  "verification": {
+    "baseline_tests_collected": 149,
+    "initial_local_regression": {"passed": 146, "timed_out": 3},
+    "targeted_connect_tests_passed": 10,
+    "isolated_phase01_cuda_retry": "PASS",
+    "isolated_phase04_cuda_default_deadline": "FAIL",
+    "phase04_diagnostic_replay": {"passed": 2, "subprocess_deadline_seconds": 180, "elapsed_seconds": 318.57},
+    "private_source_cpu_ci": {
+      "status": "success",
+      "head": "5e1843afa500138ef8624be34905c02022a1da28",
+      "url": "https://github.com/PAIN09x/RUDRA/actions/runs/48062794232",
+      "passed": 155,
+      "cuda_deselected": 4
+    }
+  }
+}

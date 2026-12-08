@@ -2,7 +2,7 @@
 
 - **Last Updated:** 2026-12-08
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Active Scope:** Phase 05.1 (Distributed Correctness, Physical Network and Web V2) — `READY FOR FOUNDER REVIEW` for local work. Physical gates remain `BLOCKED` pending the overlay, verified endpoints and cross-host authority.
+- **Active Scope:** Phase 05.2 (RUDRA Connect) — `READY FOR FOUNDER REVIEW` for the local implementation. Private HTTPS and physical runs remain `BLOCKED` pending the restricted overlay route and second participant.
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)
@@ -62,6 +62,13 @@
 - Chrome verified ARJUN Web V2 and RUDRA Studio V2 with real local inference, bounded history, measured telemetry and worker topology. The Windows launcher verified one-time approval and replay rejection. The v1.1 worker ZIP and TLS provisioner are ready for a founder-assisted lightweight pilot.
 - [Founder setup and verification](documentation/PHASE_05_1_VERIFICATION.md) · [Numerical derivation](documentation/PHASE_05_1_DECODER_NUMERICS.md) · [Acceptance report](reports/phase05_1/PHASE_05_1_FINAL_REPORT.md).
 
+## Phase 05.2 handoff
+
+- Local Studio invitations, founder approval, scoped worker access, revocation, the Windows launcher, and browser participation use one dedicated lightweight ledger. Real Chromium and a native worker process committed five loopback rounds and ten updates across 76,801 samples. Final parameters matched the Python reference.
+- A real Intel WebGPU adapter passed the FP32 gradient and loss comparison. Browser and native shared training use the FP64 workload. [Setup and protocol](documentation/PHASE_05_2_RUDRA_CONNECT.md) · [Phase 05.2 review](reports/phase05_2/PHASE_05_2_FINAL_REPORT.md).
+- Ten local Connect tests passed. The private CPU source CI passed 155 tests. Three Windows fresh-process cases timed out in the first run. The Phase 01 CUDA case passed in isolation, and the Phase 04 CPU and CUDA cases passed with a diagnostic subprocess deadline of 180 seconds. [Private source CI](https://github.com/PAIN09x/RUDRA/actions/runs/48062794232).
+- Both recorded overlay addresses were confirmed. The second device was offline during verification and the effective tailnet policy was broader than the approved route. No training ran on the second PC.
+
 ## Next gate
 
-- Founder review of Phase 05.1 local work and the numerical acceptance contract. The participating friend PC still requires overlay setup. Physical Transformer training and physical handoff remain gated. Phase 06 and later remain unapproved.
+- Review Phase 05.2 local evidence, verify the restricted private HTTPS route, and complete the consented physical two-PC pilot. Phase 05.1 numerical review remains open. Physical Transformer training, physical handoff, and Phase 06 and later remain gated.
