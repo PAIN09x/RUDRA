@@ -4,6 +4,7 @@ export const decoderTask = "causal_decoder_fp32";
 export const capability = {backend: "browser_cpu", wire: "connect_decoder_v1",
   architecture: "scratch_decoder_v1", representation: "F32"};
 const maxArtifact = 128 * 1024, chunk = 24 * 1024;
+const downloadConcurrency = 2;
 const digest = /^[a-f0-9]{64}$/;
 const mime = "application/vnd.rudra.tensor.v1";
 
@@ -50,9 +51,10 @@ export async function trainDecoder({call, api, active, registration, job, refere
       new Uint8Array(buffer).set(bytes, offset);
     };
     // The download endpoint verifies the same lease for every offset. Keep at most two reads in flight.
-    for (let offset = 0; offset < size; offset += 2 * chunk) {
+    for (let offset = 0; offset < size; offset += downloadConcurrency * chunk) {
       signal.throwIfAborted();
-      const offsets = [offset, offset + chunk].filter((position) => position < size);
+      const offsets = Array.from({length: downloadConcurrency}, (_, index) => offset + index * chunk)
+        .filter((position) => position < size);
       const results = await Promise.allSettled(offsets.map(download));
       for (const result of results) {
         if (result.status === "rejected") throw result.reason;

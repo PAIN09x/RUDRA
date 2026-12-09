@@ -327,6 +327,32 @@ def test_stop_all_and_release_require_founder_confirmation(tmp_path, pilot):
             listener.join(5)
 
 
+def test_studio_manages_local_shared_ledger(tmp_path, monkeypatch):
+    monkeypatch.setattr("indian_ai_lab.web.server.ensure_resources", lambda *_: None)
+    settings = {"run": "studio_local", "rounds": 2, "workload": "linear_fp64", "dynamic": True, "resume": False}
+    with Server(Workspace(tmp_path), 0) as studio:
+        with pytest.raises(ValueError, match="verified workload"):
+            studio.open_local_connect({**settings, "workload": "decoder_fp32_single_window_v1"})
+        with pytest.raises(ValueError, match="No existing shared ledger"):
+            studio.open_local_connect({**settings, "resume": True})
+        opened = studio.open_local_connect(settings)
+        assert opened["local_origin"].startswith("http://127.0.0.1:")
+        assert studio.connect.gate is None
+        first = studio.connect.pilot.snapshot()
+        with pytest.raises(RuntimeError, match="Close the active shared run"):
+            studio.open_local_connect(settings)
+        studio.close_local_connect()
+        assert studio.connect is None
+        with pytest.raises(ValueError, match="already exists"):
+            studio.open_local_connect(settings)
+        with pytest.raises(ValueError, match="scheduler version"):
+            studio.open_local_connect({**settings, "resume": True, "dynamic": False})
+        studio.open_local_connect({**settings, "resume": True})
+        resumed = studio.connect.pilot.snapshot()
+        assert resumed["checkpoint"] == first["checkpoint"] and resumed["round"] == first["round"] == 0
+        assert resumed["paused"] and resumed["scheduler_version"] == 2
+
+
 def test_versioned_policy_requires_consent_and_preserves_identity(pilot):
     identifier, _, token, _ = enroll(pilot, seconds=120, duty=25)
     pilot.change(identifier, True)

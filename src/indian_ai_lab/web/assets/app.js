@@ -1210,9 +1210,57 @@ function sharedBackend(row) {
 
 let localBrowserInvite;
 
+function sharedRunForm(target) {
+  if (target.querySelector("form")) return;
+  const panel = card("Shared training", "Open a loopback coordinator");
+  const form = node("form");
+  const name = node("input");
+  name.required = true;
+  name.maxLength = 48;
+  const rounds = node("input");
+  rounds.type = "number";
+  rounds.min = 1;
+  rounds.max = 120;
+  rounds.value = 5;
+  rounds.required = true;
+  const workload = node("select");
+  workload.append(new Option("Debug Transformer · pinned corpus and tokenizer", "causal_decoder_fp32"),
+    new Option("Linear FP64", "linear_fp64"));
+  const gated = new Option("705K ARJUN · original pooled FP32 gate failed", "gated");
+  gated.disabled = true;
+  workload.append(gated);
+  const scheduling = node("select");
+  scheduling.append(new Option("Dynamic · one or two participants", "dynamic"), new Option("Fixed slots", "fixed"));
+  const operation = node("select");
+  operation.append(new Option("Create new run", "create"), new Option("Resume existing run", "resume"));
+  const start = node("button", "Open local coordinator", "primary");
+  start.type = "submit";
+  form.append(ask("Shared run name", name), ask("Operation", operation), ask("Verified workload", workload),
+    ask("Shared optimizer steps", rounds), ask("Shared scheduling", scheduling),
+    node("p", "Enter the original workload, step limit and scheduler when resuming."), start);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    studioAction(async () => {
+      start.disabled = true;
+      try {
+        await api("/api/connect/open_local_run", {run: name.value.trim(), rounds: Number(rounds.value),
+          workload: workload.value, dynamic: scheduling.value === "dynamic", resume: operation.value === "resume"});
+        sharedTrainingControls(target, await api("/api/connect"));
+      } finally {
+        start.disabled = false;
+      }
+    });
+  });
+  panel.append(form);
+  target.replaceChildren(panel);
+}
+
 function sharedTrainingControls(target, run) {
-  target.hidden = !run.enabled;
-  if (!run.enabled) return;
+  if (!run.enabled) {
+    localBrowserInvite = null;
+    sharedRunForm(target);
+    return;
+  }
   const latest = run.history.at(-1);
   const panel = card("Shared training", sharedWorkload(run),
     `${run.round} / ${run.rounds} committed optimizer steps`);
@@ -1242,6 +1290,13 @@ function sharedTrainingControls(target, run) {
   actions.append(pause, action("Open Connect", () => {
     tab = "Connect";
     return studioAction(renderStudio);
+  }));
+  if (run.studio_managed) actions.append(action("Close local coordinator", () => {
+    if (!confirm("Pause this shared run and disconnect its workers? The ledger and checkpoints will be kept.")) return;
+    return studioAction(async () => {
+      await api("/api/connect/close_local_run", {confirm: true});
+      sharedTrainingControls(target, await api("/api/connect"));
+    });
   }));
   const localWorker = node("div", "", "actions");
   if (localBrowserInvite?.id !== localOwner?.id || localOwner?.status !== "issued") localBrowserInvite = null;

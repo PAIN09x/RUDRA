@@ -55,10 +55,78 @@ class Server(ThreadingHTTPServer):
         self.console_input = ""
         self.connect = None
         self.internet = None
+        self.local_connect: ExitStack | None = None
         self.slots = threading.BoundedSemaphore(12)
         super().__init__(("127.0.0.1", port), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
         self.url = f"http://{self.host}"
+
+    def open_local_connect(self, data: dict) -> dict:
+        from indian_ai_lab.connect.service import Pilot, WorkerServer
+        from indian_ai_lab.data_factory.config import identifier, safe_path
+        from indian_ai_lab.distributed.training import DECODER_TASK, integer
+        from indian_ai_lab.phase04_cli import run_writer
+
+        if set(data) != {"run", "rounds", "workload", "dynamic", "resume"} or (
+            type(data["resume"]) is not bool or type(data["dynamic"]) is not bool
+            or data["workload"] not in ("linear_fp64", DECODER_TASK)
+        ):
+            raise ValueError("Choose a verified workload, a scheduling mode and create or resume.")
+        name = identifier(data["run"])
+        rounds = integer(data["rounds"], 1, 120)
+        state = self.workspace
+        root = safe_path(state.root, f"runs/{name}")
+        with state.lock, ExitStack() as stack:
+            if self.connect is not None:
+                raise RuntimeError("Close the active shared run before opening another.")
+            if state.generating or (state.job and state.job.process.poll() is None):
+                raise RuntimeError("Finish local ARJUN work before opening a shared coordinator.")
+            ensure_resources(state.root)
+            stack.enter_context(run_writer(root.with_suffix(".connect.lock")))
+            if data["resume"]:
+                if not (root / "authority.sqlite3").is_file():
+                    raise ValueError("No existing shared ledger has that run name.")
+            elif root.exists():
+                raise ValueError("The run name already exists. Use Resume with its original settings.")
+            decoder = None
+            if data["workload"] == DECODER_TASK:
+                from indian_ai_lab.connect.decoder import DecoderPilot, debug_config
+
+                inputs = safe_path(state.root, f"runs/{name}_debug_input")
+                if data["resume"] and not (inputs / "config.json").is_file():
+                    raise ValueError("The pinned debug input configuration is missing.")
+                if not data["resume"] and inputs.exists():
+                    raise ValueError("A prior input directory uses this name. Choose a fresh run name.")
+                decoder = DecoderPilot(debug_config(state.root, inputs, name, rounds))
+            worker = stack.enter_context(WorkerServer(0))
+            worker.pilot = Pilot(root, worker.server_port, rounds, dynamic=data["dynamic"], decoder=decoder)
+            stack.callback(worker.pilot.close)
+            thread = threading.Thread(target=worker.serve_forever, kwargs={"poll_interval": 0.25}, daemon=True)
+            thread.start()
+            stack.callback(thread.join)
+            stack.callback(worker.shutdown)
+            self.local_connect = stack.pop_all()
+            self.connect = worker
+            return {"run": name, "local_origin": worker.origin}
+
+    def close_local_connect(self) -> None:
+        with self.workspace.lock:
+            if self.local_connect is None:
+                return
+            pilot = self.connect.pilot
+            try:
+                with pilot.lock:
+                    pilot.authority.pause(pilot.keys["admin"], True)
+            finally:
+                stack, self.local_connect = self.local_connect, None
+                self.connect = None
+                stack.close()
+
+    def server_close(self) -> None:
+        try:
+            self.close_local_connect()
+        finally:
+            super().server_close()
 
     def process_request(self, request: socket.socket, address: tuple) -> None:
         if not self.slots.acquire(blocking=False):
@@ -329,6 +397,7 @@ class Handler(BaseHTTPRequestHandler):
             internet = self.server.internet.status() if self.server.internet else None
             value = {"enabled": False} if worker is None else {
                 "enabled": True, **worker.pilot.snapshot(history_device=query.get("device", [None])[0]),
+                "studio_managed": self.server.local_connect is not None,
                 "local_origin": worker.origin,
                 "remote_origin": internet["origin"] if internet else gate.origin if gate else None,
                 "remote_ready": bool(internet["origin"]) if internet else bool(gate and gate.ready(worker.origin)),
@@ -430,6 +499,14 @@ class Handler(BaseHTTPRequestHandler):
         self._json(result)
 
     def _connect_control(self, operation: str, data: dict) -> dict:
+        if operation == "open_local_run":
+            self.server.limit("open-local-run", 6, 60)
+            return self.server.open_local_connect(data)
+        if operation == "close_local_run":
+            if set(data) != {"confirm"} or data["confirm"] is not True or self.server.local_connect is None:
+                raise ValueError("Confirm closure of an active Studio-managed local coordinator.")
+            self.server.close_local_connect()
+            return {"closed": True}
         worker = self.server.connect
         if worker is None:
             raise KeyError

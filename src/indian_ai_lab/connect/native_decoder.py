@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import json
 import secrets
 import time
 from dataclasses import asdict
@@ -179,7 +180,20 @@ def main() -> None:
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--duty", type=int, default=50)
+    parser.add_argument("--preflight", action="store_true", help="Check the installed runtime without pairing")
     args = parser.parse_args()
+    if args.preflight:
+        compute = TorchDecoder(args.device)
+        import torch
+
+        report = {"wire": WIRE, "workload": DECODER_TASK, "backend": "torch_" + args.device,
+                  "torch_version": torch.__version__, "resources": compute.preflight()}
+        if args.device == "cuda":
+            report["cuda_runtime"] = torch.version.cuda
+            report["gpu"] = torch.cuda.get_device_name(compute.device)
+            report["compute_capability"] = torch.cuda.get_device_capability(compute.device)
+        print(json.dumps(report, allow_nan=False))
+        return
     policy = Policy(args.duty, args.seconds)
     origin, code = _parse_pair(getpass.getpass("Approved local pairing link: "))
     if origin.split(":")[:2] != ["http", "//127.0.0.1"]:

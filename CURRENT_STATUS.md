@@ -22,6 +22,7 @@
 - **Continuation II authorization:** `AUTHORIZED` for remaining local advanced-sprint work under the same physical acceptance and original 705K gates.
 - **Continuation II verified milestones:** Intel WebGPU passed the debug RoPE masked attention forward and Q/K/V backward comparisons. The pinned 705K scratch checkpoint was evaluated across its three corpus splits, bounded code and arithmetic probes, and a repeatable greedy completion.
 - **Continuation II canonical execution:** Schema-2 local runs persist one gradient per window. Actual 705K loopback CPU runs for seeds 101, 202 and 303 matched the independent CPU reference exactly through an authority restart. The original pooled FP32 gate remains `FAIL`. The 705K CUDA runs reached the existing RAM guards. [Numerical contract](documentation/PHASE_06_NUMERICAL_CONTRACT.md#continuation-ii-persistent-candidate).
+- **Continuation II local operations:** Chrome created, trained, closed and reopened a Studio-managed debug run at the same checkpoint after recovering from a simulated download interruption. CPU and CUDA preflights passed for the native runtime-reuse kit. Native Transformer remote pairing remains disabled.
 - **Beyond Phase 10 readiness:** `NOT AUTHORIZED`.
 
 ## Historical Phase 01 baseline
