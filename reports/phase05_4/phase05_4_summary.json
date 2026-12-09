@@ -110,8 +110,8 @@
         "accepted": 4,
         "committed": 4,
         "samples": 21505,
-        "upload": 4744,
-        "download": 6470,
+        "upload": 4566,
+        "download": 6412,
         "rounds": 4
       },
       {
@@ -120,8 +120,8 @@
         "accepted": 6,
         "committed": 6,
         "samples": 55296,
-        "upload": 4778,
-        "download": 7006,
+        "upload": 4514,
+        "download": 6920,
         "rounds": 5
       }
     ],

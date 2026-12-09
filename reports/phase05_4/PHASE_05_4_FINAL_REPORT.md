@@ -14,7 +14,7 @@ The public route worked through a temporary Cloudflare Quick Tunnel and the exis
 .\scripts\start_rudra_connect.ps1 -Run first_internet_pilot -BrowserOnly -Rounds 50 -InternetPilot
 ```
 
-In **Connect**, select **Start Internet Pilot** and wait for public HTTPS readiness. Select **Approved HTTPS gateway**, choose a training slot, then select **Create invitation** and **Copy invitation link**. The participant enters a device display name and selects **Request access**. The founder approves it in Studio. The participant consents and selects **Connect** in Chrome. For the physical test, pause scheduling until the founder's local browser and the peer browser show as connected, then resume. [Launch instructions and gateway architecture](../../documentation/PHASE_05_4_INTERNET_PILOT.md)
+On **Overview**, select **Start Internet Pilot**, then open **Connect** and wait for public HTTPS readiness. Select **Approved HTTPS gateway**, choose a training slot, then select **Create invitation** and **Copy invitation link**. The participant enters a device display name and selects **Request access**. The founder approves it in Studio. The participant consents and selects **Connect** in Chrome. For the physical test, pause scheduling until the founder's local browser and the peer browser show as connected, then resume. [Launch instructions and gateway architecture](../../documentation/PHASE_05_4_INTERNET_PILOT.md)
 
 ## Public HTTPS and shared FP64 experiment
 
@@ -67,6 +67,8 @@ Peak sampled Studio plus training process RSS was 1,323.05 MiB. Training recorde
 | QA05 | PASS | Review ZIP tested and SHA-256 manifest checked |
 
 ## Evidence
+
+The screenshots show the separate local Chrome UI run with real loopback contributions and the verified CUDA checkpoint. The public HTTPS measurements above come from the Internet Pilot run.
 
 - [Studio Overview](screenshots/studio-overview.png) · [Connect](screenshots/studio-connect.png) · [Devices](screenshots/studio-devices.png) · [Device details](screenshots/studio-device-detail.png) · [Training](screenshots/studio-training.png)
 - [Network](screenshots/studio-network.png) · [ARJUN Chat](screenshots/arjun-chat.png) · [Mobile worker](screenshots/worker-mobile.png) · [Mobile Studio](screenshots/studio-overview-mobile.png) · [Sign-in](screenshots/sign-in.png)
