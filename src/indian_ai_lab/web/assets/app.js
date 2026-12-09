@@ -23,7 +23,8 @@ function throughput(history) {
   const latest = history.at(-1);
   const previous = history.at(-2);
   return previous?.committed && latest?.committed > previous.committed
-    ? `${numberText(latest.count / (latest.committed - previous.committed))} samples/s` : "Waiting for two timed commits";
+    ? `${Math.round(latest.count / (latest.committed - previous.committed)).toLocaleString()} samples/s`
+    : "Waiting for two timed commits";
 }
 
 let streaming = false;
@@ -382,9 +383,10 @@ async function telemetryPanel(content, selected) {
     const online = shared.devices?.filter((row) => row.connected) || [];
     const activeWorkers = online.filter((row) => row.connection_state === "Computing");
     const pilot = node("section", "", "studio-section");
-    pilot.append(node("h2", "Shared training ? FP64 linear regression"));
+    pilot.append(node("h2", "Shared training · FP64 linear regression"));
     if (shared.enabled) {
-      cardGrid(pilot, card("Training run", shared.run, `${shared.parameters} parameters ? ${shared.health}`),
+      const runStatus = shared.round >= shared.rounds ? "Complete" : shared.health;
+      cardGrid(pilot, card("Training run", shared.run, `${shared.parameters} parameters · ${runStatus}`),
         card("Connected devices", String(online.length), `${activeWorkers.length} computing`),
         card("Coordinator", shared.coordinator, `Epoch ${shared.epoch}`),
         card("Committed rounds", `${shared.round} / ${shared.rounds}`, shared.paused ? "Scheduling paused" : "Optimizer updates"),
@@ -396,10 +398,10 @@ async function telemetryPanel(content, selected) {
       pilot.append(card("Connect", "No shared run configured"));
     }
     const transformer = node("section", "", "studio-section");
-    transformer.append(node("h2", "Local training ? ARJUN Transformer"));
+    transformer.append(node("h2", "Local training · ARJUN Transformer"));
     const running = data.activity.training && data.activity.exit_code === null;
     cardGrid(transformer, card(running ? "Active run" : "Latest Studio run", run?.id ?? "No training run",
-      model ? `ARJUN ? ${numberText(run?.parameters ?? model.parameters)} parameters` : "No approved checkpoint available"),
+      model ? `ARJUN · ${numberText(run?.parameters ?? model.parameters)} parameters` : "No approved checkpoint available"),
       card("Training loss", numberText(run?.metrics.train_loss), `Step ${run?.metrics.step ?? "pending"}`),
       card("Validation loss", numberText(run?.validation.at(-1)?.loss), "Latest recorded validation"),
       card("Throughput", numberText(run?.metrics.tokens_per_sec), "tokens/s"),
@@ -691,7 +693,7 @@ async function connectPanel(content) {
       const snapshot = await api("/api/connect");
       if (!panel.isConnected) return;
       diagnostics.textContent = snapshot.internet_pilot?.message || (snapshot.remote_ready
-        ? `Gateway connected ? ${snapshot.remote_origin}` : snapshot.remote_origin
+        ? `Gateway connected · ${snapshot.remote_origin}` : snapshot.remote_origin
           ? "Gateway unavailable. Check HTTPS and coordinator credentials."
           : "Configure an approved HTTPS gateway to invite a remote computer.");
       if (sharedRemotely && (!snapshot.remote_ready || currentOrigin !== snapshot.remote_origin)) share.replaceChildren();
@@ -796,8 +798,8 @@ async function devicesPanel(content, root) {
     if (!root.isConnected || dialog.open || (!force && list.contains(document.activeElement))) return;
     list.replaceChildren();
     for (const row of (snapshot.devices || []).filter((item) => item.device_id)) {
-      const item = card(row.label, row.connection_state, row.mode === "browser" ? "Browser Web Worker ? FP64" : "Windows CPU ? FP64");
-      item.append(node("p", `${(row.contribution.samples ?? 0).toLocaleString()} committed samples ? ${row.contribution.accepted ?? 0} accepted updates`));
+      const item = card(row.label, row.connection_state, row.mode === "browser" ? "Browser Web Worker · FP64" : "Windows CPU · FP64");
+      item.append(node("p", `${(row.contribution.samples ?? 0).toLocaleString()} committed samples · ${row.contribution.accepted ?? 0} accepted updates`));
       const button = action("View device details", () => show(row));
       button.dataset.device = row.id;
       item.append(button);
