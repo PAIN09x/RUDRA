@@ -65,6 +65,10 @@ def normalized(parameters, updates, count):
     return {name: (tensor / count).float() for name, tensor in accumulated.items()}
 
 
+def parameter_delta(after, before):
+    return {name: tensor.detach() - before[name] for name, tensor in after.items()}
+
+
 def partition_gradients(runtime, data, step):
     return [gradient_sums(runtime.model, *runtime.config.batch(data, step, slot), runtime.task.tokenizer.pad_id)
             for slot in range(2)]
@@ -101,10 +105,12 @@ def snapshot(root: Path) -> tuple[dict, list, list]:
         state = dict(conn.execute("SELECT * FROM run").fetchone())
         rounds = [dict(row) for row in conn.execute("""SELECT r.*, t.committed FROM rounds r
             JOIN connect_round_times t USING(round) ORDER BY r.round""")]
-        jobs = [dict(row) for row in conn.execute("""SELECT j.*, c.device, i.audience FROM jobs j
+        jobs = [dict(row) for row in conn.execute("""SELECT j.*, c.device, c.assigned, i.audience,
+            d.upload, d.download FROM jobs j
             JOIN rounds r ON r.round=j.round AND r.epoch=j.epoch
             JOIN connect_jobs c USING(round,epoch,slot,attempt)
             JOIN connect_invitations i ON i.id=c.device
+            JOIN connect_devices d ON d.id=c.device
             WHERE j.update_id IS NOT NULL ORDER BY j.round,j.slot""")]
     return state, rounds, jobs
 
@@ -136,6 +142,8 @@ def verify(root: Path, fixture_path: Path | None = None) -> dict:
     for committed in rounds:
         step = committed["round"]
         same_state.restore(previous)
+        starting_weights = {label: {name: tensor.detach().clone() for name, tensor in runtime.model.state_dict().items()}
+                            for label, runtime in (("actual", same_state), ("partition", partition), ("pooled", pooled))}
         actual_updates = []
         partitions = partition_gradients(same_state, data, step)
         counts = []
@@ -153,12 +161,13 @@ def verify(root: Path, fixture_path: Path | None = None) -> dict:
             delta = compare(gradients, expected, atol=GRAD_ATOL)
             accepted.append({"device": device, "route": job["audience"], "slot": job["slot"],
                              "count": count, "loss_sum_delta": abs(value["loss_sum"] - loss), "gradient": delta,
-                             "compute_ms": compute_ms, **metrics})
+                             "compute_ms": compute_ms, "gradient_bytes": value["artifact"]["size_bytes"], **metrics})
             total = totals[device]
             total["committed_updates"] += 1
             total["valid_tokens"] += count
             total["compute_ms"] += compute_ms
             total["transfer_ms"] += metrics.get("transfer_ms", 0)
+            total.update(route=job["audience"], upload_bytes=job["upload"], download_bytes=job["download"])
         count = sum(counts)
         valid_tokens += count
         if count != committed["count"]:
@@ -178,6 +187,7 @@ def verify(root: Path, fixture_path: Path | None = None) -> dict:
         pooled.apply({name: param.grad for name, param in pooled.parameters.items()})
         previous, verified = checkpoint(root, committed["host"], config, step, committed["checksum"], committed["bytes"])
         model = load_file(previous / "model.safetensors")
+        effective_update = parameter_delta(model, starting_weights["actual"])
         moments = load_file(previous / "optimizer.safetensors")
         replay_moments, metadata = extract_optimizer_state(replay.model, replay.optimizer)
         partition_moments, _ = extract_optimizer_state(partition.model, partition.optimizer)
@@ -205,17 +215,25 @@ def verify(root: Path, fixture_path: Path | None = None) -> dict:
                             replay.parameters, [item[0] for item in partitions], count,
                         ), atol=GRAD_ATOL),
                         "partition_matched": {"weights": compare(model, partition.model.state_dict(), atol=STATE_ATOL),
-                                              "moments": compare(moments, partition_moments, atol=STATE_ATOL)},
+                                              "moments": compare(moments, partition_moments, atol=STATE_ATOL),
+                                              "update": compare(effective_update, parameter_delta(
+                                                  partition.model.state_dict(), starting_weights["partition"],
+                                              ), atol=STATE_ATOL)},
                         "pooled": {"weights": compare(model, pooled.model.state_dict(), atol=STATE_ATOL),
-                                   "moments": compare(moments, pooled_moments, atol=STATE_ATOL)},
+                                   "moments": compare(moments, pooled_moments, atol=STATE_ATOL),
+                                   "update": compare(effective_update, parameter_delta(
+                                       pooled.model.state_dict(), starting_weights["pooled"],
+                                   ), atol=STATE_ATOL)},
                         "validation_loss_delta": validation_delta})
     maxima = {
         key: max(row[key]["weights"]["scale_ratio"] for row in reports)
         for key in ("partition_matched", "pooled")
     }
+    elapsed = rounds[-1]["committed"] - min(row["assigned"] for row in jobs)
     return {"schema": 1, "workload": config.task, "parameters": config.lm.model.parameter_count,
             "tolerances": {"grad_atol": GRAD_ATOL, "state_atol": STATE_ATOL, "rtol": RTOL},
             "checkpoint": state["checksum"], "valid_tokens": valid_tokens, "devices": dict(totals),
+            "first_assignment_to_final_commit_seconds": elapsed, "valid_tokens_per_second": valid_tokens / elapsed,
             "max_state_criterion_ratios": maxima, "rounds": reports}
 
 
