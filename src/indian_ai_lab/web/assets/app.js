@@ -19,11 +19,11 @@ let active = null;
 let catalog = [];
 const numberText = (value) => Number.isFinite(value) ? value.toLocaleString(undefined, {maximumFractionDigits: 5}) : "Unavailable";
 const clockTime = (value) => new Date(value).toLocaleTimeString();
-function throughput(history) {
+function throughput(history, unit) {
   const latest = history.at(-1);
   const previous = history.at(-2);
   return previous?.committed && latest?.committed > previous.committed
-    ? `${Math.round(latest.count / (latest.committed - previous.committed)).toLocaleString()} samples/s`
+    ? `${Math.round(latest.count / (latest.committed - previous.committed)).toLocaleString()} ${sharedUnit({unit})}/s`
     : "Waiting for two timed commits";
 }
 
@@ -385,7 +385,7 @@ async function telemetryPanel(content, selected) {
     const online = shared.devices?.filter((row) => row.connected) || [];
     const activeWorkers = online.filter((row) => row.connection_state === "Computing");
     const pilot = node("section", "", "studio-section");
-    pilot.append(node("h2", "Shared training · FP64 linear regression"));
+    pilot.append(node("h2", "Shared training · " + sharedWorkload(shared)));
     if (shared.internet_pilot) {
       const controls = $("studio-actions");
       controls.hidden = false;
@@ -407,8 +407,9 @@ async function telemetryPanel(content, selected) {
         card("Connected devices", String(online.length), `${activeWorkers.length} computing`),
         card("Coordinator", shared.coordinator, `Epoch ${shared.epoch}`),
         card("Committed rounds", `${shared.round} / ${shared.rounds}`, shared.paused ? "Scheduling paused" : "Optimizer updates"),
-        card("Training loss", numberText(round?.loss), throughput(shared.history)),
-        card("Network traffic", `${shared.bytes.toLocaleString()} B`, "Connect JSON transferred"),
+        card("Training loss", numberText(round?.loss), throughput(shared.history, shared.unit)),
+        ...(shared.unit === "tokens" ? [card("Validation loss", numberText(round?.validation_loss))] : []),
+        card("Network traffic", `${shared.bytes.toLocaleString()} B`, "Connect application payload"),
         card("Checkpoint", shared.checkpoint ? "Recorded" : "Pending", shared.checkpoint?.slice(0, 12)));
       pilot.lastChild.classList.add("summary-cards");
     } else {
@@ -678,9 +679,11 @@ async function connectPanel(content) {
   audience.options[1].disabled = !data.remote_ready;
   if (data.remote_ready) audience.value = "peer";
   const slot = selector([["worker_a", "Worker A"], ["worker_b", "Worker B"]]);
-  const mode = selector(data.native_package ? [["browser", "Browser"], ["native", "Windows launcher"]]
+  const mode = selector(data.local_decoder_worker ? [["browser", "Browser"], ["native", "Local PyTorch worker"]]
+    : data.native_package ? [["browser", "Browser"], ["native", "Windows launcher"]]
     : [["browser", "Browser"]]);
-  const workload = selector([["linear_fp64", "Linear regression (FP64)"]]);
+  const workload = selector([[data.workload, sharedWorkload(data)], ["gated", "705K ARJUN · numerical gate failed"]]);
+  workload.options[1].disabled = true;
   const expires = node("select");
   durationChoices(expires, [120, 300, 600, 900, 1200, 1800, 3600], 3600, 900);
   const duty = number(10, 100, 25);
@@ -700,6 +703,13 @@ async function connectPanel(content) {
   warning.setAttribute("role", "status");
   let gatewayRemaining = data.internet_pilot?.remaining_seconds;
   const showWarning = () => {
+    if (data.local_decoder_worker && mode.options[1]) {
+      mode.options[1].disabled = audience.value === "peer";
+      if (mode.options[1].disabled && mode.value === "native") {
+        mode.value = "browser";
+        mode.dispatchEvent(new Event("change"));
+      }
+    }
     const message = audience.value === "peer" && Number.isFinite(gatewayRemaining) &&
       Number(seconds.value) > gatewayRemaining ? "The chosen compute limit exceeds the remaining gateway window." : "";
     if (warning.textContent !== message) warning.textContent = message;
@@ -1004,8 +1014,9 @@ async function devicesPanel(content, root) {
       list.replaceChildren();
       for (const row of (snapshot.devices || []).filter((item) => item.device_id)) {
         const state = row.route_retired && row.status === "revoked" ? "Previous route retired" : row.connection_state;
-        const item = card(row.label, state, row.mode === "browser" ? "Browser Web Worker · FP64" : "Windows CPU · FP64");
-        item.append(node("p", (row.contribution.samples ?? 0).toLocaleString() + " committed samples · " +
+        const item = card(row.label, state, sharedBackend(row));
+        item.append(node("p", (row.contribution.samples ?? 0).toLocaleString() + " committed " +
+          sharedUnit(snapshot) + " · " +
           (row.contribution.accepted ?? 0) + " accepted updates"));
         const button = action("View device details", () => show(row));
         button.dataset.device = row.id;
@@ -1025,7 +1036,7 @@ function deviceDetails(target, row, snapshot, view) {
   const hardware = row.hardware || {};
   const work = row.contribution;
   const browser = row.mode === "browser";
-  const backend = browser ? "Browser CPU · FP64 linear regression" : "Windows CPU · FP64 linear regression";
+  const backend = sharedBackend(row);
   const latest = work.latest_accepted;
   const yesNo = (value) => value == null ? "Unavailable" : value ? "Supported" : "Unavailable";
   const reachability = row.connected ? "Reachable at last worker heartbeat" :
@@ -1035,6 +1046,7 @@ function deviceDetails(target, row, snapshot, view) {
       Coordinator: reachability, "Assigned round": work.assigned_round, "Latest accepted assignment": latest
         ? "Round " + latest.round + ", slot " + (latest.slot + 1) + ", attempt " + latest.attempt : null,
       "Latest reported compute (ms)": latest ? numberText(latest.compute_ms) : null,
+      "Assigned model version": latest?.model_version,
       "Training status": snapshot.training_complete ? "Training complete" : snapshot.paused ? "Training paused" :
         snapshot.round + " / " + snapshot.rounds + " rounds committed"},
     Hardware: {"Telemetry source": hardware.source, "Last telemetry update": recordedAt(row.telemetry_at),
@@ -1060,11 +1072,16 @@ function deviceDetails(target, row, snapshot, view) {
     Contribution: {"Accepted updates": work.accepted, "Committed updates": work.committed,
       "Pending accepted updates": snapshot.monitoring_version ? work.pending : null,
       "Previously accepted, uncommitted updates": work.uncommitted_previous,
-      "Committed samples": work.samples, "Assigned jobs": work.assigned, "Rejected submissions": row.rejected,
-      "Duplicate receipts": row.duplicates, "Reported CPU compute (ms)": numberText(work.compute_ms)},
+      [snapshot.unit === "tokens" ? "Committed valid tokens" : "Committed samples"]: work.samples,
+      "Assigned jobs": work.assigned, "Rejected submissions": row.rejected,
+      "Duplicate receipts": row.duplicates, "Reported compute (ms)": numberText(work.compute_ms),
+      "Reported transfer (ms)": work.transfer_ms == null ? null : numberText(work.transfer_ms),
+      "Reported serialization (ms)": work.serialize_ms == null ? null : numberText(work.serialize_ms),
+      "Compute throughput": work.compute_ms_reported > 0
+        ? `${numberText(work.samples * 1000 / work.compute_ms_reported)} ${sharedUnit(snapshot)}/s` : null},
     "Connection Details": {Coordinator: reachability, "Last heartbeat": recordedAt(row.last_heartbeat),
       "Reported request latency (ms)": hardware.rtt_ms == null ? null : hardware.rtt_ms + (row.telemetry_stale ? " · stale" : ""),
-      "Uploaded JSON bytes": row.upload, "Downloaded JSON bytes": row.download, "Connection error": row.connection_error},
+      "Uploaded payload bytes": row.upload, "Downloaded payload bytes": row.download, "Connection error": row.connection_error},
   };
   const info = node("dl");
   fields(info, fieldsByView[view]);
@@ -1072,7 +1089,7 @@ function deviceDetails(target, row, snapshot, view) {
   if (view === "Hardware" && browser) target.append(node("p", "Shared training runs on the browser CPU. The experimental WebGPU comparison uses a separate FP32 fixture."));
   if (view === "Contribution") {
     const points = work.history || [];
-    cardGrid(target, chart("Committed samples by round", points.map((point) => point.samples), "samples",
+    cardGrid(target, chart("Committed " + sharedUnit(snapshot) + " by round", points.map((point) => point.samples), sharedUnit(snapshot),
       points.map((point) => point.round), "Round"),
     chart("Accepted updates by round", points.map((point) => point.accepted), "updates", points.map((point) => point.round), "Round"));
   }
@@ -1091,6 +1108,22 @@ function deviceDetails(target, row, snapshot, view) {
         "ms", latency.map((item) => item.recorded * 1000), "Local time", clockTime));
     }
   }
+}
+
+function sharedWorkload(run) {
+  return run.workload === "causal_decoder_fp32" ? "Debug Transformer" : "Linear regression (FP64)";
+}
+
+function sharedUnit(run) {
+  return run.unit === "tokens" ? "valid tokens" : "samples";
+}
+
+function sharedBackend(row) {
+  if (row.workload !== "causal_decoder_fp32") {
+    return row.mode === "browser" ? "Browser CPU · FP64 linear regression" : "Windows CPU · FP64 linear regression";
+  }
+  const label = {browser_cpu: "Browser CPU", torch_cpu: "PyTorch CPU", torch_cuda: "PyTorch CUDA"}[row.backend];
+  return label ? `${label} · Debug Transformer` : "Debug Transformer";
 }
 
 function networkDashboard(target, shared, local) {
@@ -1117,15 +1150,19 @@ function networkDashboard(target, shared, local) {
     card("Remote route", shared.remote_ready ? "Ready" : "Unavailable",
       shared.internet_pilot?.tunnel_rss_mib == null ? shared.internet_pilot?.message
         : `${numberText(shared.internet_pilot.tunnel_rss_mib)} MiB tunnel process RSS`),
-    card("Connect traffic", `${shared.bytes.toLocaleString()} B`, "Application JSON"));
+    card("Connect traffic", `${shared.bytes.toLocaleString()} B`, "Application payload"));
   cardGrid(target, chart("Shared training loss", history.map((item) => item.loss), "loss", rounds, "Committed round"),
-    chart("Samples per second", rates, "samples/s", rounds, "Committed round"),
+    ...(shared.unit === "tokens" ? [chart("Validation loss", history.map((item) => item.validation_loss), "loss", rounds,
+      "Committed round"), chart("Coordinator update time", history.map((item) => item.coordinator_ms), "ms", rounds,
+      "Committed round")] : []),
+    chart(shared.unit === "tokens" ? "Valid tokens per second" : "Samples per second",
+      rates, sharedUnit(shared) + "/s", rounds, "Committed round"),
     liveChart("Connected workers", (item) => item.connected, "workers"),
     liveChart("CPU utilization", (item) => item.cpu_percent, "%"),
     liveChart("GPU utilization", (item) => item.gpu?.utilization_percent, "%"),
     liveChart("RAM in use", (item) => item.ram_total_mib - item.ram_available_mib, "MiB"),
     liveChart("VRAM in use", (item) => item.gpu?.vram_used_mb, "MiB"),
-    liveChart("Network throughput", (item) => item.traffic, "JSON bytes/s"));
+    liveChart("Network throughput", (item) => item.traffic, "payload bytes/s"));
 }
 async function renderStudio() {
   clearInterval(refresh);

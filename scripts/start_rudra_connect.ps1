@@ -8,12 +8,16 @@ param(
     [ValidateRange(1,120)][int]$Rounds = 5,
     [switch]$BrowserOnly,
     [switch]$FixedSlots,
-    [switch]$InternetPilot
+    [switch]$InternetPilot,
+    [switch]$DebugTransformer
 )
 
 $ErrorActionPreference = "Stop"
 if ($InternetPilot -and -not $PSBoundParameters.ContainsKey("Run")) {
-    $Run = "first_internet_pilot"
+    $Run = if ($DebugTransformer) { "debug_transformer_pilot" } else { "first_internet_pilot" }
+}
+if ($DebugTransformer -and -not $PSBoundParameters.ContainsKey("Run")) {
+    $Run = "debug_transformer_pilot"
 }
 $Project = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Python = Join-Path $Project ".venv\Scripts\python.exe"
@@ -34,6 +38,10 @@ if ($InternetPilot) {
 }
 if (-not $FixedSlots) {
     $Arguments += "--connect-dynamic"
+}
+if ($DebugTransformer) {
+    $BrowserOnly = $true
+    $Arguments += "--connect-debug-transformer"
 }
 
 if (-not $BrowserOnly) {

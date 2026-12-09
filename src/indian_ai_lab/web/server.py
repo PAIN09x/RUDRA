@@ -448,7 +448,9 @@ class Handler(BaseHTTPRequestHandler):
                     internet.shutdown(wait=False)
             return internet.status()
         if operation == "create" or (operation == "reinvite" and set(data) == {"id"} and internet):
-            if data.get("mode") == "native" and worker.pilot.package is None:
+            if data.get("mode") == "native" and worker.pilot.package is None and not (
+                worker.pilot.decoder and data.get("audience") == "local"
+            ):
                 raise ValueError("Start Connect with a verified Windows worker package.")
             with worker.pilot.lock:
                 origin = worker.origin
@@ -627,6 +629,8 @@ def main() -> None:
     parser.add_argument("--connect-gateway", help="Approved HTTPS origin for the outbound RUDRA Gateway link")
     parser.add_argument("--connect-internet-pilot", action="store_true", help="Enable the temporary browser pilot in Studio")
     parser.add_argument("--connect-dynamic", action="store_true", help="Allow solo and mixed FP64 rounds")
+    parser.add_argument("--connect-debug-transformer", action="store_true",
+                        help="Use the bounded scratch Transformer with the built-in pilot corpus")
     parser.add_argument("--connect-package", type=Path, help="Verified Windows Connect launcher and sibling manifest")
     parser.add_argument("--connect-inviter", default="TEAM HIND")
     args = parser.parse_args()
@@ -636,6 +640,8 @@ def main() -> None:
         not args.connect_run or args.connect_peer or args.connect_gateway or args.connect_package
     ):
         parser.error("Internet Pilot requires a dedicated browser-only Connect run and exclusive gateway route.")
+    if args.connect_debug_transformer and (not args.connect_run or args.connect_package or args.connect_peer):
+        parser.error("The debug Transformer requires a dedicated Connect run and supports loopback or RUDRA Gateway.")
     state = Workspace(args.project_root, args.state_root)
     control = state.directory / "control.secret"
     from indian_ai_lab.phase04_cli import run_writer
@@ -659,9 +665,18 @@ def main() -> None:
             if args.connect_gateway:
                 gate = GatewayLink(args.connect_gateway, os.environ.get("RUDRA_GATEWAY_KEY", ""), run_name)
             package = NativePackage.load(args.connect_package) if args.connect_package else None
+            decoder = None
+            if args.connect_debug_transformer:
+                from indian_ai_lab.connect.decoder import DecoderPilot, debug_config
+
+                if root.exists() and not (root / "authority.sqlite3").is_file():
+                    parser.error("Choose a fresh run name or resume an existing debug Transformer ledger.")
+                decoder = DecoderPilot(debug_config(
+                    state.root, root.with_name(root.name + "_debug_input"), run_name, args.connect_rounds,
+                ))
             connect = stack.enter_context(WorkerServer(args.connect_port, gate))
             connect.pilot = Pilot(root, connect.server_port, args.connect_rounds, package=package,
-                                  inviter=label(args.connect_inviter, 48), dynamic=args.connect_dynamic)
+                                  inviter=label(args.connect_inviter, 48), dynamic=args.connect_dynamic, decoder=decoder)
             server.connect = connect
             stack.callback(connect.pilot.close)
             thread = threading.Thread(target=connect.serve_forever, kwargs={"poll_interval": 0.25}, daemon=True)
