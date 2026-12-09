@@ -35,7 +35,8 @@ fn project(@builtin(global_invocation_id) id: vec3u) {
 }
 `;
 
-function bounded(values, length) {
+export function bounded(values, length) {
+  if (!Array.isArray(values) && !(values instanceof Float32Array)) throw new Error("Expected a tensor fixture.");
   if (values.length !== length || !values.every((value) => Number.isFinite(Math.fround(value)))) {
     throw new Error("Unexpected decoder projection fixture.");
   }
@@ -102,7 +103,7 @@ export async function rmsNormExperiment(fixture, signal = AbortSignal.timeout(80
   return runTensorExperiment({shader: rmsShader, entryPoint: "rmsnorm", inputs, expected, signal});
 }
 
-async function runTensorExperiment({shader, entryPoint, inputs, expected, signal}) {
+export async function runTensorExperiment({shader, entryPoint, inputs, expected, signal, workgroups, labels}) {
   signal.throwIfAborted();
   const adapter = await navigator.gpu?.requestAdapter();
   if (!adapter) throw new Error(`No WebGPU adapter available for ${entryPoint}.`);
@@ -144,7 +145,7 @@ async function runTensorExperiment({shader, entryPoint, inputs, expected, signal
     const pass = execution.beginComputePass(descriptor);
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, bindings);
-    pass.dispatchWorkgroups(Math.ceil(size / 4 / 64));
+    pass.dispatchWorkgroups(workgroups ?? Math.ceil(size / 4 / 64));
     pass.end();
     const dispatched = performance.now();
     device.queue.submit([execution.finish()]);
@@ -179,8 +180,10 @@ async function runTensorExperiment({shader, entryPoint, inputs, expected, signal
       if (last > first) gpuMs = Number(last - first) / 1e6;
       readTimestamps.unmap();
     }
+    const names = labels ?? ["forward", "inputGradient", "weightGradient"];
+    const comparisons = Object.fromEntries(names.map((name, index) => [name, errors[index]]));
     return {backend: adapter.info?.description || adapter.info?.vendor, fallback: adapter.info?.isFallbackAdapter,
-      forward: errors[0], inputGradient: errors[1], weightGradient: errors[2], uploadMs, gpuMs, dispatchMs,
+      ...comparisons, uploadMs, gpuMs, dispatchMs,
       readbackMs: performance.now() - readback, totalMs: performance.now() - start,
       allocatedBytes: buffers.reduce((sum, buffer) => sum + buffer.size, 0),
       pass: errors.every(({scaleRatio}) => scaleRatio <= 1)};

@@ -19,6 +19,8 @@
 - **Advanced sprint local evidence:** The three-seed 705K CPU probe confirmed that a fixed single-window FP32 reference still fails the original pooled gate for seed 101. Intel WebGPU passed the debug RMSNorm forward and two backward tensor comparisons. A deterministic browser download simulation verified two concurrent chunk reads and full-artifact checks. Model scaling and multilingual tokenizer diagnostics are available for review.
 - **Advanced sprint Studio verification:** Chrome used the new opt-in local browser action and committed five debug Transformer rounds with two loopback workers on one workstation. The Windows QA rerun passed all 180 tests. [Advanced sprint acceptance matrix](reports/advanced_sprint/ACCEPTANCE_MATRIX.md).
 - **Advanced sprint founder review:** `PARTIAL`. Local native CPU and CUDA each committed three debug rounds and passed read-only ledger verification. Private CPU CI passed on the verified sprint source. Full WebGPU training, remote native packaging, adaptive scheduling, cross-host authority, three-to-five worker simulation, and broader foundation evaluation remain open. [Founder report](reports/advanced_sprint/ADVANCED_SPRINT_FINAL_REPORT.md).
+- **Continuation II authorization:** `AUTHORIZED` for remaining local advanced-sprint work under the same physical acceptance and original 705K gates.
+- **Continuation II verified milestones:** Intel WebGPU passed the debug RoPE masked attention forward and Q/K/V backward comparisons. The pinned 705K scratch checkpoint was evaluated across its three corpus splits, bounded code and arithmetic probes, and a repeatable greedy completion.
 - **Beyond Phase 10 readiness:** `NOT AUTHORIZED`.
 
 ## Historical Phase 01 baseline
