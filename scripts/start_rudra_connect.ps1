@@ -7,10 +7,14 @@ param(
     [int]$WorkerPort = 18766,
     [ValidateRange(1,120)][int]$Rounds = 5,
     [switch]$BrowserOnly,
-    [switch]$FixedSlots
+    [switch]$FixedSlots,
+    [switch]$InternetPilot
 )
 
 $ErrorActionPreference = "Stop"
+if ($InternetPilot -and -not $PSBoundParameters.ContainsKey("Run")) {
+    $Run = "first_internet_pilot"
+}
 $Project = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Python = Join-Path $Project ".venv\Scripts\python.exe"
 $Arguments = @("-m", "indian_ai_lab.web.server", "--project-root", $Project, "--studio", "--open-browser",
@@ -22,6 +26,11 @@ if ($Peer) {
 }
 if ($Gateway) {
     $Arguments += @("--connect-gateway", $Gateway)
+}
+if ($InternetPilot) {
+    if ($Peer -or $Gateway) { throw "Internet Pilot uses its own temporary gateway route." }
+    $BrowserOnly = $true
+    $Arguments += "--connect-internet-pilot"
 }
 if (-not $FixedSlots) {
     $Arguments += "--connect-dynamic"

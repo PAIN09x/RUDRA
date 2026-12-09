@@ -59,12 +59,14 @@ class Exchange:
 class Gateway(WorkerServer):
     """One dedicated origin and one authenticated outbound coordinator channel."""
 
-    def __init__(self, port: int, origin: str, key: str, run: str, *, tls: ssl.SSLContext | None = None) -> None:
-        super().__init__(port, handler=GatewayHandler)
-        self.origin = https_origin(origin)
-        self.host = urlsplit(origin).netloc
+    def __init__(self, port: int, origin: str | None, key: str, run: str, *,
+                 tls: ssl.SSLContext | None = None, participant_only: bool = False) -> None:
+        public_origin = https_origin(origin) if origin is not None else ""
         self.key = check_token(key)
         self.run_id = identifier(run)
+        super().__init__(port, handler=GatewayHandler)
+        self.origin = public_origin
+        self.participant_only = participant_only
         self.waiting: queue.Queue[str] = queue.Queue(8)
         self.pending: dict[str, Exchange] = {}
         self.pending_lock = threading.Lock()
@@ -105,6 +107,13 @@ class Gateway(WorkerServer):
                 request = self.pending.get(identifier)
                 if request is not None:
                     return {"id": identifier, "path": request.path, "body": request.body, "token": request.token}
+
+    def complete(self, identifier: str, request: Exchange, code: int, payload: bytes) -> None:
+        with self.pending_lock:
+            if self.pending.get(identifier) is not request or request.ready.is_set():
+                raise KeyError
+            request.result = code, payload
+            request.ready.set()
 
 
 class GatewayHandler(WorkerHandler):
@@ -150,18 +159,17 @@ class GatewayHandler(WorkerHandler):
         if request is None or request.ready.is_set():
             raise KeyError
         payload = self._bounded(PACKAGE_LIMIT if request.path == DOWNLOAD and code == 200 else MAX_MESSAGE)
-        with gateway.pending_lock:
-            if gateway.pending.get(identifier) is not request or request.ready.is_set():
-                raise KeyError
-            request.result = code, payload
-            request.ready.set()
+        gateway.complete(identifier, request, code, payload)
         self._send(200, b"{}")
 
     def _run(self, writing: bool) -> None:
         try:
             gateway = self.server
-            if self.headers.get_all("Host", []) != [gateway.host]:
+            origin = gateway.origin
+            if not origin or self.headers.get_all("Host", []) != [urlsplit(origin).netloc]:
                 raise PermissionError
+            if gateway.participant_only and self.path in {PULL, RESULT, DOWNLOAD, HTTP_PREFIX + "pair", HTTP_PREFIX + "activate"}:
+                raise KeyError
             auth = self.headers.get_all("Authorization", [])
             token = auth[0][7:] if len(auth) == 1 and auth[0].startswith("Bearer ") else ""
             if token:
@@ -178,7 +186,7 @@ class GatewayHandler(WorkerHandler):
                 return self._send(429, b'{"error":"Gateway rate limit reached."}')
             body = ""
             if writing:
-                if self.headers.get_all("Origin", []) != [gateway.origin]:
+                if self.headers.get_all("Origin", []) != [origin]:
                     raise PermissionError
                 if self.headers.get_all("Content-Type", []) != ["application/json"]:
                     raise ValueError

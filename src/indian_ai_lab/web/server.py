@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from indian_ai_lab.hardware.memory_budget import ResourceBudgetExceeded
 from indian_ai_lab.utils.validation import atomic_write_json, get_project_root, load_json_config
-from indian_ai_lab.web.state import Workspace, bounded, key, label, prompt_context
+from indian_ai_lab.web.state import Workspace, bounded, ensure_resources, key, label, prompt_context
 
 WEB_FILES = {"/": ("index.html", "text/html; charset=utf-8"),
              "/app.css": ("app.css", "text/css; charset=utf-8"),
@@ -53,6 +53,7 @@ class Server(ThreadingHTTPServer):
         self.bootstrap: dict[str, tuple[str, float, bool]] = {}
         self.console_input = ""
         self.connect = None
+        self.internet = None
         self.slots = threading.BoundedSemaphore(12)
         super().__init__(("127.0.0.1", port), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
@@ -321,12 +322,15 @@ class Handler(BaseHTTPRequestHandler):
             value = state.telemetry()
         elif path == "/api/connect":
             worker = self.server.connect
+            gate = worker.gate if worker else None
+            internet = self.server.internet.status() if self.server.internet else None
             value = {"enabled": False} if worker is None else {
                 "enabled": True, **worker.pilot.snapshot(), "local_origin": worker.origin,
-                "remote_origin": worker.gate.origin if worker.gate else None,
-                "remote_ready": bool(worker.gate and worker.gate.ready(worker.origin)),
-                "peer_online": getattr(worker.gate, "peer_online", None),
-                "gateway_enabled": getattr(worker.gate, "enabled", None),
+                "remote_origin": internet["origin"] if internet else gate.origin if gate else None,
+                "remote_ready": bool(internet["origin"]) if internet else bool(gate and gate.ready(worker.origin)),
+                "peer_online": getattr(gate, "peer_online", None),
+                "gateway_enabled": getattr(gate, "enabled", None) if not internet else None,
+                "internet_pilot": internet,
             }
         elif path == "/api/cluster":
             value = {"cluster": None}
@@ -398,8 +402,12 @@ class Handler(BaseHTTPRequestHandler):
                 decoded = tokenizer.decode(tokens)
                 result = {"ids": tokens, "decoded": decoded, "exact_match": decoded == text}
         elif path == "/api/training/start":
-            result = {"id": state.begin_training(data["model"], data["device"], data["steps"],
-                                               data.get("resume"), data.get("source"))}
+            with state.lock:
+                internet = self.server.internet
+                if internet and internet.status()["state"] in {"starting", "ready", "stopping"}:
+                    raise RuntimeError("Stop Internet Pilot before starting local ARJUN training.")
+                result = {"id": state.begin_training(data["model"], data["device"], data["steps"],
+                                                   data.get("resume"), data.get("source"))}
         elif path == "/api/training/stop":
             state.stop_training()
             result = {}
@@ -415,15 +423,30 @@ class Handler(BaseHTTPRequestHandler):
         worker = self.server.connect
         if worker is None:
             raise KeyError
+        internet = self.server.internet
+        if operation == "internet" and set(data) == {"enabled"} and type(data["enabled"]) is bool:
+            if internet is None:
+                raise ValueError("Launch Studio with the Internet Pilot option first.")
+            state = self.server.workspace
+            with state.lock:
+                if data["enabled"]:
+                    if state.generating or (state.job and state.job.process.poll() is None):
+                        raise RuntimeError("Finish the local ARJUN job before starting Internet Pilot.")
+                    ensure_resources(state.root)
+                    internet.start()
+                else:
+                    internet.shutdown(wait=False)
+            return internet.status()
         if operation == "create":
-            origin = worker.origin
-            if data.get("audience") == "peer":
-                if worker.gate is None or not worker.gate.ready(worker.origin):
-                    raise ValueError("The approved private HTTPS route is unavailable.")
-                origin = worker.gate.origin
             if data.get("mode") == "native" and worker.pilot.package is None:
                 raise ValueError("Start Connect with a verified Windows worker package.")
             with worker.pilot.lock:
+                origin = worker.origin
+                if data.get("audience") == "peer":
+                    gate = worker.gate
+                    origin = internet.status()["origin"] if internet else gate.origin if gate else None
+                    if origin is None or gate is None or not gate.ready(worker.origin):
+                        raise ValueError("The approved HTTPS route is unavailable.")
                 identifier, secret = worker.pilot.invites.create(data)
             return {"id": identifier, "link": f"{origin}/#invite={secret}"}
         if operation in ("approve", "revoke") and set(data) == {"id"}:
@@ -440,7 +463,7 @@ class Handler(BaseHTTPRequestHandler):
         if operation == "gateway" and set(data) == {"enabled"} and type(data["enabled"]) is bool:
             from indian_ai_lab.connect.gateway import GatewayLink
 
-            if not isinstance(worker.gate, GatewayLink):
+            if internet or not isinstance(worker.gate, GatewayLink):
                 raise ValueError("Configure a RUDRA Gateway before starting its connection.")
             worker.gate.enabled = data["enabled"]
             if not worker.gate.enabled:
@@ -584,12 +607,17 @@ def main() -> None:
     parser.add_argument("--connect-rounds", type=int, default=5, help="Committed round limit for the dedicated FP64 run")
     parser.add_argument("--connect-peer", help="Verified peer host name for approved Tailscale Serve")
     parser.add_argument("--connect-gateway", help="Approved HTTPS origin for the outbound RUDRA Gateway link")
+    parser.add_argument("--connect-internet-pilot", action="store_true", help="Enable the temporary browser pilot in Studio")
     parser.add_argument("--connect-dynamic", action="store_true", help="Allow solo and mixed FP64 rounds")
     parser.add_argument("--connect-package", type=Path, help="Verified Windows Connect launcher and sibling manifest")
     parser.add_argument("--connect-inviter", default="TEAM HIND")
     args = parser.parse_args()
     if not 1 <= args.connect_rounds <= 120:
         parser.error("Connect rounds must be between 1 and 120.")
+    if args.connect_internet_pilot and (
+        not args.connect_run or args.connect_peer or args.connect_gateway or args.connect_package
+    ):
+        parser.error("Internet Pilot requires a dedicated browser-only Connect run and exclusive gateway route.")
     state = Workspace(args.project_root, args.state_root)
     control = state.directory / "control.secret"
     from indian_ai_lab.phase04_cli import run_writer
@@ -622,6 +650,11 @@ def main() -> None:
             thread.start()
             stack.callback(thread.join)
             stack.callback(connect.shutdown)
+            if args.connect_internet_pilot:
+                from indian_ai_lab.connect.internet import InternetPilot
+
+                server.internet = InternetPilot(state.root, connect)
+                stack.callback(server.internet.shutdown)
             if isinstance(gate, GatewayLink):
                 relay = threading.Thread(target=gate.run, args=(connect.origin,), daemon=True)
                 relay.start()

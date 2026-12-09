@@ -125,6 +125,13 @@ class Invitations:
             conn.execute("UPDATE connect_invitations SET label=? WHERE id=?", (alias, identifier))
         return {"id": identifier, "label": alias}
 
+    def retire_remote(self) -> None:
+        """Invalidate a retired internet route while retaining device and job history."""
+        with self.authority.session(write=True) as conn:
+            conn.execute("""UPDATE connect_invitations SET status='revoked', invitation_hash=NULL,
+                            device_hash=NULL, worker_hash=NULL, pair_hash=NULL
+                            WHERE audience='peer' AND status!='revoked'""")
+
     def renew(self, identifier: str) -> dict:
         now = time.time()
         with self.authority.session(write=True) as conn:
