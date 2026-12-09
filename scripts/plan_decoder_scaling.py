@@ -20,7 +20,7 @@ def plan(micro_batch: int, tokens: int) -> dict:
     if not 1 <= micro_batch <= 8 or not 2 <= tokens <= 512:
         raise ValueError("Planning requires a micro-batch of 1–8 and 2–512 positions")
     debug = DecoderConfig(vocab_size=384, max_sequence_length=32, **PRESETS["debug"])
-    initial = DecoderConfig(vocab_size=512, **PRESETS["initial"])
+    initial = DecoderConfig(vocab_size=512, max_sequence_length=128, **PRESETS["initial"])
     presets = {"debug": debug.to_dict(), "initial": initial.to_dict(), **RESEARCH_PRESETS}
     rows = {}
     for name, shape in presets.items():

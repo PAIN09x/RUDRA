@@ -1208,6 +1208,8 @@ function sharedBackend(row) {
   return label ? `${label} · Debug Transformer` : "Debug Transformer";
 }
 
+let localBrowserInvite;
+
 function sharedTrainingControls(target, run) {
   target.hidden = !run.enabled;
   if (!run.enabled) return;
@@ -1215,6 +1217,10 @@ function sharedTrainingControls(target, run) {
   const panel = card("Shared training", sharedWorkload(run),
     `${run.round} / ${run.rounds} committed optimizer steps`);
   const info = node("dl");
+  const localDevices = run.devices.filter((device) => device.audience === "local" &&
+    run.slots.some((slot) => slot.owner_id === device.id));
+  const localOwner = localDevices.find((device) => device.connected) || localDevices[0];
+  const freeSlot = run.slots.find((slot) => !slot.owner_id);
   fields(info, {
     "Checkpoint SHA-256": run.checkpoint,
     "Dataset fingerprint": run.model_identity?.dataset_fingerprint,
@@ -1237,7 +1243,41 @@ function sharedTrainingControls(target, run) {
     tab = "Connect";
     return studioAction(renderStudio);
   }));
-  panel.append(actions, inspect);
+  const localWorker = node("div", "", "actions");
+  if (localBrowserInvite?.id !== localOwner?.id || localOwner?.status !== "issued") localBrowserInvite = null;
+  const workerLink = localBrowserInvite?.link || (localOwner?.status === "approved" && localOwner.mode === "browser"
+    && !localOwner.connected ? run.local_origin : null);
+  if (!run.training_complete && workerLink) {
+    const link = node("a", "Open local browser worker");
+    link.href = workerLink;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    localWorker.append(link);
+  } else if (!run.training_complete && !localOwner && freeSlot) {
+    const prepare = action("Prepare local browser worker", () => studioAction(async () => {
+      prepare.disabled = true;
+      try {
+        localBrowserInvite = await api("/api/connect/create", {node: freeSlot.node, label: "Coordinator browser",
+          mode: "browser", audience: "local", workload: run.workload, expires: 300, duty: 25,
+          seconds: Math.min(120, run.session_limits.browser)});
+        sharedTrainingControls(target, await api("/api/connect"));
+      } finally {
+        prepare.disabled = run.health !== "Ready";
+      }
+    }));
+    prepare.disabled = run.health !== "Ready";
+    localWorker.append(prepare);
+  }
+  if (!run.training_complete && !localOwner?.connected) {
+    const message = run.health !== "Ready" ? run.health : localOwner?.status === "pending"
+      ? "Approve the local device in Connect, then consent in the worker tab."
+      : localOwner && !workerLink ? "Manage the existing local slot in Connect."
+      : !freeSlot && !workerLink ? "Both worker slots are reserved. Review slots in Connect."
+      : "The browser worker starts after approval and compute consent in its own tab.";
+    localWorker.append(node("p", message));
+  }
+  panel.append(node("p", localOwner?.connected ? "Coordinator plus local compute worker" : "Coordinator only"),
+    actions, localWorker, inspect);
   target.replaceChildren(panel);
 }
 

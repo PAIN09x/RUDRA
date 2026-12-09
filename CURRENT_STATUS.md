@@ -17,6 +17,7 @@
 - **Phase 06 invitation verification:** All 178 Windows regression tests passed. Six focused checks passed after the final participant-page change. Desktop and mobile Chrome verified cancellation, reconnect after restart, confirmed stop and release, and same-tab re-invitation. Isolated ledger tests verified retained pending updates and checkpoint identity.
 - **Advanced sprint authorization:** `AUTHORIZED` by the founder on 2026-12-09 for local Phase 06.1, 06.2, 06.3, 07, 08, 09, 09.1 and Phase 10 readiness. This sprint has one final founder review. Physical trials, production automatic failover, and a replacement for the original 705K criterion remain subject to their respective gates.
 - **Advanced sprint local evidence:** The three-seed 705K CPU probe confirmed that a fixed single-window FP32 reference still fails the original pooled gate for seed 101. Intel WebGPU passed the debug RMSNorm forward and two backward tensor comparisons. A deterministic browser download simulation verified two concurrent chunk reads and full-artifact checks. Model scaling and multilingual tokenizer diagnostics are available for review.
+- **Advanced sprint Studio verification:** Chrome used the new opt-in local browser action and committed five debug Transformer rounds with two loopback workers on one workstation. The Windows QA rerun passed all 180 tests. [Advanced sprint acceptance matrix](reports/advanced_sprint/ACCEPTANCE_MATRIX.md).
 - **Beyond Phase 10 readiness:** `NOT AUTHORIZED`.
 
 ## Historical Phase 01 baseline

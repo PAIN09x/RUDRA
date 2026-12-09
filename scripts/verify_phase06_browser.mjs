@@ -10,6 +10,7 @@ import {setTimeout as wait} from "node:timers/promises";
 const require = createRequire(import.meta.url);
 const {chromium} = require(resolve(process.env.RUDRA_QA_PLAYWRIGHT));
 const output = resolve(process.argv[2]);
+const useStudioWorker = process.argv.includes("--studio-local-worker");
 const run = "phase06_browser_" + randomBytes(5).toString("hex");
 const state = resolve("runs", run + "_studio");
 const trainer = spawn(resolve(".venv/Scripts/python.exe"), [
@@ -35,7 +36,7 @@ try {
   const launch = await until(() => {
     if (trainer.exitCode !== null) throw new Error(failure);
     return startup.match(/ARJUN Chat and RUDRA Studio at (http:\/\/127\.0\.0\.1:\d+)\s+Local sign-in key: ([\w-]+)/);
-  }, "Studio");
+  }, "Studio", 90000);
   url = launch[1];
   browser = await chromium.launch({headless: true, executablePath: process.env.RUDRA_QA_CHROME, chromiumSandbox: true});
   const admin = await browser.newPage({viewport: {width: 1280, height: 900}});
@@ -55,11 +56,29 @@ try {
   }, {path: "/api/connect" + path, body, csrf});
   const snapshot = () => api("");
   await api("/pause_run", {paused: true});
+  const choose = async (title) => {
+    const toggle = admin.locator("#studio-menu");
+    if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+    await admin.locator("#studio-nav").getByRole("button", {name: title, exact: true}).click();
+    await admin.getByRole("heading", {name: title, exact: true}).waitFor();
+  };
   const pages = [];
   const transfer = [];
   for (const [index, node] of ["worker_a", "worker_b"].entries()) {
-    const invitation = await api("/create", {node, label: "Local QA worker " + (index + 1), mode: "browser",
-      audience: "local", workload: "causal_decoder_fp32", expires: 300, duty: 80, seconds: 120});
+    let invitation;
+    if (useStudioWorker && index === 0) {
+      await choose("Training");
+      await admin.getByText("Coordinator only", {exact: true}).waitFor();
+      await admin.getByRole("button", {name: "Prepare local browser worker"}).click();
+      const link = await admin.getByRole("link", {name: "Open local browser worker"}).getAttribute("href");
+      const issued = (await snapshot()).devices.find((row) => row.node === node);
+      assert.equal(issued.status, "issued");
+      assert.equal(issued.connected, false);
+      invitation = {id: issued.id, link};
+    } else {
+      invitation = await api("/create", {node, label: "Local QA worker " + (index + 1), mode: "browser",
+        audience: "local", workload: "causal_decoder_fp32", expires: 300, duty: 80, seconds: 120});
+    }
     const page = await browser.newPage({viewport: {width: 1120, height: 900}});
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("response", async (response) => {
@@ -81,6 +100,11 @@ try {
   }
   await until(async () => (await snapshot()).devices.filter((row) => row.connected).length === 2,
     "two consented workers");
+  if (useStudioWorker) {
+    await admin.getByText("Coordinator plus local compute worker", {exact: true}).waitFor();
+    await admin.screenshot({path: resolve(output, "studio-local-worker.png")});
+    await choose("Overview");
+  }
   assert.equal(await pages[0].evaluate(() => document.visibilityState), "visible");
   assert.equal(await pages[1].evaluate(() => document.visibilityState), "visible");
   const started = performance.now();
@@ -105,12 +129,6 @@ try {
   });
   assert.equal(workers.reduce((total, worker) => total + worker.valid_tokens, 0),
     result.history.reduce((total, round) => total + round.count, 0));
-  const choose = async (title) => {
-    const toggle = admin.locator("#studio-menu");
-    if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
-    await admin.locator("#studio-nav").getByRole("button", {name: title, exact: true}).click();
-    await admin.getByRole("heading", {name: title, exact: true}).waitFor();
-  };
   await admin.getByRole("heading", {name: "Shared training · Debug Transformer"}).waitFor();
   await admin.screenshot({path: resolve(output, "studio-overview.png")});
   await choose("Devices");
@@ -120,6 +138,7 @@ try {
   const evidence = {run, chrome: browser.version(), physical_computers: 1, route: "loopback",
     elapsed_ms: elapsed, workers, rounds: result.history, checkpoint: result.checkpoint,
     modeled_payload_bytes: result.bytes, tensor_requests: transfer};
+  if (useStudioWorker) evidence.studio_local_worker = true;
   await writeFile(resolve(output, "browser.json"), JSON.stringify(evidence, null, 2));
   console.log("Chrome committed five debug Transformer rounds with both loopback workers.");
 } finally {

@@ -11,3 +11,21 @@ The coordinator reads accepted updates in slot order. It accumulates the FP32 gr
 The Phase 05.1 records reproduce a seed-101 final pooled-versus-partitioned difference of `5.929451435804367e-5` over three rounds. The matching FP64 experiment measured `2.10675227263479e-13`. The original FP32 state criterion is `atol=2e-5, rtol=0.001` and remains **FAIL**. The partition-matched FP32 reference matched the coordinator model, gradients and AdamW tensors exactly. [Phase 05.1 numerical investigation](PHASE_05_1_DECODER_NUMERICS.md)
 
 The stored eight-round FP32 weight differences were `6.68428838253021e-5`, `4.19188290834427e-5` and `3.5235658288002e-5` for seeds 101, 202 and 303. Batch-shaped FP32 kernels and scaling order can produce slightly different gradients. AdamW's near-zero sensitivity amplifies those differences, and repeated steps evolve from different models. FP64 accumulation reduces reduction-order error at the coordinator. Worker-level FP32 rounding still occurs before this reduction. The original optimizer settings and tolerances continue to apply. Physical 705K training requires founder acceptance if the original gate is replaced.
+
+## Phase 06.1 single-window research contract
+
+`decoder_fp32_single_window_v1` fixes each backward pass to exactly one document window. The probe initializes all arms from the same seeded FP32 weights, disables dropout, and keeps the same masks, RoPE positions, shared embedding, targets, AdamW settings and scheduler. It differentiates the loss sum per window, accumulates the named FP32 gradient sums in FP64 in document-window order and divides once by the total valid targets. It casts the mean to FP32 before clipping once and updating AdamW. It compares each result with pooled FP32, partition-matched FP32 and pooled FP64. A normalized error of at most 1 satisfies the historical elementwise criterion.
+
+| Seed | Valid targets over three rounds | Partitioned FP32 max gate ratio | Single-window FP32 max gate ratio | Pooled vs. partitioned FP64 max parameter delta |
+| --- | ---: | ---: | ---: | ---: |
+| 101 | 172 | 1.939446 | 1.939446 | `2.10675e-13` |
+| 202 | 172 | 0.983884 | 0.983884 | `6.28039e-14` |
+| 303 | 172 | 0.924801 | 0.924806 | `1.11779e-13` |
+
+Seed 101 still fails. Fixing micro-batch shape removes dependence on worker batch boundaries in the reference, while the pooled reference continues to differentiate a differently shaped graph. A future acceptance contract could use exact replay against a pinned same-backend single-window reference and independently require same-weight gradients within predeclared bounds against FP64. Cross-backend optimizer trajectories would need separate acceptance measurements. A distributed version must preserve individual window contributions in canonical order through reassignment, publish an exact replayable checkpoint, and quantify the extra execution and transfer cost. The measured probe is a local CPU reference. The original criterion remains in force.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/investigate_decoder_rounds.py --config runs/decoder_inputs/config.json --output runs/decoder_research/numerical.json --canonical --seeds 101 202 303 --rounds 3
+```
+
+Use the approved CPU `initial` decoder configuration with dropout disabled and its pinned dataset and tokenizer. The output includes per-tensor absolute, relative L2 and tolerance-ratio errors at every round, losses, clipping norms, AdamW moments, step counters and cursor progression.

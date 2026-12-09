@@ -20,6 +20,8 @@ The native capability uses the workspace's installed PyTorch environment. Create
 
 Use `--device cuda` for a compatible installed CUDA build. The process checks the existing RAM, disk, VRAM and available temperature measurements. Use Ctrl+C to end the session and release unfinished work. The browser path needs a supported browser with Web Workers and Web Crypto. The native capability is operational with the existing project checkout and runtime. Distribution of that capability to remote Windows workers has a separate packaging and security gate.
 
+In Studio **Training**, **Prepare local browser worker** issues a loopback invitation for a free work slot in the current shared run. Open the local worker link, request access, approve the request in **Connect**, and choose and consent to the session in the worker tab. The Training panel shows **Coordinator plus local compute worker** when the loopback session connects. Manage an existing reservation in **Connect**. A browser session can reopen on its existing local route after approval.
+
 Audit a completed run from the repository root. This command reads a SQLite snapshot and checks gradient artifacts and verified checkpoint generations against independent PyTorch references.
 
 ```powershell
@@ -49,7 +51,7 @@ The gateway uses its existing fixed routes, queue, peer and origin checks. Binar
 | PyTorch CPU | Debug worker and coordinator reference | FP32 model, loss and gradient sums |
 | PyTorch CUDA | Local debug worker with compatible installed CUDA | FP32 model, loss and gradient sums |
 | Browser CPU Web Worker | Debug forward and backward pass with no installation | Float64 arithmetic internally, FP32 weights and named gradient sums on the wire |
-| Browser WebGPU | Offline debug decoder QKV projection forward and backward, and the earlier independent linear fixture | FP32 |
+| Browser WebGPU | Offline debug decoder QKV projection and RMSNorm forward and backward, and the earlier independent linear fixture | FP32 |
 
 The browser backend implements masked causal attention, RoPE, RMSNorm, SwiGLU, tied embeddings and summed cross-entropy. Ending the session aborts pending transfers and terminates the compute Web Worker. Studio reports committed valid tokens, loss, checkpoint identity, and worker-reported compute, serialization and transfer timing. Application byte counts omit HTTP and TLS framing. Browser hardware utilization stays unavailable.
 
@@ -58,4 +60,11 @@ The offline WebGPU comparison consumes the QKV inputs and upstream gradient gene
 ```powershell
 .\.venv\Scripts\python.exe scripts/verify_phase06_ledger.py runs/debug_wan_review runs/debug_wan_review_audit.json --qkv-fixture runs/debug_qkv_fixture.json
 node scripts/verify_phase06_webgpu.mjs runs/debug_qkv_fixture.json runs/debug_qkv_result.json
+```
+
+For RMSNorm, create the bounded PyTorch fixture and run the same Chrome harness with the RMSNorm operation selected.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/build_decoder_rmsnorm_fixture.py runs/debug_rmsnorm_fixture.json
+node scripts/verify_phase06_webgpu.mjs runs/debug_rmsnorm_fixture.json runs/debug_rmsnorm_result.json rmsnorm
 ```
