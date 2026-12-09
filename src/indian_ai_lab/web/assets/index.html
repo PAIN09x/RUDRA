@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TEAM HIND · ARJUN and RUDRA Studio</title>
+  <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/app.css">
   <link rel="stylesheet" href="/appearance.css">
   <script defer src="/app.js"></script>
@@ -15,7 +16,7 @@
       <a href="#chat" id="nav-chat">ARJUN Chat</a>
       <a href="#studio" id="nav-studio">RUDRA Studio</a>
     </nav>
-    <button id="theme" type="button">Light mode</button>
+    <button id="theme" type="button">Dark mode</button>
     <button id="logout" type="button" hidden>Sign out</button>
   </header>
   <main id="login">
@@ -63,17 +64,22 @@
       </article>
     </section>
     <section id="studio-view" class="studio" hidden>
-      <header class="studio-title"><h1>RUDRA Studio</h1></header>
-      <nav id="studio-nav" aria-label="Studio sections">
-        <button data-tab="Connect">Connect</button>
-        <button data-tab="Overview">Overview</button><button data-tab="Training">Training</button>
-        <button data-tab="Workers">Worker network</button><button data-tab="Hosts">Host management</button>
-        <button data-tab="Models">Model registry</button><button data-tab="Datasets">Dataset manager</button>
-        <button data-tab="Tokenizer">Tokenizer lab</button><button data-tab="Research">Research</button>
-        <button data-tab="Reports">Reports</button><button data-tab="Settings">Settings</button>
-      </nav>
-      <section id="studio-content" aria-live="off"></section>
-      <p id="studio-status" role="status"></p>
+      <div class="studio-sidebar">
+        <button id="studio-menu" type="button" aria-controls="studio-nav" aria-expanded="true">Hide navigation</button>
+        <nav id="studio-nav" aria-label="Studio sections">
+          <button data-tab="Overview">Overview</button><button data-tab="Connect">Connect</button>
+          <button data-tab="Training">Training</button><button data-tab="Devices">Devices</button>
+          <button data-tab="Network">Network</button><button data-tab="Models">Models</button>
+          <button data-tab="Datasets">Datasets</button><button data-tab="Tokenizer">Tokenizer Lab</button>
+          <button data-tab="Research">Research</button><button data-tab="Reports">Reports</button>
+          <button data-tab="Settings">Settings</button>
+        </nav>
+      </div>
+      <div class="studio-main">
+        <header class="studio-title"><h1 id="studio-heading">Overview</h1></header>
+        <p id="studio-status" role="status"></p>
+        <section id="studio-content" aria-live="off" aria-labelledby="studio-heading"></section>
+      </div>
     </section>
   </main>
   <dialog id="model-dialog"><h2>Checkpoint information</h2><dl id="model-info"></dl>

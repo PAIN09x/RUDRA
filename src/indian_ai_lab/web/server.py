@@ -227,10 +227,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._headers(HTTPStatus.OK, mime, len(data))
                 self.wfile.write(data)
                 return
+            if not writing and path.path == "/theme.css":
+                body = files("indian_ai_lab.connect").joinpath("assets", "theme.css").read_bytes()
+                self._headers(200, "text/css; charset=utf-8", len(body))
+                self.wfile.write(body)
+                return
             if not writing and path.path == "/appearance.css":
                 colors = self.server.workspace.colors
-                body = (f":root{{--gold:{colors['dark_accent']}}}"
-                        f":root[data-theme=light]{{--gold:{colors['light_accent']}}}").encode("ascii")
+                body = (f":root[data-theme=dark]{{--accent:{colors['dark_accent']}}}"
+                        f":root[data-theme=light]{{--accent:{colors['light_accent']}}}").encode("ascii")
                 self._headers(200, "text/css", len(body))
                 self.wfile.write(body)
                 return

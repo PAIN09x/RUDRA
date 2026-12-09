@@ -17,6 +17,15 @@ const action = (title, handler, css = "") => {
 let csrf = "";
 let active = null;
 let catalog = [];
+const numberText = (value) => Number.isFinite(value) ? value.toLocaleString(undefined, {maximumFractionDigits: 5}) : "Unavailable";
+const clockTime = (value) => new Date(value).toLocaleTimeString();
+function throughput(history) {
+  const latest = history.at(-1);
+  const previous = history.at(-2);
+  return previous?.committed && latest?.committed > previous.committed
+    ? `${numberText(latest.count / (latest.committed - previous.committed))} samples/s` : "Waiting for two timed commits";
+}
+
 let streaming = false;
 let tab = "Overview";
 let refresh;
@@ -25,6 +34,7 @@ let currentMessages = [];
 let contextTimer;
 let contextRequest = 0;
 const liveResources = [];
+let studioRender = 0;
 let modelDisplay = "ARJUN";
 const intro = $("intro").cloneNode(true);
 const compact = matchMedia("(max-width:700px)");
@@ -56,7 +66,7 @@ function toggleHistory(show) {
 
 function theme(value) {
   document.documentElement.dataset.theme = value;
-  localStorage.setItem("arjun-theme", value);
+  localStorage.setItem("rudra-theme", value);
   $("theme").textContent = value === "dark" ? "Light mode" : "Dark mode";
 }
 
@@ -306,11 +316,11 @@ function ask(field, input) {
   return label;
 }
 
-function chart(title, values, unit, axis = []) {
+function chart(title, values, unit, axis = values.map((_, index) => index + 1), xLabel = "Measurement", xFormat = String) {
   const panel = node("article", "", "card chart");
   panel.append(node("h2", title));
-  const points = values.map((value, index) => ({value, x: axis[index] ?? index}))
-    .filter((point) => Number.isFinite(point.value));
+  const points = values.map((value, index) => ({value, x: axis[index]}))
+    .filter((point) => Number.isFinite(point.value) && Number.isFinite(point.x));
   const observations = points.map((point) => point.value);
   if (!observations.length) {
     panel.append(node("p", "No samples available."));
@@ -319,70 +329,90 @@ function chart(title, values, unit, axis = []) {
   const latest = observations.at(-1);
   const figure = node("canvas");
   figure.width = 480;
-  figure.height = 104;
+  figure.height = 128;
   figure.setAttribute("role", "img");
   figure.setAttribute("aria-label", `${title}, latest ${latest.toFixed(2)} ${unit}, ${observations.length} samples`);
   const drawing = figure.getContext("2d");
   const colors = getComputedStyle(document.documentElement);
   const bottom = Math.min(...observations);
   const span = Math.max(...observations) - bottom;
+  const topMargin = 14;
+  const bottomLine = 112;
+  const plotHeight = bottomLine - topMargin;
   drawing.strokeStyle = colors.getPropertyValue("--border");
-  for (const line of [16, 52, 88]) {
-    drawing.beginPath(); drawing.moveTo(8, line); drawing.lineTo(472, line); drawing.stroke();
+  drawing.fillStyle = colors.getPropertyValue("--muted");
+  drawing.font = "12px system-ui";
+  drawing.textBaseline = "middle";
+  const format = (value) => value.toLocaleString(undefined, {maximumFractionDigits: 3, notation: "compact"});
+  const ticks = span ? [[topMargin, bottom + span], [63, bottom + span / 2], [bottomLine, bottom]] : [[63, bottom]];
+  for (const [line, value] of ticks) {
+    drawing.fillText(format(value), 2, line, 54);
+    drawing.beginPath(); drawing.moveTo(62, line); drawing.lineTo(472, line); drawing.stroke();
   }
-  drawing.strokeStyle = colors.getPropertyValue("--gold");
+  drawing.strokeStyle = colors.getPropertyValue("--accent");
   drawing.fillStyle = drawing.strokeStyle;
   drawing.lineWidth = 3;
   drawing.beginPath();
   points.forEach(({value, x: point}, index) => {
-    const x = 8 + (point - points[0].x) * 464 / (points.at(-1).x - points[0].x || 1);
-    const y = span ? 88 - (value - bottom) * 72 / span : 52;
+    const x = 62 + (point - points[0].x) * 410 / (points.at(-1).x - points[0].x || 1);
+    const y = span ? bottomLine - (value - bottom) * plotHeight / span : 63;
     if (!index) drawing.moveTo(x, y);
     else drawing.lineTo(x, y);
   });
   drawing.stroke();
-  if (observations.length === 1) drawing.fillRect(8, 50, 4, 4);
-  const range = axis.length ? ` · ${points[0].x}–${points.at(-1).x}` : "";
-  panel.append(node("p", `${latest.toFixed(2)} ${unit} · ${observations.length} measurements${range}`), figure);
+  if (observations.length === 1) drawing.fillRect(60, 61, 5, 5);
+  const labels = node("div", "", "chart-axis");
+  labels.append(node("span", `${xLabel} · ${xFormat(points[0].x)}`));
+  if (points.length > 1) labels.append(node("span", xFormat(points.at(-1).x)));
+  panel.append(node("p", `${format(latest)} ${unit} · ${observations.length} measurements`), figure, labels);
   return panel;
 }
 
 async function telemetryPanel(content, selected) {
   const data = await api("/api/studio");
-  if (tab !== selected || $("studio-view").hidden) return;
+  if (!content.isConnected || tab !== selected || $("studio-view").hidden) return;
   const resources = data.resources;
   if (selected === "Overview") {
-    liveResources.push(resources);
-    if (liveResources.length > 48) liveResources.shift();
-    const cluster = await api("/api/cluster");
-    if (tab !== selected || $("studio-view").hidden) return;
+    const shared = await api("/api/connect");
+    if (!content.isConnected || tab !== selected || $("studio-view").hidden) return;
     content.replaceChildren();
-    cardGrid(content, card("CPU utilization", resources.cpu_percent.toFixed(1) + "%",
-      (resources.logical_cpus ?? "Unknown") + " logical CPUs · Live"),
-      card("RAM in use", (resources.ram_total_mib - resources.ram_available_mib).toFixed(0) + " MiB",
-        resources.ram_available_mib.toFixed(0) + " MiB available"),
-      card("Web process", resources.server_rss_mib.toFixed(1) + " MiB",
-        "Process tree " + resources.tree_rss_mib.toFixed(1) + " MiB"),
-      card("GPU", resources.gpu?.name || "Unavailable",
-        resources.gpu?.vram_total_mb ? resources.gpu.vram_used_mb + " / " + resources.gpu.vram_total_mb
-          + " MiB VRAM · " + (typeof resources.gpu.temperature_c === "number" ? resources.gpu.temperature_c + " °C" : "Temperature unavailable")
-          : "Live GPU telemetry unavailable"));
-    const shared = cluster.cluster;
-    if (shared) cardGrid(content, card("Distributed round", String(shared.round), `Checkpoint ${shared.checkpoint_status}`),
-      card("Coordinator", shared.coordinator, `Leadership epoch ${shared.epoch}`),
-      card("Traffic", `${cluster.bytes.toLocaleString()} B`, `${shared.workers.filter((worker) => worker.connected).length} connected workers`));
-    cardGrid(content, chart("CPU utilization", liveResources.map((item) => item.cpu_percent), "%"),
-      chart("Available RAM", liveResources.map((item) => item.ram_available_mib), "MiB"),
-      chart("GPU utilization", liveResources.map((item) => item.gpu?.utilization_percent), "%"));
-    const run = data.runs.find((item) => item.id === data.activity.training);
-    if (run) {
-      const table = node("dl");
-      fields(table, {"Training run": run.id, Step: run.metrics.step, "Training loss": run.metrics.train_loss,
-        "Validation loss": run.metrics.val_loss, "Tokens/s": run.metrics.tokens_per_sec, Checkpoint: run.checkpoint ? "Recorded" : "Pending"});
-      content.append(table);
+    const run = data.runs.find((item) => item.id === data.activity.training) || data.runs[0];
+    const model = catalog.find((item) => item.available);
+    const round = shared.history?.at(-1);
+    const online = shared.devices?.filter((row) => row.connected) || [];
+    const activeWorkers = online.filter((row) => row.connection_state === "Computing");
+    const pilot = node("section", "", "studio-section");
+    pilot.append(node("h2", "Shared training ? FP64 linear regression"));
+    if (shared.enabled) {
+      cardGrid(pilot, card("Training run", shared.run, `${shared.parameters} parameters ? ${shared.health}`),
+        card("Connected devices", String(online.length), `${activeWorkers.length} computing`),
+        card("Coordinator", shared.coordinator, `Epoch ${shared.epoch}`),
+        card("Committed rounds", `${shared.round} / ${shared.rounds}`, shared.paused ? "Scheduling paused" : "Optimizer updates"),
+        card("Training loss", numberText(round?.loss), throughput(shared.history)),
+        card("Network traffic", `${shared.bytes.toLocaleString()} B`, "Connect JSON transferred"),
+        card("Checkpoint", shared.checkpoint ? "Recorded" : "Pending", shared.checkpoint?.slice(0, 12)));
+      pilot.lastChild.classList.add("summary-cards");
     } else {
-      content.append(node("p", "No Studio training run is active."));
+      pilot.append(card("Connect", "No shared run configured"));
     }
+    const transformer = node("section", "", "studio-section");
+    transformer.append(node("h2", "Local training ? ARJUN Transformer"));
+    const running = data.activity.training && data.activity.exit_code === null;
+    cardGrid(transformer, card(running ? "Active run" : "Latest Studio run", run?.id ?? "No training run",
+      model ? `ARJUN ? ${numberText(run?.parameters ?? model.parameters)} parameters` : "No approved checkpoint available"),
+      card("Training loss", numberText(run?.metrics.train_loss), `Step ${run?.metrics.step ?? "pending"}`),
+      card("Validation loss", numberText(run?.validation.at(-1)?.loss), "Latest recorded validation"),
+      card("Throughput", numberText(run?.metrics.tokens_per_sec), "tokens/s"),
+      card("Checkpoint", run?.checkpoint ?? "Pending"));
+    transformer.lastChild.classList.add("summary-cards");
+    const system = node("section", "", "studio-section");
+    system.append(node("h2", "Workstation resources"));
+    cardGrid(system, card("CPU", `${resources.cpu_percent.toFixed(1)}%`, `${resources.logical_cpus ?? "Unknown"} logical threads`),
+      card("Available RAM", `${resources.ram_available_mib.toFixed(0)} MiB`, `of ${resources.ram_total_mib.toFixed(0)} MiB`),
+      card("GPU", resources.gpu?.name ?? "Unavailable"),
+      card("Studio process", `${resources.server_rss_mib.toFixed(1)} MiB`, "Resident memory"));
+    system.lastChild.classList.add("summary-cards");
+    content.append(pilot, transformer, system);
   } else {
     const list = $("training-runs");
     if (!list) return;
@@ -395,11 +425,11 @@ async function telemetryPanel(content, selected) {
         Checkpoint: run.checkpoint || "Pending"});
       panel.append(info);
       if (run.history.length) cardGrid(panel,
-        chart("Training loss by step", run.history.map((row) => row.train_loss), "", run.history.map((row) => row.step)),
-        chart("Validation loss by step", run.validation.map((row) => row.loss), "", run.validation.map((row) => row.step)),
-        chart("Tokens per second by step", run.history.map((row) => row.tokens_per_sec), "tokens/s", run.history.map((row) => row.step)),
-        chart("Training process RAM", run.history.map((row) => row.resources?.process_rss_mb), "MiB"),
-        chart("Training process peak allocated VRAM", run.history.map((row) => row.resources?.peak_vram_allocated_mb), "MiB"));
+        chart("Training loss by step", run.history.map((row) => row.train_loss), "", run.history.map((row) => row.step), "Optimizer step"),
+        chart("Validation loss by step", run.validation.map((row) => row.loss), "", run.validation.map((row) => row.step), "Optimizer step"),
+        chart("Tokens per second by step", run.history.map((row) => row.tokens_per_sec), "tokens/s", run.history.map((row) => row.step), "Optimizer step"),
+        chart("Training process RAM", run.history.map((row) => row.resources?.process_rss_mb), "MiB", run.history.map((row) => row.step), "Optimizer step"),
+        chart("Training process peak allocated VRAM", run.history.map((row) => row.resources?.peak_vram_allocated_mb), "MiB", run.history.map((row) => row.step), "Optimizer step"));
       if (run.checkpoint) {
         const resume = action("Resume verified checkpoint", () => studioAction(async () => {
           const settings = $("training-form").elements;
@@ -576,8 +606,8 @@ function workerPanel(content, data, hosts = false) {
 
 async function connectPanel(content) {
   const data = await api("/api/connect");
-  if (tab !== "Connect") return;
-  const panel = card("Connect New Computer", data.enabled ? data.health : "Onboarding service is off");
+  if (!content.isConnected) return;
+  const panel = card("Connect New Computer", data.enabled ? data.run : "Onboarding service is off");
   content.append(panel);
   if (!data.enabled) {
     panel.append(node("p", "Start Studio with a Connect pilot run to create invitations."));
@@ -626,9 +656,10 @@ async function connectPanel(content) {
     label.append(input);
     inputs.append(label);
   }
-  const create = node("button", "Create invitation");
+  const create = node("button", "Create invitation", "primary");
   create.type = "submit";
   const share = node("div");
+  let sharedRemotely = false;
   form.append(inputs, create, share);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -636,6 +667,7 @@ async function connectPanel(content) {
       const result = await api("/api/connect/create", {node: slot.value, label: device.value.trim(),
         mode: mode.value, audience: audience.value, workload: workload.value,
         expires: Number(expires.value) * 60, duty: Number(duty.value), seconds: Number(seconds.value)});
+      sharedRemotely = new URL(result.link).protocol === "https:";
       const link = node("input");
       link.readOnly = true;
       link.value = result.link;
@@ -648,81 +680,143 @@ async function connectPanel(content) {
     });
   });
   const diagnostics = node("p");
-  const controls = node("div", "", "card form-grid");
-  const overview = node("div");
-  const list = node("div");
-  const samples = [];
-  const openDetails = new Set();
+  const controls = node("div", "", "actions");
+  const list = node("div", "", "device-list");
   let refreshing = false;
-  async function refreshDevices() {
+  let currentOrigin = data.remote_origin;
+  async function refreshDevices(force = false) {
     if (refreshing) return;
     refreshing = true;
     try {
-      const [snapshot, local] = await Promise.all([api("/api/connect"), api("/api/studio")]);
-      if (!content.isConnected || tab !== "Connect") return;
-      diagnostics.textContent = snapshot.remote_ready ? `Gateway connected · ${snapshot.remote_origin}`
-        : (snapshot.remote_origin ? "Gateway unavailable. Check HTTPS and coordinator credentials."
+      const snapshot = await api("/api/connect");
+      if (!panel.isConnected) return;
+      diagnostics.textContent = snapshot.internet_pilot?.message || (snapshot.remote_ready
+        ? `Gateway connected ? ${snapshot.remote_origin}` : snapshot.remote_origin
+          ? "Gateway unavailable. Check HTTPS and coordinator credentials."
           : "Configure an approved HTTPS gateway to invite a remote computer.");
+      if (sharedRemotely && (!snapshot.remote_ready || currentOrigin !== snapshot.remote_origin)) share.replaceChildren();
+      if (snapshot.remote_ready && audience.options[1].disabled) audience.value = "peer";
+      currentOrigin = snapshot.remote_origin;
       audience.options[1].disabled = !snapshot.remote_ready;
       if (!snapshot.remote_ready && audience.value === "peer") audience.value = "local";
-      controls.replaceChildren();
-      if (snapshot.gateway_enabled !== null) controls.append(action(snapshot.gateway_enabled ? "Stop gateway link" : "Start gateway link",
-        () => change("gateway", null, {enabled: !snapshot.gateway_enabled})));
-      controls.append(action(snapshot.paused ? "Resume shared run" : "Pause shared run",
-        () => change("pause_run", null, {paused: !snapshot.paused})), action("Open local ARJUN training", () => {
-        tab = "Training";
-        return studioAction(renderStudio);
-      }));
-      networkDashboard(overview, snapshot, local, samples);
-      if (list.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+      const pilot = snapshot.internet_pilot;
+      if (pilot) {
+        const toggle = pilot.state === "ready" || pilot.state === "starting";
+        updateButton(controls, "internet", toggle ? "Stop Internet Pilot" : "Start Internet Pilot",
+          () => change("internet", null, {enabled: !toggle}), pilot.state === "stopping");
+      } else if (snapshot.gateway_enabled !== null) {
+        updateButton(controls, "gateway", snapshot.gateway_enabled ? "Stop gateway link" : "Start gateway link",
+          () => change("gateway", null, {enabled: !snapshot.gateway_enabled}));
+      }
+      updateButton(controls, "pause", snapshot.paused ? "Resume shared run" : "Pause shared run",
+        () => change("pause_run", null, {paused: !snapshot.paused}));
+      if (!force && list.contains(document.activeElement)) return;
       list.replaceChildren();
-      for (const row of snapshot.devices) {
-        const item = card(row.label, row.connection_state);
-        item.append(node("p", `${row.mode === "browser" ? "Browser Web Worker · FP64" : "Windows CPU · FP64"} · ${row.audience === "local" ? "Loopback" : "Private HTTPS enrollment"}`));
-        if (row.status === "pending") item.append(action("Approve device", () => change("approve", row.id)));
-        if (row.status === "approved") item.append(action(row.founder_paused ? "Allow compute" : "Pause device",
-          () => change("pause_device", row.id, {paused: !row.founder_paused})));
-        if (row.renewable) item.append(action("Renew access", () => change("renew", row.id)));
-        if (row.renewable || ["issued", "pending", "approved"].includes(row.status)) item.append(action("Revoke", () => {
+      for (const row of snapshot.devices.filter((item) => ["issued", "pending"].includes(item.status))) {
+        const item = card(row.label, row.connection_state, row.audience === "local" ? "Loopback" : "HTTPS enrollment");
+        const actions = node("div", "", "actions");
+        if (row.status === "pending") actions.append(action("Approve device", () => change("approve", row.id), "primary"));
+        actions.append(action("Revoke", () => {
           if (confirm("Revoke this invitation and disconnect the device?")) change("revoke", row.id);
         }));
-        if (row.device_id) {
-          const detail = deviceDetails(row);
-          detail.open = openDetails.has(row.id);
-          detail.ontoggle = () => detail.open ? openDetails.add(row.id) : openDetails.delete(row.id);
-          const alias = node("input");
-          alias.maxLength = 48;
-          alias.value = row.label;
-          detail.append(ask("Device alias", alias), action("Save alias", () => change("rename", row.id, {name: alias.value.trim()})));
-          item.append(detail);
-        }
+        item.append(actions);
         list.append(item);
       }
+      if (!list.children.length) list.append(node("p", "No invitations awaiting enrollment or approval."));
     } finally {
       refreshing = false;
     }
   }
-  function change(operation, id, extras = {}) {
-    studioAction(async () => {
+  async function change(operation, id, extras = {}) {
+    await studioAction(async () => {
       await api("/api/connect/" + operation, id ? {id, ...extras} : extras);
-      share.replaceChildren();
-      await refreshDevices();
+      if (operation === "revoke") share.replaceChildren();
+      await refreshDevices(true);
     });
   }
-  panel.append(diagnostics, form);
-  content.append(node("h2", "Network and Compute"), controls, overview,
-    action("Refresh devices", () => studioAction(refreshDevices)), list);
+  panel.append(diagnostics, controls, form);
+  content.append(node("h2", "Invitations and approvals"), list);
   await refreshDevices();
-  if (tab === "Connect") refresh = setInterval(() => studioAction(refreshDevices), 2500);
+  return refreshDevices;
+}
+
+function updateButton(group, key, label, handler, disabled = false) {
+  let button = group.querySelector(`[data-control="${key}"]`);
+  if (!button) {
+    button = node("button");
+    button.type = "button";
+    button.dataset.control = key;
+    group.append(button);
+  }
+  button.textContent = label;
+  button.onclick = handler;
+  button.disabled = disabled;
+}
+
+async function devicesPanel(content, root) {
+  const list = node("div", "", "device-list");
+  content.append(list);
+  const dialog = node("dialog");
+  dialog.id = "device-dialog";
+  dialog.setAttribute("aria-label", "Device details");
+  content.append(dialog);
+  let selectedId = "";
+  const change = (operation, id, extras = {}) => studioAction(async () => {
+    await api("/api/connect/" + operation, {id, ...extras});
+    if (dialog.open) dialog.close();
+    await refreshDevices(true);
+  });
+  function show(row) {
+    selectedId = row.id;
+    dialog.replaceChildren(node("h2", row.label));
+    const detail = deviceDetails(row);
+    const alias = node("input");
+    alias.maxLength = 48;
+    alias.value = row.label;
+    const form = node("form", "", "form-grid");
+    const submit = node("button", "Save alias", "primary");
+    form.append(ask("Device alias", alias), submit);
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      change("rename", row.id, {name: alias.value.trim()});
+    };
+    const controls = node("div", "", "actions");
+    if (row.status === "approved") controls.append(action(row.founder_paused ? "Allow compute" : "Pause device",
+      () => change("pause_device", row.id, {paused: !row.founder_paused})));
+    if (row.renewable) controls.append(action("Renew access", () => change("renew", row.id)));
+    if (["pending", "approved"].includes(row.status) || row.renewable) controls.append(action("Revoke", () => {
+      if (confirm("Revoke this enrollment and disconnect the device?")) change("revoke", row.id);
+    }));
+    dialog.append(form, controls, detail, action("Close device details", () => dialog.close()));
+    dialog.showModal();
+  }
+  dialog.onclose = () => list.querySelector(`[data-device="${selectedId}"]`)?.focus();
+  async function refreshDevices(force = false) {
+    const snapshot = await api("/api/connect");
+    if (!root.isConnected || dialog.open || (!force && list.contains(document.activeElement))) return;
+    list.replaceChildren();
+    for (const row of (snapshot.devices || []).filter((item) => item.device_id)) {
+      const item = card(row.label, row.connection_state, row.mode === "browser" ? "Browser Web Worker ? FP64" : "Windows CPU ? FP64");
+      item.append(node("p", `${(row.contribution.samples ?? 0).toLocaleString()} committed samples ? ${row.contribution.accepted ?? 0} accepted updates`));
+      const button = action("View device details", () => show(row));
+      button.dataset.device = row.id;
+      item.append(button);
+      list.append(item);
+    }
+    if (!list.children.length) list.append(card("Registered devices", "No enrolled devices", "Create an invitation from Connect."));
+  }
+  await refreshDevices();
+  return refreshDevices;
 }
 
 function deviceDetails(row) {
-  const detail = node("details");
-  detail.append(node("summary", "Device details"));
+  const detail = node("section");
+  detail.append(node("h3", "Hardware and contribution"));
   const info = node("dl");
   const hardware = row.hardware || {};
   const work = row.contribution || {};
   fields(info, {"Device ID": row.device_id, "Telemetry source": hardware.source || "Unavailable",
+    Status: row.connection_state, "Compute backend": row.mode === "browser" ? "Browser Web Worker · FP64" : "Windows CPU · FP64",
     Hostname: hardware.hostname || "Unavailable", "CPU model": hardware.cpu_model || "Unavailable",
     "Logical threads": hardware.logical_cpus ?? "Unavailable", "System RAM (MiB)": hardware.ram_total_mib ?? "Unavailable",
     "Available system RAM (MiB)": hardware.ram_available_mib ?? "Unavailable", "CPU utilization (%)": hardware.cpu_percent ?? "Unavailable",
@@ -741,68 +835,64 @@ function deviceDetails(row) {
   const rounds = Object.entries(work.by_round || {});
   const accepted = Object.entries(work.accepted_by_round || {});
   const days = Object.entries(work.daily || {});
-  cardGrid(detail, chart("Committed samples by round", rounds.map(([, count]) => count), "samples", rounds.map(([round]) => Number(round))),
-    chart("Accepted updates by round", accepted.map(([, count]) => count), "updates", accepted.map(([round]) => Number(round))),
-    chart("Daily committed samples (UTC)", days.map(([, count]) => count), "samples"));
+  cardGrid(detail, chart("Committed samples by round", rounds.map(([, count]) => count), "samples", rounds.map(([round]) => Number(round)), "Round"),
+    chart("Accepted updates by round", accepted.map(([, count]) => count), "updates", accepted.map(([round]) => Number(round)), "Round"),
+    chart("Daily committed samples (UTC)", days.map(([, count]) => count), "samples",
+      days.map(([day]) => Date.parse(day)), "Date (UTC)", (time) => new Date(time).toISOString().slice(0, 10)));
   if (days.length) detail.append(node("p", days.map(([day, count]) => `${day} · ${count.toLocaleString()}`).join(" | ")));
   return detail;
 }
 
-function networkDashboard(target, shared, local, samples) {
-  const now = performance.now();
-  const last = samples.at(-1);
-  const connected = shared.devices.filter((row) => row.connected).length;
-  const computing = shared.devices.filter((row) => row.connection_state === "Computing").length;
-  const resources = local.resources;
-  const traffic = last ? (shared.bytes - last.bytes) / ((now - last.time) / 1000) : null;
-  samples.push({time: now, bytes: shared.bytes, traffic, connected, ...resources});
-  if (samples.length > 48) samples.shift();
-  const round = shared.history.at(-1);
-  const prior = shared.history.at(-2);
-  const throughput = prior?.committed && round?.committed > prior.committed
-    ? `${(round.count / (round.committed - prior.committed)).toFixed(0)} committed samples/s` : "Waiting for two timed commits";
+function networkDashboard(target, shared, local) {
   target.replaceChildren();
-  cardGrid(target, card("Registered devices", String(shared.devices.filter((row) => row.device_id).length),
-    `${connected} online · ${computing} with pending work`),
-  card("Active coordinator", shared.coordinator, `Epoch ${shared.epoch} · No eligible physical standby`),
-  card("Shared FP64 run", shared.run, `${shared.round}/${shared.rounds} committed optimizer steps and rounds`),
-  card("Shared throughput", throughput, round ? `Last round loss ${round.loss.toFixed(6)}` : "Waiting for a committed round"),
-  card("Shared checkpoint", shared.checkpoint.slice(0, 12), shared.paused ? "Paused" : shared.health),
-  card("Training traffic", `${shared.bytes.toLocaleString()} bytes`, Number.isFinite(traffic) ? `${traffic.toFixed(0)} JSON bytes/s` : "Sampling"));
-  const run = local.runs.find((item) => item.id === local.activity.training) || local.runs[0];
-  if (run) cardGrid(target, card("Local ARJUN Transformer", run.id,
-    `Step ${run.metrics.step ?? "pending"} · checkpoint ${run.checkpoint || "pending"}`),
-  card("Local losses and throughput", `Train ${run.metrics.train_loss?.toFixed(4) ?? "pending"} · Validation ${run.validation.at(-1)?.loss?.toFixed(4) ?? "pending"}`,
-    `${run.metrics.tokens_per_sec ?? "Pending"} tokens/s · ${run.metrics.valid_tokens_processed ?? "Pending"} valid token exposures`));
-  const host = node("dl");
-  fields(host, {"Coordinator CPU (device-wide)": resources.cpu_model || "Unavailable", "Logical threads": resources.logical_cpus,
-    GPU: resources.gpu?.name || "Unavailable", "GPU temperature (°C)": resources.gpu?.temperature_c,
-    "System RAM available (MiB)": resources.ram_available_mib.toFixed(0), "System RAM total (MiB)": resources.ram_total_mib.toFixed(0),
-    "Device VRAM available (MiB)": resources.gpu?.vram_free_mb, "Studio process RSS (MiB)": resources.server_rss_mib.toFixed(0)});
-  target.append(host);
-  cardGrid(target, chart("Shared loss by committed round", shared.history.map((item) => item.loss), "", shared.history.map((item) => item.round)),
-    chart("Connected workers", samples.map((item) => item.connected), "workers"),
-    chart("Coordinator CPU utilization", samples.map((item) => item.cpu_percent), "%"),
-    chart("Coordinator GPU utilization", samples.map((item) => item.gpu?.utilization_percent), "%"),
-    chart("Coordinator RAM in use", samples.map((item) => item.ram_total_mib - item.ram_available_mib), "MiB"),
-    chart("Coordinator VRAM in use", samples.map((item) => item.gpu?.vram_used_mb), "MiB"),
-    chart("Training network throughput", samples.map((item) => item.traffic), "JSON bytes/s"));
-  if (run) cardGrid(target, chart("Local ARJUN tokens per second", run.history.map((item) => item.tokens_per_sec), "tokens/s",
-    run.history.map((item) => item.step)));
+  const now = Date.now();
+  const previous = liveResources.at(-1);
+  const connected = shared.devices?.filter((row) => row.connected).length;
+  const resources = local.resources;
+  const traffic = previous && shared.bytes >= previous.bytes && now > previous.time
+    ? (shared.bytes - previous.bytes) * 1000 / (now - previous.time) : null;
+  liveResources.push({time: now, bytes: shared.bytes, traffic, connected, ...resources});
+  if (liveResources.length > 48) liveResources.shift();
+  const times = liveResources.map((item) => item.time);
+  const history = shared.history || [];
+  const rounds = history.map((item) => item.round);
+  const rates = history.map((item, index) => {
+    const prior = history[index - 1];
+    return prior?.committed && item.committed > prior.committed ? item.count / (item.committed - prior.committed) : null;
+  });
+  const liveChart = (title, field, unit) => chart(title, liveResources.map(field), unit, times, "Local time", clockTime);
+  target.append(node("h2", "Gateway and workstation telemetry"));
+  if (shared.enabled) cardGrid(target,
+    card("Coordinator", shared.coordinator, `Leadership epoch ${shared.epoch}`),
+    card("Remote route", shared.remote_ready ? "Ready" : "Unavailable",
+      shared.internet_pilot?.tunnel_rss_mib == null ? shared.internet_pilot?.message
+        : `${numberText(shared.internet_pilot.tunnel_rss_mib)} MiB tunnel process RSS`),
+    card("Connect traffic", `${shared.bytes.toLocaleString()} B`, "Application JSON"));
+  cardGrid(target, chart("Shared training loss", history.map((item) => item.loss), "loss", rounds, "Committed round"),
+    chart("Samples per second", rates, "samples/s", rounds, "Committed round"),
+    liveChart("Connected workers", (item) => item.connected, "workers"),
+    liveChart("CPU utilization", (item) => item.cpu_percent, "%"),
+    liveChart("GPU utilization", (item) => item.gpu?.utilization_percent, "%"),
+    liveChart("RAM in use", (item) => item.ram_total_mib - item.ram_available_mib, "MiB"),
+    liveChart("VRAM in use", (item) => item.gpu?.vram_used_mb, "MiB"),
+    liveChart("Network throughput", (item) => item.traffic, "JSON bytes/s"));
 }
-
 async function renderStudio() {
   clearInterval(refresh);
   const selected = tab;
+  const render = ++studioRender;
+  $("studio-heading").textContent = selected === "Tokenizer" ? "Tokenizer Lab" : selected;
   for (const button of $("studio-nav").querySelectorAll("button")) {
-    button.setAttribute("aria-selected", String(button.dataset.tab === selected));
+    if (button.dataset.tab === selected) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   }
-  const content = $("studio-content");
-  content.replaceChildren();
+  const content = node("div");
+  $("studio-content").replaceChildren(content);
+  let poll;
   if (selected === "Overview" || selected === "Training") {
     if (selected === "Training") trainingForm(content);
     await telemetryPanel(content, selected);
-    refresh = setInterval(() => studioAction(() => telemetryPanel(content, selected)), 3000);
+    poll = () => telemetryPanel(content, selected);
   } else if (selected === "Tokenizer") {
     tokenizerPanel(content);
   } else if (selected === "Models") {
@@ -815,11 +905,27 @@ async function renderStudio() {
       panel.append(info);
       content.append(panel);
     }
-  } else if (selected === "Workers" || selected === "Hosts") {
-    const network = await api("/api/cluster");
-    if (tab === selected) workerPanel(content, network, selected === "Hosts");
+  } else if (selected === "Network") {
+    const network = node("section");
+    content.append(network);
+    const topology = await api("/api/cluster");
+    if (topology.cluster) {
+      for (const [title, hosts] of [["Worker topology", false], ["Host management", true]]) {
+        const section = node("details", "", "card");
+        section.append(node("summary", title));
+        workerPanel(section, topology, hosts);
+        content.append(section);
+      }
+    }
+    poll = async () => {
+      const [shared, local] = await Promise.all([api("/api/connect"), api("/api/studio")]);
+      if (network.isConnected) networkDashboard(network, shared, local);
+    };
+    await poll();
+  } else if (selected === "Devices") {
+    poll = await devicesPanel(content, content);
   } else if (selected === "Connect") {
-    await connectPanel(content);
+    poll = await connectPanel(content);
   } else if (selected === "Settings") {
     content.append(card("Local access", "Loopback only", "Sign out from the header to end the current session."),
       card("Display", document.documentElement.dataset.theme === "dark" ? "Dark mode" : "Light mode"));
@@ -849,6 +955,14 @@ async function renderStudio() {
       if (!Object.keys(data.reports).length) content.append(node("p", "Local experiment summaries are unavailable."));
     }
   }
+  if (poll && render === studioRender && !$("studio-view").hidden) {
+    let polling = false;
+    refresh = setInterval(async () => {
+      if (polling || render !== studioRender) return;
+      polling = true;
+      try { await studioAction(poll); } finally { polling = false; }
+    }, 3000);
+  }
 }
 
 async function studioAction(operation) {
@@ -867,7 +981,7 @@ function route() {
   $("nav-studio").toggleAttribute("aria-current", studio);
   $("nav-chat").toggleAttribute("aria-current", !studio);
   if (studio) studioAction(renderStudio);
-  else clearInterval(refresh);
+  else { studioRender++; clearInterval(refresh); }
 }
 
 async function enter() {
@@ -880,7 +994,16 @@ async function enter() {
   scheduleContext();
 }
 
-theme(localStorage.getItem("arjun-theme") === "light" ? "light" : "dark");
+theme(localStorage.getItem("rudra-theme") === "dark" ? "dark" : "light");
+function toggleStudioMenu(open) {
+  $("studio-nav").hidden = !open;
+  $("studio-menu").setAttribute("aria-expanded", String(open));
+  $("studio-menu").textContent = open ? "Hide navigation" : "Show navigation";
+  $("studio-view").classList.toggle("menu-collapsed", !open);
+}
+toggleStudioMenu(!compact.matches);
+compact.addEventListener("change", (event) => toggleStudioMenu(!event.matches));
+$("studio-menu").addEventListener("click", () => toggleStudioMenu($("studio-nav").hidden));
 toggleHistory(!compact.matches);
 compact.addEventListener("change", (event) => toggleHistory(!event.matches));
 $("history-panel").addEventListener("keydown", (event) => {
@@ -959,6 +1082,7 @@ $("stop").addEventListener("click", () => guarded(async () => {
 $("studio-nav").addEventListener("click", (event) => {
   if (!event.target.dataset.tab) return;
   tab = event.target.dataset.tab;
+  if (compact.matches) toggleStudioMenu(false);
   status("studio-status", "");
   studioAction(renderStudio);
 });

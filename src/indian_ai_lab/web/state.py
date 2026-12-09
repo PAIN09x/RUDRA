@@ -187,7 +187,7 @@ class Workspace:
         appearance = self.directory / "appearance.json"
         options = load_json_config(appearance) if appearance.is_file() else {}
         self.display_name = label(options.get("model_display_name", "ARJUN"), 40)
-        colors = {"dark_accent": "#ddd0a1", "light_accent": "#766021"}
+        colors = {"dark_accent": "#6ee7b7", "light_accent": "#047857"}
         self.colors = {mode: options.get(mode, value) for mode, value in colors.items()}
         if any(not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value) for value in self.colors.values()):
             raise ValueError("Appearance accent colors must use #RRGGBB")
@@ -228,6 +228,9 @@ class Workspace:
                 item.update(architecture=raw["model"].get("model_type", "scratch_decoder"),
                             tokenizer=raw["tokenizer_fingerprint"], context=raw["model"]["max_sequence_length"],
                             device="cpu", status="Experimental base completion")
+                summary = config.parent / "summary.json"
+                if summary.is_file():
+                    item["parameters"] = load_json_config(summary).get("parameter_count")
                 with self.lock:
                     cached = self.model
                 if cached and cached[0] == identifier:
@@ -425,6 +428,7 @@ class Workspace:
                     stream.seek(max(0, output.stat().st_size - 4096))
                     log = stream.read(4096).decode("utf-8", "replace")
             results.append({"id": path.name, "metrics": recent, "history": history[-48:],
+                            "parameters": summary.get("parameter_count"),
                             "validation": validation[-48:], "checkpoint": checkpoint.get("latest_generation"),
                             "checkpoint_step": checkpoint.get("step"), "max_steps": max_steps, "log": log})
         return results

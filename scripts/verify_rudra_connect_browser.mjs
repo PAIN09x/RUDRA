@@ -224,13 +224,14 @@ try {
   assert(ledger.per_update.every((item) => item.gradient_max_abs_diff <= 1e-12 && item.loss_abs_diff <= 1e-12));
   assert.deepEqual(pageErrors, []);
   await reconnect.screenshot({path: resolve(output, "browser-completed.png"), fullPage: true});
-  await studio.getByRole("button", {name: "Refresh devices"}).click();
-  await studio.getByText("5/5 committed optimizer steps and rounds", {exact: true}).waitFor();
+  await studio.getByRole("button", {name: "Overview", exact: true}).click();
+  await studio.getByText("5 / 5", {exact: true}).waitFor();
+  await studio.getByRole("button", {name: "Devices", exact: true}).click();
   const before = (await snapshot()).devices.find((device) => device.node === "worker_b");
   const browserCard = studio.locator("article").filter({has: studio.getByRole("heading", {name: before.label, exact: true})});
-  await browserCard.getByText("Device details", {exact: true}).click();
-  await browserCard.getByLabel("Device alias").fill("Browser QA device");
-  await browserCard.getByRole("button", {name: "Save alias"}).click();
+  await browserCard.getByRole("button", {name: "View device details"}).click();
+  await studio.getByRole("dialog", {name: "Device details"}).getByLabel("Device alias").fill("Browser QA device");
+  await studio.getByRole("button", {name: "Save alias"}).click();
   const renamed = await until(async function aliasSaved() {
     const device = (await snapshot()).devices.find((row) => row.device_id === before.device_id);
     return device?.label === "Browser QA device" ? device : null;
@@ -239,6 +240,7 @@ try {
   await studio.getByRole("heading", {name: "Browser QA device", exact: true}).waitFor();
   await studio.screenshot({path: resolve(output, "network-compute.png"), fullPage: true});
   if (gateway) {
+    await studio.getByRole("button", {name: "Connect", exact: true}).click();
     await studio.getByRole("button", {name: "Stop gateway link"}).click();
     await until(async function linkStopped() { return !(await snapshot()).gateway_enabled; });
     await studio.getByRole("button", {name: "Start gateway link"}).click();

@@ -2,6 +2,13 @@ import {checksum, hex} from "./compute.js";
 import {describeGPU} from "./webgpu.js";
 
 const $ = (id) => document.getElementById(id);
+function theme(value) {
+  document.documentElement.dataset.theme = value;
+  localStorage.setItem("rudra-theme", value);
+  $("theme").textContent = value === "dark" ? "Light mode" : "Dark mode";
+}
+theme(localStorage.getItem("rudra-theme") === "dark" ? "dark" : "light");
+$("theme").addEventListener("click", () => theme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const secretPattern = /^[a-f0-9]{64}$/;
 const storageKey = "rudra-connect-enrollment-v1";

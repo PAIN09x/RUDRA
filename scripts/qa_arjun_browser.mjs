@@ -223,23 +223,26 @@ try {
   }
   await screenshot("arjun-1920x1080", 1920, 1080);
   await evaluate("document.querySelector('#theme').click()");
-  await until(() => evaluate("document.documentElement.dataset.theme === 'light'"));
-  await screenshot("arjun-1366x768-light", 1366, 768);
+  await until(() => evaluate("document.documentElement.dataset.theme === 'dark'"));
+  await screenshot("arjun-1366x768-dark", 1366, 768);
+  await evaluate("document.querySelector('#theme').click()");
   await evaluate("document.querySelector('#nav-studio').click()");
   await until(() => evaluate("document.querySelector('#studio-content').innerText.includes('Available RAM')"));
   await screenshot("studio-tablet-820x1180", 820, 1180);
   if (clusterArg >= 0) {
-    await evaluate("document.querySelector('button[data-tab=Workers]').click()");
+    await evaluate("document.querySelector('button[data-tab=Network]').click()");
+    await until(() => evaluate("Boolean(document.querySelector('#studio-content details'))"));
+    await evaluate("document.querySelector('#studio-content details').open=true");
     await until(() => evaluate("document.querySelectorAll('.topology-node').length >= 3"));
     await screenshot("studio-worker-network", 1366, 900);
-    await evaluate("document.querySelector('button[data-tab=Hosts]').click()");
+    await evaluate("[...document.querySelectorAll('#studio-content details > summary')].find(item => item.textContent === 'Host management').parentElement.open=true");
     await until(() => evaluate("document.querySelector('#studio-content button:disabled') !== null"));
     await screenshot("studio-host-management", 1366, 900);
   }
   await evaluate("document.querySelector('button[data-tab=Training]').click()");
   await until(() => evaluate("document.querySelector('#training-runs') !== null"));
   await screenshot("studio-training-center", 1366, 900);
-  for (const name of ["Training", "Workers", "Datasets", "Models", "Research", "Reports"]) {
+  for (const name of ["Training", "Devices", "Network", "Datasets", "Models", "Research", "Reports"]) {
     await evaluate("document.querySelector('button[data-tab=" + name + "]').click()");
     await until(() => evaluate("Boolean(document.querySelector('#studio-content').children.length)"));
   }
@@ -270,7 +273,7 @@ try {
       await evaluate("document.querySelector('#theme').click()");
       await wait(1100);
       await evaluate("document.querySelector('#nav-studio').click()");
-      for (const name of ["Overview", "Workers", "Hosts", "Training"]) {
+      for (const name of ["Overview", "Devices", "Network", "Training"]) {
         await evaluate(`document.querySelector('button[data-tab=${name}]').click()`);
         await wait(1250);
       }

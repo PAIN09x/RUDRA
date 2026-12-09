@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/theme.css": ("theme.css", "text/css; charset=utf-8"),
     "/connect.css": ("connect.css", "text/css; charset=utf-8"),
     "/connect.js": ("connect.js", "text/javascript; charset=utf-8"),
     "/compute.js": ("compute.js", "text/javascript; charset=utf-8"),
@@ -180,6 +181,7 @@ class Pilot:
                 "coordinator": ledger["coordinator"],
                 "run": self.config.run_id,
                 "workload": WORKLOAD,
+                "parameters": len(self.config.names),
                 "checkpoint": ledger["checkpoint_sha256"],
                 "paused": ledger["paused"],
                 "scheduler_version": 2 if self.dynamic else 1,
