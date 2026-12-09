@@ -26,4 +26,4 @@ All 171 Windows regression tests passed on the clean rerun. The first run record
 - [Mobile worker hardware view](screenshots/studio-remote-mobile.png)
 - [Participant gateway warning](screenshots/worker-gateway-warning.png)
 
-Separate physical computers and separate internet connections remain unverified. Phase 05.4 is ready for founder review.
+This monitoring test used one workstation. The subsequent physical audit records founder-confirmed remote participation in the separate round 36 run and the outstanding joint-round requirement. [Physical verification report](PHASE_05_4_PHYSICAL_VERIFICATION.md)

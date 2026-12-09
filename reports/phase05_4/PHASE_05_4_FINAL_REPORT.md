@@ -6,7 +6,7 @@
 
 Studio, ARJUN Chat and the participant page default to the White Emerald palette. Studio has a collapsible sidebar, dedicated device details, live workstation and network graphs, and separate views of shared FP64 and local ARJUN Transformer training. Chrome verified the interface at 1440 × 1000 and 390 × 844 with no horizontal overflow.
 
-The public route worked through a temporary Cloudflare Quick Tunnel and the existing RUDRA Gateway. Chrome opened a real HTTPS invitation, requested consent and founder approval, computed gradients, recovered from an interrupted request and contributed to committed rounds. Both browser workers ran on the founder workstation. Ayush was unavailable for this verification, so the physical two-PC experiment is blocked.
+The public route worked through a temporary Cloudflare Quick Tunnel and the existing RUDRA Gateway. Chrome opened a real HTTPS invitation, requested consent and founder approval, computed gradients, recovered from an interrupted request and contributed to committed rounds. Both browser workers in that test ran on the founder workstation. A later audit of `physical_two_pc_001` corroborated the founder’s confirmation of physical remote enrollment and measured its contributions. The same run has zero jointly committed rounds. [Physical verification report](PHASE_05_4_PHYSICAL_VERIFICATION.md)
 
 ## Launch and invitation
 
@@ -53,11 +53,11 @@ Peak sampled Studio plus training process RSS was 1,323.05 MiB. Training recorde
 | NET02 | PASS | Public browser-trusted HTTPS reached the isolated participant listener |
 | NET03 | PASS | Public administration, relay, local files and native package probes denied |
 | NET04 | PASS | A one-time public HTTPS invitation redeemed in Chrome |
-| NET05 | BLOCKED | Ayush was unavailable for physical enrollment |
-| NET06 | BLOCKED | Both measured workers used the founder workstation |
+| NET05 | PASS | Founder confirmed that the enrolled peer in `physical_two_pc_001` used a separate laptop and internet connection. The ledger records its browser enrollment on the peer route. |
+| NET06 | BLOCKED | `physical_two_pc_001` has zero jointly committed rounds. Acceptance requires five rounds with updates from both physical computers. |
 | NET07 | PASS | Interrupted public-browser request, pause, tab closure and same-device reconnect tested |
 | NET08 | PASS | Duplicate updates did not commit twice and stale updates were rejected locally |
-| NET09 | BLOCKED | Per-browser contributions are measured. Physical-device contributions require the second PC |
+| NET09 | PARTIAL | The founder-confirmed remote laptop contributed 72 committed updates and 503,820 samples. The ledger has no founder-worker enrollment or contribution, so physical attribution for both computers is incomplete. |
 | NET10 | PASS | Public endpoint returned HTTP 530 after shutdown and the connector process exited |
 | TRAIN01 | PASS | CUDA fork at 18, commit at 20, resume to 22 and unchanged source hashes |
 | QA01 | PASS | 164 local Windows tests including CUDA. Ruff and pip checks passed |

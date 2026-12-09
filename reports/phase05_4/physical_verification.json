@@ -1,0 +1,85 @@
+{
+  "run": "physical_two_pc_001",
+  "workload": "linear_fp64",
+  "epoch": 1,
+  "committed_rounds": 36,
+  "round_limit": 50,
+  "physical_participation": {
+    "source": "founder confirmation specific to this run",
+    "peer_separate_physical_laptop": true,
+    "peer_separate_internet_connection": true,
+    "ledger_independently_identifies_physical_hardware_or_internet_connection": false,
+    "screenshot_estimated_memory_gib": 16
+  },
+  "ledger": {
+    "coordinator_host": "host_a",
+    "enrollment_records": 1,
+    "registered_compute_slots": [
+      {
+        "node": "worker_b",
+        "connected": 0
+      }
+    ],
+    "workers": [
+      {
+        "alias": "Founder browser",
+        "stable_device_record_present": false,
+        "recorded_route": null,
+        "accepted_updates": 0,
+        "committed_updates": 0,
+        "committed_samples": 0,
+        "rounds_with_commits": 0
+      },
+      {
+        "alias": "Remote participant",
+        "stable_device_record_present": true,
+        "ledger_alias_matches_founder_identification": true,
+        "slot": "worker_b",
+        "recorded_route": "peer",
+        "mode": "browser",
+        "authorization_status": "revoked",
+        "route_retired": true,
+        "last_state": "Session expired",
+        "policy_seconds": 120,
+        "scheduling_target_percent": 25,
+        "browser_reported_logical_processors": 12,
+        "accepted_updates": 73,
+        "committed_updates": 72,
+        "committed_samples": 503820,
+        "rounds_with_commits": 36
+      }
+    ],
+    "jointly_committed_rounds": [],
+    "required_jointly_committed_rounds": 5,
+    "pending_accepted_update": {
+      "attributed_slot": "worker_b",
+      "epoch": 1,
+      "round": 37,
+      "batch_slot_zero_based": 1,
+      "attempt": 1,
+      "samples": 8192,
+      "batch_start": 512012,
+      "committed": false,
+      "gradient_max_abs_diff": 0.0,
+      "loss_abs_diff": 0.0
+    }
+  },
+  "reference": {
+    "round": 36,
+    "checkpoint_sha256": "79b0cfd47e97d29a0093738f9a40d74489bfc9f746e9ecaf8156ea486ccf85d3",
+    "primary_replica_byte_match": true,
+    "parameter_max_abs_diff": 0.0,
+    "optimizer_and_training_state_exact": true,
+    "aggregate_gradient_max_abs_diff": 2.7755575615628914e-17
+  },
+  "inspection": {
+    "sqlite": "read-only with query_only, single snapshot",
+    "ledger_wal_and_endpoint_hashes_unchanged": true
+  },
+  "phase_05_4_physical_acceptance": {
+    "NET05": "PASS",
+    "NET06": "BLOCKED",
+    "NET09": "PARTIAL",
+    "can_close": false
+  }
+}

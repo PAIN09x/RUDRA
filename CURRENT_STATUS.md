@@ -2,7 +2,7 @@
 
 - **Last Updated:** 2026-12-09
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Active Scope:** Phase 05.4 (White Emerald UI and bounded Internet Pilot) — `AUTHORIZED` and `READY FOR FOUNDER REVIEW` for the independent scope. Physical two-PC verification is `BLOCKED`.
+- **Active Scope:** Phase 05.4 (White Emerald UI and bounded Internet Pilot) — `AUTHORIZED`. Physical remote participation is founder-confirmed and supported by the peer ledger. Phase closure is `BLOCKED` on five jointly committed physical rounds.
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)
@@ -97,6 +97,11 @@
 - Chrome verified a 900-second compute session and five jointly committed FP64 rounds on one workstation through public HTTPS and loopback. Both workers contributed to every round. The final model matched the reference exactly. All 171 Windows regression tests passed on the clean rerun. Ruff and the dependency check passed.
 - [Worker monitoring review](reports/phase05_4/PHASE_05_4_WORKER_MONITORING.md) · [Studio and participant setup](documentation/PHASE_05_4_INTERNET_PILOT.md)
 
+## Phase 05.4 physical verification
+
+- The founder confirmed that the round 36 screenshots came from a separate physical laptop on its own internet connection. The ledger attributes all 73 accepted updates in `physical_two_pc_001` to that peer enrollment. It contains no founder compute worker record and zero jointly committed rounds.
+- The remote worker supplied 72 committed updates and 503,820 samples. Its round 37 update covers 8,192 samples and remains pending. The committed round 36 training state matched the Python reference exactly. [Physical verification report and live procedure](reports/phase05_4/PHASE_05_4_PHYSICAL_VERIFICATION.md)
+
 ## Next gate
 
-- Review Phase 05.4 worker monitoring and the targeted hotfix. Physical verification still requires two consenting computers on separate internet connections and five jointly committed rounds. The original 705K FP32 pooled-reference tolerance, physical Transformer training, durable physical handoff, and Phase 06 and later remain gated.
+- Close Phase 05.4 after the ledger shows both physical computers contributing to the same five committed rounds, with per-device totals and a matching final FP64 checkpoint. The original 705K FP32 pooled-reference tolerance, physical Transformer training, durable physical handoff, and Phase 06 and later remain gated.
