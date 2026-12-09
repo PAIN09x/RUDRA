@@ -13,6 +13,8 @@
 - **Phase 06 Authorization:** `AUTHORIZED` by the founder on 2026-12-09 for scratch distributed Transformer training and a bounded debug pilot after local correctness and transport verification. The original 705K pooled FP32 gate remains failed.
 - **Phase 06 implementation:** Connect, Gateway, Studio and browser workers support the scratch 22,624-parameter debug Transformer. The local Chrome run committed 266 valid tokens over five rounds and verified exact checkpoint replay. Installed PyTorch CPU and CUDA each committed three local Connect rounds. See the [Phase 06 review](reports/phase06/PHASE_06_FINAL_REPORT.md).
 - **Phase 06 physical acceptance:** `BLOCKED`. Two bounded HTTPS debug pilots reached readiness. Both pairs of invitations expired before enrollment. Read-only ledger audits recorded zero physical Transformer contributions. Source and local verification are ready for founder review.
+- **Phase 06 invitation hotfix:** Connect shows the reservation and session state of each worker slot. Founder controls cover unused invitation cancellation, reconnect, same-identity re-invite, confirmed slot release and confirmed shutdown of Connect sessions and Internet Pilot. [Operating guide](documentation/PHASE_06_DISTRIBUTED_TRANSFORMER.md#manage-invitations-and-sessions).
+- **Phase 06 invitation verification:** All 178 Windows regression tests passed. Six focused checks passed after the final participant-page change. Desktop and mobile Chrome verified cancellation, reconnect after restart, confirmed stop and release, and same-tab re-invitation. Isolated ledger tests verified retained pending updates and checkpoint identity.
 - **Phase 07+ Authorization:** `NOT AUTHORIZED`
 
 ## Historical Phase 01 baseline

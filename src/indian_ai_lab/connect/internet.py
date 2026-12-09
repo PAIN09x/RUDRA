@@ -219,13 +219,15 @@ class InternetPilot:
             self.thread.start()
 
     def shutdown(self, *, wait: bool = True) -> None:
-        with self.lock:
+        with self.worker.pilot.lock, self.lock:
             thread = self.thread
             if thread and thread.is_alive():
                 self.state = "stopping"
                 self.origin = None
                 self.message = "Closing the temporary route and retiring its invitations."
                 self.stop.set()
+                if isinstance(self.worker.gate, LocalPilotLink):
+                    self.worker.gate.enabled = False
         if wait and thread:
             thread.join()
 
@@ -362,6 +364,8 @@ class InternetPilot:
             gateway.origin = origin
             link = LocalPilotLink(gateway, expires)
             with self.worker.pilot.lock:
+                if self.stop.is_set():
+                    return
                 self.worker.pilot.invites.retire_remote()
                 self.worker.gate = link
             relay = threading.Thread(target=link.run, args=(self.worker.origin,), daemon=True)

@@ -18,6 +18,10 @@ const jobFields = ["round", "epoch", "version", "slot", "attempt"];
 const invitationURL = new URLSearchParams(location.hash.slice(1));
 let invitation = invitationURL.get("invite");
 if (location.hash) history.replaceState(null, "", location.pathname);
+window.addEventListener("hashchange", () => {
+  const replacement = new URLSearchParams(location.hash.slice(1)).get("invite");
+  if (secretPattern.test(replacement)) location.reload();
+});
 let token = invitation ? "" : sessionStorage.getItem(storageKey) || localStorage.getItem(storageKey) || "";
 let device;
 let participation;
@@ -394,6 +398,10 @@ async function run() {
       stop(error.message, false);
       $("start").disabled = true;
       $("refresh").hidden = false;
+    } else if (error.code === "session_inactive") {
+      $("consent").checked = false;
+      $("extended-consent").checked = false;
+      stop(`${error.message} Confirm compute consent and select Resume to reconnect.`, true);
     } else if (error.network || error.status >= 500) {
       stop("Network or coordinator unavailable. Select Resume when the connection returns.", true, "network");
     } else stop(`${error.message} Select Resume to try again.`, true);

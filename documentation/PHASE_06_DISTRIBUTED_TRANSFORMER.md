@@ -26,6 +26,14 @@ Audit a completed run from the repository root. This command reads a SQLite snap
 .\.venv\Scripts\python.exe scripts/verify_phase06_ledger.py runs/debug_wan_review runs/debug_wan_review_audit.json
 ```
 
+## Manage invitations and sessions
+
+**Worker slots** shows each slot's current reservation and session state, including approved devices that are disconnected. Unused invitations can be cancelled. Pending requests can be approved or declined. Invitations and approvals free the slot when they expire, and past records appear below the slots.
+
+Choose **Reconnect** to renew an existing credential and let the participant reopen Connect on the original device. Choose **Re-invite** if the participant lost their credential or Internet Pilot issued a new HTTPS route. The five-minute replacement link keeps the same device ID and requires fresh enrollment consent and founder approval. Each compute session still requires participant consent.
+
+**Release slot** requires founder confirmation and ends the device's access to that slot. The device ID, contribution history, accepted updates and checkpoints stay with the run. **Stop All Sessions** disconnects current Connect workers and shuts down the Studio-owned Internet Pilot after confirmation. Local approvals remain available for another session, and temporary HTTPS enrollments need a fresh invitation on the next route. Accepted updates remain in the ledger and can commit when the round has all required updates.
+
 ## Connect tensor protocol
 
 The v1 capability advertises `scratch_decoder_v1`, `connect_decoder_v1`, the compute backend and F32 SafeTensors representation. The coordinator sends only the leased token windows, model metadata and verified weight file. The worker uses the checkpoint reference as its model cache key. The coordinator keeps the optimizer and training generation private. All worker operations require the existing enrollment credential and session nonce. The tensor operations also require matching run identity, epoch, model version, checkpoint reference, batch slot and attempt.

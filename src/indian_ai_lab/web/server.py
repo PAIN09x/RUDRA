@@ -434,6 +434,7 @@ class Handler(BaseHTTPRequestHandler):
         if worker is None:
             raise KeyError
         internet = self.server.internet
+        pilot = worker.pilot
         if operation == "internet" and set(data) == {"enabled"} and type(data["enabled"]) is bool:
             if internet is None:
                 raise ValueError("Launch Studio with the Internet Pilot option first.")
@@ -447,23 +448,41 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     internet.shutdown(wait=False)
             return internet.status()
-        if operation == "create" or (operation == "reinvite" and set(data) == {"id"} and internet):
-            if data.get("mode") == "native" and worker.pilot.package is None and not (
-                worker.pilot.decoder and data.get("audience") == "local"
+        if operation == "stop_sessions":
+            if set(data) != {"confirm"} or data["confirm"] is not True:
+                raise ValueError("Confirm before stopping all Connect sessions.")
+            with self.server.workspace.lock, pilot.lock:
+                if internet:
+                    internet.shutdown(wait=False)
+                disconnected = pilot.stop_sessions()
+            return {"disconnected": disconnected, "internet_pilot": internet.status() if internet else None}
+        if operation == "release_slot":
+            if set(data) != {"id", "confirm"} or data["confirm"] is not True:
+                raise ValueError("Confirm before releasing this worker slot.")
+            return pilot.release_slot(data["id"])
+        if operation == "cancel" and set(data) == {"id"}:
+            with pilot.lock:
+                return pilot.invites.cancel(data["id"])
+        if operation == "create" or (operation in ("reinvite", "reconnect") and set(data) == {"id"}):
+            if data.get("mode") == "native" and pilot.package is None and not (
+                pilot.decoder and data.get("audience") == "local"
             ):
                 raise ValueError("Start Connect with a verified Windows worker package.")
-            with worker.pilot.lock:
+            with pilot.lock:
+                identifier = data.get("id")
+                audience = data.get("audience") if operation == "create" else pilot.invites.audience(identifier)
                 origin = worker.origin
-                if operation == "reinvite" or data.get("audience") == "peer":
+                if audience == "peer":
                     gate = worker.gate
                     origin = internet.status()["origin"] if internet else gate.origin if gate else None
                     if origin is None or gate is None or origin != gate.origin or not gate.ready(worker.origin):
-                        raise ValueError("The approved HTTPS route is unavailable.")
+                        raise ValueError("Start the approved HTTPS route before managing this remote device.")
+                if operation == "reconnect":
+                    return {**pilot.renew_device(identifier, reconnect=True), "link": origin + "/"}
                 if operation == "reinvite":
-                    identifier = data["id"]
-                    secret = worker.pilot.invites.reissue(identifier)
+                    secret = pilot.reinvite_device(identifier)
                 else:
-                    identifier, secret = worker.pilot.invites.create(data)
+                    identifier, secret = pilot.invites.create(data)
             return {"id": identifier, "link": f"{origin}/#invite={secret}"}
         if operation in ("approve", "revoke") and set(data) == {"id"}:
             return worker.pilot.change(data["id"], operation == "approve")

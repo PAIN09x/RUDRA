@@ -641,6 +641,7 @@ function countdown(seconds) {
 }
 
 const recordedAt = (seconds) => seconds == null ? "Unavailable" : new Date(seconds * 1000).toLocaleString();
+const workerSlot = (slot) => slot === "worker_a" ? "Worker A" : "Worker B";
 
 async function connectPanel(content) {
   const data = await api("/api/connect");
@@ -678,7 +679,7 @@ async function connectPanel(content) {
   const audience = selector([["local", "This computer"], ["peer", "Approved HTTPS gateway"]]);
   audience.options[1].disabled = !data.remote_ready;
   if (data.remote_ready) audience.value = "peer";
-  const slot = selector([["worker_a", "Worker A"], ["worker_b", "Worker B"]]);
+  const slot = selector(data.slots.map(({node: name}) => [name, workerSlot(name)]));
   const mode = selector(data.local_decoder_worker ? [["browser", "Browser"], ["native", "Local PyTorch worker"]]
     : data.native_package ? [["browser", "Browser"], ["native", "Windows launcher"]]
     : [["browser", "Browser"]]);
@@ -723,7 +724,18 @@ async function connectPanel(content) {
   const create = node("button", "Create invitation", "primary");
   create.type = "submit";
   const share = node("div");
-  let sharedRemotely = false;
+  let sharedInvitation;
+  function showInvitation({id, link}, replacement = false) {
+    sharedInvitation = {id, origin: new URL(link).origin};
+    const field = node("input");
+    field.readOnly = true;
+    field.value = link;
+    share.replaceChildren(ask(replacement ? "Replacement invitation · expires in 5 minutes" : "One-time invitation link", field),
+      action("Copy invitation link", () => studioAction(async () => {
+        await navigator.clipboard.writeText(link);
+        status("studio-status", "Invitation copied.");
+      })));
+  }
   form.append(inputs, durationHint, warning, create, share);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -731,24 +743,17 @@ async function connectPanel(content) {
       const result = await api("/api/connect/create", {node: slot.value, label: device.value.trim(),
         mode: mode.value, audience: audience.value, workload: workload.value,
         expires: Number(expires.value), duty: Number(duty.value), seconds: Number(seconds.value)});
-      sharedRemotely = new URL(result.link).protocol === "https:";
-      const link = node("input");
-      link.readOnly = true;
-      link.value = result.link;
-      link.setAttribute("aria-label", "One-time invitation link");
-      share.replaceChildren(link, action("Copy invitation link", () => studioAction(async () => {
-        await navigator.clipboard.writeText(result.link);
-        status("studio-status", "Invitation copied.");
-      })));
-      await refreshDevices();
+      showInvitation(result);
+      status("studio-status", "Invitation created.");
+      await refreshDevices(true);
     });
   });
   const diagnostics = node("p");
   diagnostics.setAttribute("role", "status");
   const controls = node("div", "", "actions");
+  const slots = node("div", "", "device-list");
   const list = node("div", "", "device-list");
   let refreshing = false;
-  let currentOrigin = data.remote_origin;
   async function refreshDevices(force = false) {
     if (refreshing) return;
     refreshing = true;
@@ -760,9 +765,12 @@ async function connectPanel(content) {
           ? "Gateway unavailable. Check HTTPS and coordinator credentials."
           : "Configure an approved HTTPS gateway to invite a remote computer.");
       if (diagnostics.textContent !== message) diagnostics.textContent = message;
-      if (sharedRemotely && (!snapshot.remote_ready || currentOrigin !== snapshot.remote_origin)) share.replaceChildren();
+      if (sharedInvitation && !snapshot.devices.some((row) => row.id === sharedInvitation.id && row.status === "issued" &&
+        sharedInvitation.origin === (row.audience === "local" ? snapshot.local_origin : snapshot.remote_origin))) {
+        share.replaceChildren();
+        sharedInvitation = null;
+      }
       const wasDisabled = audience.options[1].disabled;
-      currentOrigin = snapshot.remote_origin;
       if (wasDisabled === snapshot.remote_ready) {
         audience.options[1].disabled = !snapshot.remote_ready;
         if (snapshot.remote_ready) audience.value = "peer";
@@ -779,33 +787,99 @@ async function connectPanel(content) {
       }
       updateButton(controls, "pause", snapshot.paused ? "Resume shared run" : "Pause shared run",
         () => change("pause_run", null, {paused: !snapshot.paused}));
-      if (!force && list.contains(document.activeElement)) return;
-      list.replaceChildren();
-      for (const row of snapshot.devices.filter((item) => ["issued", "pending"].includes(item.status))) {
-        const item = card(row.label, row.connection_state, row.audience === "local" ? "Loopback" : "HTTPS enrollment");
-        item.append(node("p", "Invitation expires " + recordedAt(row.expires)));
-        const actions = node("div", "", "actions");
-        if (row.status === "pending") actions.append(action("Approve device", () => change("approve", row.id), "primary"));
-        actions.append(action("Revoke", () => {
-          if (confirm("Revoke this invitation and disconnect the device?")) change("revoke", row.id);
-        }));
-        item.append(actions);
-        list.append(item);
+      updateButton(controls, "stop-sessions", "Stop All Sessions", () => {
+        if (confirm("Disconnect all Connect workers and stop Internet Pilot? Accepted updates and checkpoints are kept.")) {
+          change("stop_sessions", null, {confirm: true});
+        }
+      }, pilot?.state === "stopping");
+      const owners = new Map(snapshot.slots.map(({node: name, owner_id}) => [name, owner_id]));
+      for (const option of slot.options) option.disabled = Boolean(owners.get(option.value));
+      if (!slot.value || owners.get(slot.value)) {
+        const previous = slot.value;
+        slot.value = [...slot.options].find((option) => !option.disabled)?.value ?? "";
+        if (slot.value !== previous) slot.dispatchEvent(new Event("change"));
       }
-      if (!list.children.length) list.append(node("p", "No invitations awaiting enrollment or approval."));
+      create.disabled = !slot.value;
+      if (!force && (list.contains(document.activeElement) || slots.contains(document.activeElement))) return;
+      const devices = new Map(snapshot.devices.map((row) => [row.id, row]));
+      const record = (row, isOwner) => {
+        const slotName = workerSlot(row.node);
+        const state = row.status === "approved" ? (row.connected ? `Active · ${row.connection_state}` :
+          row.founder_paused ? "Disconnected · Founder paused" : "Disconnected")
+          : row.route_retired && row.status === "revoked" ? "Previous route retired" : row.connection_state;
+        const item = card(isOwner ? slotName : row.label, isOwner ? row.label : slotName, state);
+        const route = row.audience === "local" ? "Loopback" : "HTTPS";
+        const expiry = row.enrolled_until && ["approved", "expired"].includes(row.status)
+          ? "Authorization " + (row.status === "expired" ? "expired " : "until ") + recordedAt(row.enrolled_until)
+          : ["issued", "pending", "expired"].includes(row.status)
+            ? "Invitation " + (row.status === "expired" ? "expired " : "expires ") + recordedAt(row.expires) : "";
+        item.append(node("p", expiry ? `${route} · ${expiry}` : route));
+        const actions = node("div", "", "actions");
+        if (row.status === "issued") actions.append(action("Cancel invitation", () => change("cancel", row.id)));
+        if (row.status === "pending") {
+          actions.append(action("Approve device", () => change("approve", row.id), "primary"),
+            action("Decline approval", () => {
+              if (confirm(`Decline ${row.label}'s approval and free ${slotName}?`)) change("revoke", row.id);
+            }));
+        }
+        if (!owners.get(row.node) || isOwner) {
+          const routeReady = row.audience === "local" || snapshot.remote_ready;
+          if (routeReady && row.renewable && !row.connected) {
+            actions.append(action("Reconnect", () => change("reconnect", row.id)));
+          }
+          if (routeReady && row.reinvite_eligible) {
+            actions.append(action("Re-invite", () => {
+              if (confirm(`Re-invite ${row.label}? Any existing access ends and the participant must request approval again.`)) {
+                change("reinvite", row.id);
+              }
+            }));
+          }
+          if (!routeReady && row.reinvite_eligible) {
+            item.append(node("p", "Start the approved HTTPS route to reconnect or re-invite this device."));
+          }
+        }
+        if (row.status === "approved" && isOwner) {
+          actions.append(action("Release slot", () => {
+            if (confirm(`Release ${slotName} from ${row.label}? Device access ends. Contribution history, accepted updates and checkpoints are kept.`)) {
+              change("release_slot", row.id, {confirm: true});
+            }
+          }));
+        }
+        if (actions.childElementCount) item.append(actions);
+        return item;
+      };
+      slots.replaceChildren(...snapshot.slots.map(({node: name, owner_id}) => owner_id
+        ? record(devices.get(owner_id), true) : card(workerSlot(name), "Available")));
+      list.replaceChildren(...snapshot.devices.filter((row) => owners.get(row.node) !== row.id).map((row) => record(row, false)));
+      if (!list.children.length) {
+        list.append(node("p", "No past invitations or enrollments."));
+      }
     } finally {
       refreshing = false;
     }
   }
   async function change(operation, id, extras = {}) {
     await studioAction(async () => {
-      await api("/api/connect/" + operation, id ? {id, ...extras} : extras);
-      if (operation === "revoke") share.replaceChildren();
+      const result = await api("/api/connect/" + operation, id ? {id, ...extras} : extras);
+      status("studio-status", "");
+      if (operation === "reinvite") showInvitation(result, true);
+      if (operation === "reconnect") {
+        const link = node("a", "Open participant page");
+        link.href = result.link;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        sharedInvitation = null;
+        share.replaceChildren(node("p", "On the enrolled device, reopen its participant page and start a new session with consent."), link);
+      }
+      if (operation === "stop_sessions") {
+        status("studio-status", `${result.disconnected} worker sessions disconnected.` +
+          (result.internet_pilot?.state === "stopping" ? " Internet Pilot is stopping." : ""));
+      }
       await refreshDevices(true);
     });
   }
   panel.append(diagnostics, controls, form);
-  content.append(node("h2", "Invitations and approvals"), list);
+  content.append(node("h2", "Worker slots"), slots, node("h2", "Past invitations and enrollments"), list);
   await refreshDevices();
   return refreshDevices;
 }
@@ -955,7 +1029,11 @@ async function devicesPanel(content, root) {
       deviceDetails(detail, current, snapshot, selectedView);
       edit.hidden = selectedView !== "Session" || current.status !== "approved" || !snapshot.monitoring_version;
       form.hidden = selectedView !== "Overview";
-      if (sharedOrigin && snapshot.remote_origin !== sharedOrigin) replacement.replaceChildren();
+      const routeOrigin = current.audience === "local" ? snapshot.local_origin : snapshot.remote_origin;
+      if (sharedOrigin && (routeOrigin !== sharedOrigin || current.status !== "issued")) {
+        replacement.replaceChildren();
+        sharedOrigin = null;
+      }
       updateButton(controls, "pause", current.founder_paused ? "Request resume" : "Pause worker",
         () => change("pause_device", current.id, {paused: !current.founder_paused}), current.status !== "approved");
       updateButton(controls, "disconnect", "Disconnect worker", () => change("disconnect", current.id),
@@ -966,17 +1044,21 @@ async function devicesPanel(content, root) {
       }, !["pending", "approved"].includes(current.status) && !current.renewable);
       updateButton(controls, "export", "Export device JSON", () => studioAction(() => exportConnectReport(current.id)),
         !snapshot.monitoring_version);
-      if (snapshot.internet_pilot && snapshot.remote_ready && current.reinvite_eligible) {
-        updateButton(controls, "reinvite", "Re-invite on current route", () => studioAction(async () => {
-          const {link} = await api("/api/connect/reinvite", {id: current.id});
-          sharedOrigin = new URL(link).origin;
-          const field = node("input");
-          field.readOnly = true;
-          field.value = link;
-          replacement.replaceChildren(ask("Replacement invitation · expires in 5 minutes", field),
-            action("Copy invitation link", () => studioAction(() => navigator.clipboard.writeText(link))));
-          await refreshDevices(true);
-        }), Boolean(sharedOrigin && snapshot.remote_origin === sharedOrigin));
+      const slotOwner = snapshot.slots.find((slot) => slot.node === current.node)?.owner_id;
+      if ((!slotOwner || slotOwner === current.id) && (current.audience === "local" || snapshot.remote_ready) && current.reinvite_eligible) {
+        updateButton(controls, "reinvite", "Re-invite on current route", () => {
+          if (!confirm(`Re-invite ${current.label}? Any existing access ends and the participant must request approval again.`)) return;
+          return studioAction(async () => {
+            const {link} = await api("/api/connect/reinvite", {id: current.id});
+            sharedOrigin = new URL(link).origin;
+            const field = node("input");
+            field.readOnly = true;
+            field.value = link;
+            replacement.replaceChildren(ask("Replacement invitation · expires in 5 minutes", field),
+              action("Copy invitation link", () => studioAction(() => navigator.clipboard.writeText(link))));
+            await refreshDevices(true);
+          });
+        });
       } else controls.querySelector('[data-control="reinvite"]')?.remove();
       renderClock();
     }

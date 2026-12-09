@@ -14,7 +14,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from indian_ai_lab.connect.invitations import EnrollmentDenied, Invitations
+from indian_ai_lab.connect.invitations import (
+    REINVITABLE,
+    SLOT_OWNERS,
+    EnrollmentDenied,
+    Invitations,
+)
 from indian_ai_lab.connect.monitoring import (
     HISTORY_LIMIT,
     Monitoring,
@@ -152,9 +157,10 @@ class Pilot:
         return self.authority.contact(self.fence, node, self.keys[node], operation, data, remote=True, **kwargs)
 
     def _release(self, node: str, status: str = "Offline", reason: str = "Session disconnected") -> None:
-        if state := self.active.pop(node, None):
+        if state := self.active.get(node):
             if state.upload:
                 state.upload.close()
+                state.upload = None
             try:
                 self._contact(node, "disconnect", {})
             except Conflict:
@@ -164,6 +170,7 @@ class Pilot:
                     if conn.execute("SELECT committed FROM run").fetchone()[0] >= self.config.rounds:
                         reason = "Training complete"
                 self.monitoring.end(conn, state.session_id, state.device_id, status, reason)
+            del self.active[node]
 
     def _sweep(self) -> None:
         now = time.monotonic()
@@ -188,6 +195,14 @@ class Pilot:
         with self.lock:
             for node in list(self.active):
                 self._release(node, reason="Coordinator stopped")
+
+    def stop_sessions(self) -> int:
+        """Disconnect Connect workers through the authority, retaining accepted work."""
+        with self.lock:
+            nodes = list(self.active)
+            for node in nodes:
+                self._release(node, reason="Founder stopped all sessions")
+            return len(nodes)
 
     def disconnect_audience(self, audience: str, reason: str = "Gateway disconnected") -> None:
         with self.lock:
@@ -218,12 +233,32 @@ class Pilot:
                 self._release(node, "Offline", "Founder disconnected device")
         return {"connected": False}
 
-    def renew_device(self, device: str) -> dict:
+    def renew_device(self, device: str, *, reconnect: bool = False) -> dict:
         with self.lock:
-            row = self.invites.renew(device)
+            row = self.invites.renew(device, reconnect=reconnect)
             with self.authority.session(write=True) as conn:
-                self.monitoring.event(conn, device, "Authorization renewed")
+                self.monitoring.event(conn, device, "Reconnect requested" if reconnect else "Authorization renewed")
             return row
+
+    def release_slot(self, identifier: str) -> dict:
+        with self.lock:
+            row = self.invites.release(identifier)
+            self._end_enrollment_session(identifier, "Founder released slot")
+            return row
+
+    def reinvite_device(self, identifier: str) -> str:
+        with self.lock:
+            secret = self.invites.reissue(identifier)
+            self._end_enrollment_session(identifier, "Replacement invitation issued")
+            return secret
+
+    def _end_enrollment_session(self, identifier: str, reason: str) -> None:
+        node = next((node for node, state in self.active.items() if state.device_id == identifier), None)
+        if node:
+            self._release(node, reason=reason)
+        else:
+            with self.authority.session(write=True) as conn:
+                self.monitoring.event(conn, identifier, reason)
 
     def update_policy(self, device: str, duty: int, seconds: int) -> dict:
         with self.lock:
@@ -258,8 +293,10 @@ class Pilot:
             self._sweep()
             ledger = self.authority.status(self.keys["admin"])
             devices, rounds = self._records(ledger, include_history, history_device)
+            owners = {row["node"]: row["id"] for row in devices if row["status"] in SLOT_OWNERS}
             return {
                 "devices": devices,
+                "slots": [{"node": node, "owner_id": owners.get(node)} for node in WORKERS],
                 "round": ledger["round"],
                 "rounds": self.config.rounds,
                 "bytes": sum(ledger["traffic"].values()),
@@ -299,8 +336,9 @@ class Pilot:
             counts = totals.get(row["id"], empty_contribution())
             state = self.active.get(row["node"])
             connected = bool(state and state.device_id == row["id"])
-            status = {"pending": "Pending approval", "approved": details.get("last_state") or "Offline",
-                      "revoked": "Revoked", "expired": "Offline", "issued": "Invitation issued"}[row["status"]]
+            status = {"pending": "Pending approval", "approved": details.get("last_state") or "Offline", "revoked": "Revoked",
+                      "expired": "Expired", "issued": "Invitation issued", "cancelled": "Cancelled",
+                      "released": "Slot released"}[row["status"]]
             if row["status"] == "approved" and details.get("paused"):
                 status = "Paused"
             if connected:
@@ -311,6 +349,7 @@ class Pilot:
             now = time.monotonic()
             devices.append({**row, "device_id": row["id"] if details else None,
                 "connected": connected, "connection_state": status,
+                "reinvite_eligible": bool(details) and row["status"] in REINVITABLE,
                 "backend": state.backend if connected else counts.get("backend"),
                 "founder_paused": bool(details.get("paused")), "last_heartbeat": seen,
                 "uptime_seconds": now - state.started if connected else None,
@@ -538,7 +577,7 @@ class Pilot:
                 if state is None and device["last_state"] == "Policy updated":
                     raise SessionConflict("The founder reduced the session limits. Review them before resuming.", "policy_changed")
                 if state is None and device["last_state"] == "Offline":
-                    raise SessionConflict("The session was disconnected. Select Resume to reconnect.", "session_inactive")
+                    raise SessionConflict("The session was disconnected.", "session_inactive")
                 raise SessionConflict("The coordinator no longer has this compute session.", "session_inactive")
             if operation == "claim" and payload:
                 raise ValueError("This operation has no payload.")
@@ -723,8 +762,9 @@ class WorkerHandler(BaseHTTPRequestHandler):
         host = self.headers.get_all("Host", [])
         if host == [urlsplit(self.server.origin).netloc] and not self.headers.get("X-Forwarded-Proto"):
             return "local", self.server.origin
-        if self.server.gate and self.server.gate.accepts(self.headers):
-            return "peer", self.server.gate.origin
+        gate = self.server.gate
+        if gate and gate.accepts(self.headers):
+            return "peer", gate.origin
         raise PermissionError("This device is outside the approved onboarding route.")
 
     def _body(self) -> tuple[dict, int]:
@@ -798,13 +838,16 @@ class WorkerHandler(BaseHTTPRequestHandler):
         pilot = self.server.pilot
         invites = pilot.invites
         with pilot.lock:
+            if audience == "peer" and self._audience()[0] != "peer":
+                raise PermissionError("The approved onboarding route is unavailable.")
             if route == "redeem" and set(data) in ({"invitation", "device"}, {"invitation", "device", "name", "consent"}):
                 needs_consent = "name" in data or (
                     audience == "peer" and getattr(self.server.gate, "require_enrollment_consent", False)
                 )
                 if needs_consent and (data.get("consent") is not True or data.get("name") is None):
                     raise PermissionError("Device registration consent is required.")
-                return invites.redeem(data["invitation"], data["device"], audience, data.get("name"))
+                return invites.redeem(data["invitation"], data["device"], audience, data.get("name"),
+                                      consent=data.get("consent") is True)
             if route == "activate" and (not pilot.decoder or audience == "local") and set(data) == {"code", "worker"}:
                 row = invites.activate(data["code"], data["worker"], audience)
                 pilot._release(row["node"])

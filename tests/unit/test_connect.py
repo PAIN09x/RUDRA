@@ -30,6 +30,8 @@ from indian_ai_lab.distributed.artifacts import verify_generation
 from indian_ai_lab.distributed.authority import Conflict
 from indian_ai_lab.distributed.process import ResourcePause
 from indian_ai_lab.distributed.training import RunConfig, compute, reference
+from indian_ai_lab.web.server import COOKIE, Server
+from indian_ai_lab.web.state import Workspace
 
 INVITE = {"audience": "local", "node": "worker_a", "label": "Research PC", "mode": "browser",
           "workload": "linear_fp64", "expires": 300, "duty": 50, "seconds": 60}
@@ -154,6 +156,175 @@ def test_pending_invitation_expiry_cannot_be_renewed(pilot):
     assert denied.value.code == "invitation_unavailable"
     with pytest.raises(ValueError, match="cannot be renewed"):
         pilot.invites.renew(identifier)
+    assert pilot.invites.create(INVITE)[0] != identifier
+
+
+def test_slot_owners_and_invitation_transitions_survive_restart(pilot):
+    first, cancelled_link = pilot.invites.create(INVITE)
+    assert pilot.snapshot()["slots"] == [{"node": "worker_a", "owner_id": first}, {"node": "worker_b", "owner_id": None}]
+    with pytest.raises(ValueError, match="Worker A.*Research PC.*Cancel the unused invitation"):
+        pilot.invites.create(INVITE)
+    pilot.invites.cancel(first)
+    with pytest.raises(PermissionError):
+        pilot.invites.redeem(cancelled_link, secrets.token_hex(32), "local")
+    expired, expired_link = pilot.invites.create(INVITE)
+    with pilot.authority.session(write=True) as conn:
+        conn.execute("UPDATE connect_invitations SET expires=? WHERE id=?", (time.time() - 1, expired))
+    with pytest.raises(PermissionError):
+        pilot.invites.redeem(expired_link, secrets.token_hex(32), "local")
+    owner, _, token, _ = enroll(pilot)
+    with pytest.raises(ValueError, match="pending approval"):
+        pilot.invites.create(INVITE)
+    with pytest.raises(ValueError, match="Only an unused invitation"):
+        pilot.invites.cancel(owner)
+    pilot.change(owner, True)
+
+    reopened = Pilot(pilot.authority.root, 18766)
+    try:
+        snapshot = reopened.snapshot()
+        rows = {row["id"]: row for row in snapshot["devices"]}
+        assert rows[first]["status"] == "cancelled" and rows[first]["device_id"] is None
+        assert rows[expired]["status"] == "expired" and rows[expired]["device_id"] is None
+        assert rows[owner]["status"] == "approved" and not rows[owner]["connected"]
+        assert snapshot["slots"][0]["owner_id"] == owner
+        with pytest.raises(ValueError, match="Worker A.*Research PC.*Reconnect or re-invite"):
+            reopened.invites.create(INVITE)
+        with reopened.authority.session(write=True) as conn:
+            conn.execute("UPDATE connect_invitations SET enrolled_until=0 WHERE id=?", (owner,))
+        assert reopened.snapshot()["slots"][0]["owner_id"] is None
+        reopened.renew_device(owner, reconnect=True)
+        assert reopened.invites.device(token, "local", worker=True)["id"] == owner
+    finally:
+        reopened.close()
+
+
+def test_release_and_reinvite_keep_committed_and_pending_updates(pilot, monkeypatch):
+    monkeypatch.setattr("indian_ai_lab.connect.service.check_memory", lambda *_: None)
+    start = {"mode": "browser", "consent": True, "seconds": 60, "duty": 50}
+    sessions = {}
+
+    def send(node, operation, payload):
+        _, token, nonce = sessions[node]
+        return pilot.worker(operation, token, "local", {"nonce": nonce, "payload": payload})
+
+    def submit(node):
+        pilot.active[node].next_claim = 0
+        job = send(node, "claim", {})["job"]
+        assignment = {field: job[field] for field in JOB_FIELDS}
+        raw = send(node, "model", assignment)["checkpoint"].encode()
+        checkpoint = verify_generation(raw, pilot.config, job["version"], job["checkpoint_sha256"], job["checkpoint_bytes"])
+        gradient, loss = compute(pilot.config, checkpoint["state"]["parameters"], job["start"], job["count"])
+        return send(node, "submit", {**assignment, "count": job["count"], "gradient_sum": gradient, "loss_sum": loss,
+                                    "names": list(pilot.config.names), "start_ns": 1, "end_ns": 2})["update_id"]
+
+    for node in ("worker_a", "worker_b"):
+        identifier, _, token, _ = enroll(pilot, node=node)
+        sessions[node] = (identifier, token, secrets.token_hex(32))
+        pilot.change(identifier, True)
+        send(node, "start", start)
+        submit(node)
+    pilot.tick()
+    checkpoint = pilot.snapshot()["checkpoint"]
+    pending = submit("worker_a")
+    identifier, old_token, _ = sessions["worker_a"]
+    assert pilot.release_slot(identifier)["status"] == "released"
+    with pytest.raises(PermissionError):
+        send("worker_a", "claim", {})
+    assert pilot.snapshot()["slots"][0]["owner_id"] is None
+
+    replacement, _ = pilot.invites.create({**INVITE, "label": "Another laptop"})
+    with pytest.raises(ValueError, match="Another laptop"):
+        pilot.reinvite_device(identifier)
+    pilot.invites.cancel(replacement)
+    secret = pilot.reinvite_device(identifier)
+    new_token = secrets.token_hex(32)
+    with pytest.raises(PermissionError, match="consent"):
+        pilot.invites.redeem(secret, new_token, "local")
+    assert pilot.invites.redeem(secret, new_token, "local", consent=True)["id"] == identifier
+    with pytest.raises(PermissionError):
+        pilot.invites.device(new_token, "local", worker=True)
+    pilot.change(identifier, True)
+    pilot.close()
+
+    with pilot.authority.session() as conn:
+        assert conn.execute("SELECT 1 FROM jobs WHERE update_id=?", (pending,)).fetchone()
+    reopened = Pilot(pilot.authority.root, 18766)
+    try:
+        report = reopened.report(identifier)
+        assert (report["round"], report["checkpoint"]) == (1, checkpoint)
+        record = report["devices"][0]
+        assert record["device_id"] == identifier
+        assert (record["contribution"]["committed"], record["contribution"]["pending"]) == (1, 1)
+        assert record["sessions"][0]["reason"] == "Founder released slot"
+        with pytest.raises(PermissionError):
+            reopened.invites.device(old_token, "local", worker=True)
+        request = {"nonce": secrets.token_hex(32), "payload": start}
+        with pytest.raises(PermissionError):
+            reopened.worker("start", new_token, "local", {**request, "payload": {**start, "consent": False}})
+        reopened.worker("start", new_token, "local", request)
+        assert reopened.stop_sessions() == 1
+        assert reopened.report(identifier)["totals"]["pending"] == 1
+    finally:
+        reopened.close()
+
+
+def test_stop_all_and_release_require_founder_confirmation(tmp_path, pilot):
+    local, _, local_token, _ = enroll(pilot)
+    remote, _, remote_token, _ = enroll(pilot, node="worker_b", audience="peer")
+    start = {"mode": "browser", "consent": True, "seconds": 60, "duty": 50}
+    for identifier, credential, audience in ((local, local_token, "local"), (remote, remote_token, "peer")):
+        pilot.change(identifier, True)
+        pilot.worker("start", credential, audience, {"nonce": secrets.token_hex(32), "payload": start})
+
+    workspace = Workspace(tmp_path)
+    with Server(workspace, 0) as studio, WorkerServer(0) as worker, Gateway(
+        0, "https://pilot.trycloudflare.com", secrets.token_hex(32), pilot.config.run_id, participant_only=True,
+    ) as gateway:
+        worker.pilot = pilot
+        studio.connect = worker
+        studio.internet = tunnel = internet.InternetPilot(tmp_path, worker)
+        worker.gate = link = LocalPilotLink(gateway)
+
+        def retire_route():
+            if tunnel.stop.wait(5):
+                tunnel._retire(gateway, link)
+
+        tunnel.thread = threading.Thread(target=retire_route)
+        tunnel.thread.start()
+        listener = threading.Thread(target=studio.serve_forever, kwargs={"poll_interval": 0.02})
+        listener.start()
+        session, csrf = studio.login()
+        headers = {"Origin": studio.url, "Content-Type": "application/json", "Cookie": f"{COOKIE}={session}"}
+
+        def post(operation, data, token=csrf):
+            connection = http.client.HTTPConnection("127.0.0.1", studio.server_port, timeout=5)
+            try:
+                connection.request("POST", "/api/connect/" + operation, json.dumps(data), {**headers, "X-CSRF-Token": token})
+                response = connection.getresponse()
+                return response.status, json.loads(response.read())
+            finally:
+                connection.close()
+
+        try:
+            assert post("stop_sessions", {"confirm": True}, token="wrong")[0] == 403
+            assert post("stop_sessions", {"confirm": False})[0] == 400
+            assert post("release_slot", {"id": local})[0] == 400
+            assert len(pilot.active) == 2 and link.enabled
+            status, result = post("stop_sessions", {"confirm": True})
+            assert status == 200 and result["disconnected"] == 2
+            assert not pilot.active and not link.enabled
+            tunnel.thread.join(5)
+            assert not tunnel.thread.is_alive() and worker.gate is None
+            rows = {row["id"]: row for row in pilot.snapshot()["devices"]}
+            assert (rows[local]["status"], rows[remote]["status"]) == ("approved", "revoked")
+            assert rows[local]["session_reason"] == rows[remote]["session_reason"] == "Founder stopped all sessions"
+            assert post("reconnect", {"id": local})[1]["link"] == worker.origin + "/"
+            assert post("release_slot", {"id": local, "confirm": True})[0] == 200
+            assert pilot.snapshot()["slots"][0]["owner_id"] is None
+        finally:
+            tunnel.shutdown()
+            studio.shutdown()
+            listener.join(5)
 
 
 def test_versioned_policy_requires_consent_and_preserves_identity(pilot):
@@ -366,7 +537,7 @@ def test_internet_dns_retry_and_owned_connector_cleanup(tmp_path, pilot, monkeyp
         pilot.invites.device(token, "peer")
     replacement_link = pilot.invites.reissue(invitation)
     new_token = secrets.token_hex(32)
-    assert pilot.invites.redeem(replacement_link, new_token, "peer")["id"] == invitation
+    assert pilot.invites.redeem(replacement_link, new_token, "peer", consent=True)["id"] == invitation
     with pytest.raises(PermissionError):
         pilot.invites.device(new_token, "peer", worker=True)
     pilot.change(invitation, True)
@@ -707,12 +878,21 @@ def test_tensor_worker_uses_the_existing_tls_gateway(tmp_path, connect_tls, monk
                 while pilot.snapshot()["round"] == 0 and time.monotonic() < until:
                     time.sleep(0.03)
                 assert pilot.report()["devices"][0]["contribution"]["committed"] == 2
+                checkpoint = pilot.snapshot()["checkpoint"]
+                assert pilot.stop_sessions() == 1
+                assert pilot.release_slot(identifier)["status"] == "released"
             finally:
                 link.stop.set()
                 relay.join(5)
                 gateway.shutdown()
                 listener.join(5)
                 pilot.close()
+    reopened = Pilot(pilot.authority.root, 18766, decoder=DecoderPilot(config), dynamic=True)
+    try:
+        assert reopened.snapshot()["checkpoint"] == checkpoint
+        assert reopened.report(identifier)["totals"]["committed"] == 2
+    finally:
+        reopened.close()
 
 
 def test_temporary_gateway_public_routes_and_exact_origin(pilot):
