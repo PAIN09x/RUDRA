@@ -90,6 +90,10 @@ def contributions(conn: sqlite3.Connection, committed: int, epoch: int, device: 
         SELECT c.device,c.round,c.epoch,c.slot,c.attempt,c.assigned,j.update_id,j.expiry,
                json_extract(j.result,'$.count') AS samples,
                (json_extract(j.result,'$.end_ns')-json_extract(j.result,'$.start_ns'))/1e6 AS compute_ms,
+               json_extract(j.result,'$.connect.backend') AS backend,
+               json_extract(j.result,'$.connect.transfer_ms') AS transfer_ms,
+               json_extract(j.result,'$.connect.serialize_ms') AS serialize_ms,
+               json_extract(j.result,'$.connect.version') AS model_version,
                r.round AS committed_round,t.committed AS committed_at
         FROM connect_jobs c LEFT JOIN jobs j USING(round,epoch,slot,attempt)
         LEFT JOIN rounds r ON r.round=c.round AND r.epoch=c.epoch
@@ -113,6 +117,12 @@ def contributions(conn: sqlite3.Connection, committed: int, epoch: int, device: 
         counts["compute_ms"] += item["compute_ms"]
         point["compute_ms"] += item["compute_ms"]
         counts["latest_accepted"] = {field: item[field] for field in ("round", "slot", "attempt", "samples", "compute_ms")}
+        if item["backend"] is not None:
+            counts["backend"] = item["backend"]
+            counts["latest_accepted"].update({field: item[field] for field in ("model_version", "transfer_ms", "serialize_ms")})
+            for name in ("transfer_ms", "serialize_ms"):
+                if item[name] is not None:
+                    counts[name] = counts.get(name, 0.0) + item[name]
         if item["committed_round"] is not None:
             counts["committed"] += 1
             point["committed"] += 1

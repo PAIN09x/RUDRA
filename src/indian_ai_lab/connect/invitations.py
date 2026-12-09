@@ -52,8 +52,9 @@ def token_hash(token: object) -> str:
 
 
 class Invitations:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, workload: str = WORKLOAD) -> None:
         self.authority = Authority(root)
+        self.workload = workload
         with self.authority.session(write=True) as conn:
             conn.execute(DDL)
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(connect_invitations)")}
@@ -99,7 +100,8 @@ class Invitations:
         name, node, mode, audience = (data[field] for field in ("label", "node", "mode", "audience"))
         name = device_name(name)
         if (node not in WORKERS or mode not in ("browser", "native")
-                or audience not in ("local", "peer") or data["workload"] != WORKLOAD):
+                or audience not in ("local", "peer") or data["workload"] != self.workload
+                or (self.workload != WORKLOAD and mode == "native" and audience != "local")):
             raise ValueError("Choose a valid device name, slot, mode and workload.")
         expiration = integer(data["expires"], 30, 3600)
         policy = Policy(data["duty"], data["seconds"], browser=mode == "browser")
@@ -292,14 +294,13 @@ class Invitations:
                 "SELECT * FROM connect_invitations ORDER BY expires DESC",
             )]
 
-    @staticmethod
-    def _public(row: sqlite3.Row, *, status: str | None = None) -> dict:
+    def _public(self, row: sqlite3.Row, *, status: str | None = None) -> dict:
         return {
             **{key: row[key] for key in ("id", "node", "label", "mode", "audience", "duty", "seconds", "expires")},
             "status": status or row["status"],
             "enrolled_until": row["enrolled_until"],
             "native_paired": row["mode"] == "native" and row["worker_hash"] is not None,
-            "workload": WORKLOAD,
+            "workload": self.workload,
             "policy_version": row["policy_version"],
             "offered_policy": {"duty": row["offered_duty"], "seconds": row["offered_seconds"]}
             if row["offered_seconds"] is not None else None,

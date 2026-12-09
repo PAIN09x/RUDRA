@@ -7,7 +7,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
@@ -30,14 +30,33 @@ from indian_ai_lab.connect.protocol import (
     Policy,
     check_token,
 )
+from indian_ai_lab.connect.tensors import (
+    BEGIN,
+    DESCRIBE,
+    DOWNLOAD,
+    FINISH,
+    MAX_ARTIFACT,
+    MIME,
+    TENSOR_OPERATIONS,
+    UPLOAD,
+    WIRE,
+    Download,
+    Upload,
+    read_bounded,
+    reference,
+    unpack,
+)
 from indian_ai_lab.data_factory.config import canonical, identifier, sha256
 from indian_ai_lab.distributed.artifacts import MAX_MESSAGE, decode
 from indian_ai_lab.distributed.authority import WORKERS, Authority, Conflict
+from indian_ai_lab.distributed.binary_transport import Artifact
 from indian_ai_lab.distributed.process import MIB, ResourcePause, check_memory
-from indian_ai_lab.distributed.training import SCHEMA, RunConfig, integer
+from indian_ai_lab.distributed.training import SCHEMA, RunConfig, integer, scalar
+from indian_ai_lab.hardware.memory_budget import ResourceBudgetExceeded
 from indian_ai_lab.utils.validation import load_json_config
 
 if TYPE_CHECKING:
+    from indian_ai_lab.connect.decoder import DecoderPilot
     from indian_ai_lab.connect.network import Ingress
 
 ASSETS = {
@@ -47,6 +66,8 @@ ASSETS = {
     "/connect.js": ("connect.js", "text/javascript; charset=utf-8"),
     "/dropdown.js": ("dropdown.js", "text/javascript; charset=utf-8"),
     "/compute.js": ("compute.js", "text/javascript; charset=utf-8"),
+    "/decoder.js": ("decoder.js", "text/javascript; charset=utf-8"),
+    "/tensor-client.js": ("tensor-client.js", "text/javascript; charset=utf-8"),
     "/webgpu.js": ("webgpu.js", "text/javascript; charset=utf-8"),
 }
 HTTP_PREFIX = "/api/v1/"
@@ -88,14 +109,18 @@ class Participation:
     started: float
     session_id: int
     next_claim: float = 0
+    upload: Upload | None = None
+    model: Download | None = None
+    backend: str | None = None
 
 
 class Pilot:
     """The local coordinator is the only holder of this pilot's ledger credentials."""
 
     def __init__(self, root: Path, port: int, rounds: int = 5, *, package: NativePackage | None = None,
-                 inviter: str = "TEAM HIND", dynamic: bool = False) -> None:
-        self.config = RunConfig("rudra_connect", identifier(root.name), WORKLOAD, rounds)
+                 inviter: str = "TEAM HIND", dynamic: bool = False, decoder: DecoderPilot | None = None) -> None:
+        self.decoder = decoder
+        self.config = decoder.config if decoder else RunConfig("rudra_connect", identifier(root.name), WORKLOAD, rounds)
         if root.exists():
             self.authority = Authority(root)
             if self.authority.config() != self.config:
@@ -103,7 +128,7 @@ class Pilot:
             self.keys = load_json_config(root / "local_credentials.json")
         else:
             self.authority, self.keys = Authority.create(root, self.config)
-        self.invites = Invitations(root)
+        self.invites = Invitations(root, self.config.task)
         self.dynamic = dynamic
         self.round_sequence = 0
         self.round_roster: tuple[str, ...] = ()
@@ -128,6 +153,8 @@ class Pilot:
 
     def _release(self, node: str, status: str = "Offline", reason: str = "Session disconnected") -> None:
         if state := self.active.pop(node, None):
+            if state.upload:
+                state.upload.close()
             try:
                 self._contact(node, "disconnect", {})
             except Conflict:
@@ -149,7 +176,12 @@ class Pilot:
     def tick(self) -> None:
         with self.lock:
             self._sweep()
-            check_memory(128 * MIB, 240 * MIB)
+            if self.decoder:
+                from indian_ai_lab.distributed.process import DECODER_CEILING, DECODER_FLOOR
+
+                check_memory(DECODER_FLOOR, DECODER_CEILING)
+            else:
+                check_memory(128 * MIB, 240 * MIB)
             self.authority.advance(self.fence, halt_at=self.config.rounds, connect_tracking=True)
 
     def close(self) -> None:
@@ -234,13 +266,16 @@ class Pilot:
                 "epoch": self.fence.epoch,
                 "coordinator": ledger["coordinator"],
                 "run": self.config.run_id,
-                "workload": WORKLOAD,
-                "parameters": len(self.config.names),
+                "workload": self.config.task,
+                "parameters": self.decoder.config.lm.model.parameter_count if self.decoder else len(self.config.names),
+                "unit": "tokens" if self.decoder else "samples",
+                "model_identity": self.config.identity if self.decoder else None,
                 "checkpoint": ledger["checkpoint_sha256"],
                 "paused": ledger["paused"],
                 "scheduler_version": 2 if self.dynamic else 1,
                 "history": rounds,
                 "native_package": self.package is not None,
+                "local_decoder_worker": self.decoder is not None,
                 "health": self.health,
                 "training_complete": ledger["round"] >= self.config.rounds,
                 "updated_at": time.time(),
@@ -254,7 +289,9 @@ class Pilot:
             totals = contributions(conn, ledger["round"], self.fence.epoch)
             histories = {device: self.monitoring.history(conn, device) for device in records
                          if include_history or device == history_device}
-            rounds = [dict(row) for row in conn.execute("""SELECT r.round,r.loss,r.count,r.checksum,t.committed
+            rounds = [dict(row) for row in conn.execute("""SELECT r.round,r.loss,r.count,r.checksum,t.committed,
+                json_extract(r.gradient, '$.validation.loss') AS validation_loss,
+                json_extract(r.gradient, '$.coordinator_ms') AS coordinator_ms
                 FROM rounds r LEFT JOIN connect_round_times t USING(round) ORDER BY round""")]
         devices = []
         for row in rows:
@@ -274,6 +311,7 @@ class Pilot:
             now = time.monotonic()
             devices.append({**row, "device_id": row["id"] if details else None,
                 "connected": connected, "connection_state": status,
+                "backend": state.backend if connected else counts.get("backend"),
                 "founder_paused": bool(details.get("paused")), "last_heartbeat": seen,
                 "uptime_seconds": now - state.started if connected else None,
                 "session_remaining": max(0, state.deadline - now) if connected else None,
@@ -293,7 +331,7 @@ class Pilot:
 
     def report(self, device: str | None = None) -> dict:
         snapshot = self.snapshot(include_history=True)
-        fields = ("device_id", "label", "mode", "workload", "contribution", "rejected", "duplicates",
+        fields = ("device_id", "label", "mode", "workload", "backend", "contribution", "rejected", "duplicates",
                   "upload", "download", "sessions", "events", "latency")
         records = [{field: row[field] for field in fields} for row in snapshot["devices"]
                    if row["device_id"] and (device is None or row["device_id"] == device)]
@@ -303,7 +341,8 @@ class Pilot:
                   for field in ("accepted", "committed", "pending", "uncommitted_previous", "samples", "compute_ms")}
         totals["rejected"] = sum(row["rejected"] for row in records)
         return {"schema": 1, **{field: snapshot[field] for field in
-                ("run", "workload", "epoch", "round", "rounds", "checkpoint", "history", "training_complete", "updated_at")},
+                ("run", "workload", "unit", "model_identity", "epoch", "round", "rounds", "checkpoint", "history",
+                 "training_complete", "updated_at")},
                 "device": device, "devices": records, "totals": totals,
                 "traffic_bytes": sum(row["upload"] + row["download"] for row in records),
                 "history_limit_per_device": HISTORY_LIMIT}
@@ -395,10 +434,10 @@ class Pilot:
             conn.execute("UPDATE connect_devices SET upload=upload+?,download=download+? WHERE id=?",
                          (size_in, size_out, row["id"]))
 
-    def worker(self, operation: str, token: str, audience: str, data: dict) -> dict:
+    def worker(self, operation: str, token: str, audience: str, data: dict, chunk: bytes | None = None) -> dict | bytes:
         with self.lock:
             self._sweep()
-            if operation not in (OPERATIONS | {"start", "stop"}) or set(data) != {"nonce", "payload"}:
+            if operation not in (OPERATIONS | TENSOR_OPERATIONS | {"start", "stop"}) or set(data) != {"nonce", "payload"}:
                 raise ValueError("Unsupported worker operation.")
             row = self.invites.device(token, audience, worker=True)
             nonce, payload = check_token(data["nonce"]), data["payload"]
@@ -415,11 +454,23 @@ class Pilot:
             if operation == "start":
                 if self.health != "Ready":
                     raise Conflict(self.health)
-                optional = {"telemetry", "workload", "extended_consent", "policy_version", "policy_consent"}
+                optional = {"telemetry", "workload", "extended_consent", "policy_version", "policy_consent", "capability"}
                 if set(payload) - optional != {"mode", "duty", "seconds", "consent"} or (
-                    payload["mode"] != row["mode"] or payload.get("workload", WORKLOAD) != WORKLOAD
+                    payload["mode"] != row["mode"] or payload.get("workload", WORKLOAD) != self.config.task
                 ):
                     raise ValueError("Select the approved compute backend.")
+                capability = payload.get("capability")
+                backend = None
+                if self.decoder:
+                    supported = ("browser_cpu",) if row["mode"] == "browser" else ("torch_cpu", "torch_cuda")
+                    if not isinstance(capability, dict) or capability.get("backend") not in supported or capability != {
+                        "backend": capability.get("backend"), "wire": WIRE, "architecture": "scratch_decoder_v1",
+                        "representation": "F32",
+                    }:
+                        raise ValueError("This worker does not advertise the registered Transformer capability.")
+                    backend = capability["backend"]
+                elif capability is not None:
+                    raise ValueError("Select the linear FP64 worker for this run.")
                 telemetry = self._telemetry(payload.get("telemetry", {}), row)
                 with self.authority.session() as conn:
                     paused = conn.execute("SELECT paused FROM connect_devices WHERE id=?", (device_id,)).fetchone()[0]
@@ -439,7 +490,7 @@ class Pilot:
                 if browser and policy.seconds > MAX_SESSION_SECONDS and payload.get("extended_consent") is not True:
                     raise PermissionError("Explicit consent for the longer browser session is required.")
                 if state is not None:
-                    if state.nonce != nonce or state.policy != policy or accepting:
+                    if state.nonce != nonce or state.policy != policy or accepting or state.backend != backend:
                         raise Conflict("This slot is connected in another session.")
                 else:
                     remaining = row["enrolled_until"] - time.time()
@@ -447,7 +498,8 @@ class Pilot:
                         raise EnrollmentDenied("Device approval ends before this session would finish. Choose a shorter duration.",
                                                "session_exceeds_approval")
                     registration = self._contact(node, "register", {
-                        "pid": secrets.randbelow(2**32 - 1) + 1, "device": "cpu", "task": WORKLOAD,
+                        "pid": secrets.randbelow(2**32 - 1) + 1,
+                        "device": "cuda" if backend == "torch_cuda" else "cpu", "task": self.config.task,
                         "schema_version": SCHEMA,
                     })
                     if accepting:
@@ -457,11 +509,12 @@ class Pilot:
                             self.monitoring.event(conn, device_id, "Participant approved policy increase")
                         session_id = self.monitoring.start(conn, device_id, policy.seconds, policy.duty, row["policy_version"])
                     state = Participation(nonce, now + policy.seconds, now, policy, registration,
-                                          device_id, audience, now, session_id)
+                                          device_id, audience, now, session_id, backend=backend)
                     self.active[node] = state
                 self._heartbeat(device_id, telemetry)
                 return {**state.registration, "identity": self.config.identity, "policy_version": row["policy_version"],
-                        "session_remaining": max(0, state.deadline - time.monotonic())}
+                        "session_remaining": max(0, state.deadline - time.monotonic()),
+                        **({"decoder": self.decoder.descriptor} if self.decoder else {})}
             if operation == "stop":
                 if payload not in ({}, {"paused": True}, {"expired": True}, {"connection_lost": True}):
                     raise ValueError("Invalid disconnect message.")
@@ -499,22 +552,90 @@ class Pilot:
                     return {"job": None, "finished": False}
                 state.next_claim = now + 0.25 * 100 / state.policy.duty
             try:
-                result = self._contact(node, operation, {} if telemetry else payload,
+                if operation in TENSOR_OPERATIONS:
+                    if not self.decoder:
+                        raise ValueError("This run does not support tensor messages.")
+                    result = self._tensor(node, state, operation, payload, chunk)
+                    if isinstance(result, bytes):
+                        return result
+                elif self.decoder and operation in {"model", "submit"}:
+                    raise ValueError("Use the registered tensor protocol.")
+                else:
+                    result = self._contact(node, operation, {} if telemetry else payload,
                                        claim_slots=self._slots(node) if operation == "claim" else None,
                                        connect_device=device_id)
             except (Conflict, ValueError, TypeError):
-                if operation == "submit":
+                if operation in {"submit", FINISH}:
                     with self.authority.session(write=True) as conn:
                         conn.execute("UPDATE connect_devices SET rejected=rejected+1 WHERE id=?", (device_id,))
                 raise
             if result.get("duplicate"):
                 with self.authority.session(write=True) as conn:
                     conn.execute("UPDATE connect_devices SET duplicate=duplicate+1 WHERE id=?", (device_id,))
+            if self.decoder and operation == "claim" and result["job"]:
+                if state.upload:
+                    state.upload.close()
+                    state.upload = None
+                state.model = None
+                result["job"] = self.decoder.assignment(result["job"])
             if operation == "status" and row["mode"] == "browser":
                 result.update(self.browser_progress(device_id), session_remaining=max(0, state.deadline - time.monotonic()),
                               policy={field: row[field] for field in
                                       ("duty", "seconds", "policy_version", "offered_policy", "enrolled_until")})
             return result
+
+    def _tensor(self, node: str, state: Participation, operation: str, payload: dict,
+                chunk: bytes | None) -> dict | bytes:
+        job = reference(payload)
+
+        def contact(action: str, body: dict, **kwargs) -> dict:
+            return self._contact(node, action, body, connect_device=state.device_id, **kwargs)
+
+        if operation == DESCRIBE and payload == job:
+            result = contact("tensor_model", job)
+            artifact = Artifact(**result["artifact"])
+            integer(artifact.size_bytes, 1, MAX_ARTIFACT)
+            state.model = Download(result["path"], artifact, job)
+            return asdict(artifact)
+        if operation == DOWNLOAD and set(payload) == {*job, "offset"}:
+            contact("tensor_access", job)
+            if state.model is None or state.model.job != job:
+                raise Conflict("Describe the assigned checkpoint before fetching its weights.")
+            return state.model.read(payload["offset"])
+        if operation in {BEGIN, FINISH}:
+            submission = {key: value for key, value in payload.items() if key != "timing"}
+            metrics = None
+            if operation == FINISH:
+                timing = payload.get("timing", {})
+                if not isinstance(timing, dict) or set(timing) - {"transfer_ms", "serialize_ms"}:
+                    raise ValueError("Unexpected worker timing fields.")
+                metrics = {key: scalar(value, limit=60_000) for key, value in timing.items()}
+                if any(value < 0 for value in metrics.values()):
+                    raise ValueError("Worker timing cannot be negative.")
+                metrics.update(backend=state.backend, version=job["version"])
+            elif submission != payload:
+                raise ValueError("Upload timing belongs to the finished transfer.")
+            result = contact("tensor_submit", submission)
+            if result.get("duplicate"):
+                return result
+            if operation == BEGIN:
+                if state.upload:
+                    state.upload.close()
+                state.upload = Upload(submission, self.authority.root)
+                return {"offset": 0}
+            if state.upload is None or state.upload.submit != submission:
+                raise Conflict("Begin the assigned gradient upload before publishing.")
+            try:
+                return contact("tensor_submit", submission, staged=state.upload.complete(), connect_metrics=metrics)
+            finally:
+                state.upload.close()
+                state.upload = None
+        if operation == UPLOAD and chunk is not None and set(payload) == {*job, "offset", "sha256"}:
+            contact("tensor_access", job)
+            if state.upload is None or reference(state.upload.submit) != job:
+                raise Conflict("Gradient staging belongs to a different assignment.")
+            return {"offset": state.upload.append(payload, chunk)}
+        raise ValueError("Invalid tensor operation")
 
 
 class WorkerServer(ThreadingHTTPServer):
@@ -558,9 +679,9 @@ class WorkerServer(ThreadingHTTPServer):
     def service_actions(self) -> None:
         try:
             self.pilot.tick()
-        except ResourcePause:
+        except (ResourcePause, ResourceBudgetExceeded):
             self.pilot.health = "Coordinator is waiting for available memory."
-        except (Conflict, OSError, sqlite3.Error):
+        except (Conflict, OSError, ValueError, sqlite3.Error):
             self.pilot.health = "Persistent coordinator is unavailable."
         else:
             self.pilot.health = "Ready"
@@ -607,12 +728,7 @@ class WorkerHandler(BaseHTTPRequestHandler):
         raise PermissionError("This device is outside the approved onboarding route.")
 
     def _body(self) -> tuple[dict, int]:
-        size = self.headers.get_all("Content-Length", [])
-        if (self.headers.get_all("Content-Type", []) != ["application/json"]
-                or self.headers.get("Transfer-Encoding") or len(size) != 1
-                or not size[0].isascii() or not size[0].isdigit() or not 0 < int(size[0]) <= MAX_MESSAGE):
-            raise ValueError("Expected bounded JSON.")
-        raw = self.rfile.read(int(size[0]))
+        raw = read_bounded(self.headers, self.rfile, MAX_MESSAGE, "application/json")
         return decode(raw), len(raw)
 
     def _run(self, writing: bool) -> None:
@@ -633,12 +749,18 @@ class WorkerHandler(BaseHTTPRequestHandler):
             expires = getattr(gateway, "expires", None)
             gateway_remaining = max(0, expires - time.monotonic()) if expires is not None else None
             if not writing and route == "info":
-                return self._send(200, canonical({"inviter": pilot.inviter, "protocol": VERSION, "workload": WORKLOAD,
+                return self._send(200, canonical({"inviter": pilot.inviter, "protocol": VERSION, "workload": pilot.config.task,
                                                   "monitoring_version": 1,
                                                   "gateway_remaining": gateway_remaining}))
             if not writing or self.headers.get_all("Origin", []) != [origin]:
                 raise PermissionError("Request origin is outside Connect.")
-            body, size = self._body()
+            chunk = None
+            if route == "worker/" + UPLOAD:
+                frame = read_bounded(self.headers, self.rfile, MAX_MESSAGE, MIME)
+                body, chunk = unpack(frame)
+                size = len(frame)
+            else:
+                body, size = self._body()
             auth = self.headers.get_all("Authorization", [])
             token = auth[0].removeprefix("Bearer ") if len(auth) == 1 and auth[0].startswith("Bearer ") else ""
             if route == "native":
@@ -646,13 +768,13 @@ class WorkerHandler(BaseHTTPRequestHandler):
                 if row["status"] != "approved" or row["mode"] != "native" or pilot.package is None:
                     raise PermissionError("An approved native invitation and worker package are required.")
                 return self._send(200, pilot.package.bytes, "application/octet-stream")
-            result = self._dispatch(route, body, token, audience)
+            result = self._dispatch(route, body, token, audience, chunk)
             if route in {"device", "worker/start", "worker/status"}:
                 result["gateway_remaining"] = gateway_remaining
-            raw = canonical(result)
+            raw = result if isinstance(result, bytes) else canonical(result)
             if route.startswith("worker/"):
                 pilot.record_traffic(token, audience, size, len(raw))
-            self._send(200, raw)
+            self._send(200, raw, MIME if isinstance(result, bytes) else "application/json")
         except (ConnectionError, TimeoutError):
             pass
         except KeyError:
@@ -672,7 +794,7 @@ class WorkerHandler(BaseHTTPRequestHandler):
         except (sqlite3.Error, OSError, RuntimeError):
             self._send(503, canonical({"error": "The pilot coordinator is temporarily unavailable."}))
 
-    def _dispatch(self, route: str, data: dict, token: str, audience: str) -> dict:
+    def _dispatch(self, route: str, data: dict, token: str, audience: str, chunk: bytes | None = None) -> dict | bytes:
         pilot = self.server.pilot
         invites = pilot.invites
         with pilot.lock:
@@ -683,18 +805,19 @@ class WorkerHandler(BaseHTTPRequestHandler):
                 if needs_consent and (data.get("consent") is not True or data.get("name") is None):
                     raise PermissionError("Device registration consent is required.")
                 return invites.redeem(data["invitation"], data["device"], audience, data.get("name"))
-            if route == "activate" and set(data) == {"code", "worker"}:
+            if route == "activate" and (not pilot.decoder or audience == "local") and set(data) == {"code", "worker"}:
                 row = invites.activate(data["code"], data["worker"], audience)
                 pilot._release(row["node"])
                 return row
             if route == "device" and not data:
                 row = invites.device(token, audience)
                 progress = pilot.browser_progress(row["id"]) if row["status"] == "approved" and row["mode"] == "browser" else None
-                return {**row, "progress": progress,
+                return {**row, "progress": progress, "local_decoder_worker": bool(pilot.decoder and audience == "local"
+                                                                               and row["mode"] == "native"),
                         "native_package": {"bytes": len(pilot.package.bytes), "sha256": pilot.package.digest}
                         if pilot.package else None}
-            if route == "pair" and not data and pilot.package:
+            if route == "pair" and not data and (pilot.package or (pilot.decoder and audience == "local")):
                 return {"code": invites.pair(token, audience)}
             if route.startswith("worker/"):
-                return pilot.worker(route.removeprefix("worker/"), token, audience, data)
+                return pilot.worker(route.removeprefix("worker/"), token, audience, data, chunk)
             raise KeyError

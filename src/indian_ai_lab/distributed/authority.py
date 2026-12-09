@@ -379,7 +379,8 @@ class Authority:
 
     def contact(self, fence: Fence, node: str, token: str, action: str, payload: dict[str, Any],
                 *, staged: Path | None = None, peer: str | None = None, remote: bool = False,
-                claim_slots: tuple[int, ...] | None = None, connect_device: str | None = None) -> dict[str, Any]:
+                claim_slots: tuple[int, ...] | None = None, connect_device: str | None = None,
+                connect_metrics: dict | None = None) -> dict[str, Any]:
         with self.session(write=True) as conn:
             _auth(conn, node, token, "worker")
             run = _fence(conn, fence)
@@ -389,15 +390,16 @@ class Authority:
                 raise PermissionError("Worker is not enrolled from this peer")
             config = self._config(run)
             if action == "register":
-                if set(payload) != {"pid", "device", "task", "schema_version"} or payload["device"] != "cpu":
+                devices = {"cpu", "cuda"} if remote and config.task == DECODER_TASK else {"cpu"}
+                if set(payload) != {"pid", "device", "task", "schema_version"} or payload["device"] not in devices:
                     raise ValueError("Worker capabilities are incompatible")
                 integer(payload["schema_version"], SCHEMA, SCHEMA)
                 pid = integer(payload["pid"], 1, 2**32 - 1)
                 if payload["task"] != config.task:
                     raise ValueError("Worker does not support the registered workload")
-                conn.execute("INSERT OR REPLACE INTO workers VALUES (?, ?, 'cpu', ?, ?, ?, 1, ?)",
-                             (node, pid, config.task, SCHEMA, time.time(), run["epoch"]))
-                _event(conn, "worker_registered", worker=node, pid=pid, device="cpu", epoch=fence.epoch)
+                conn.execute("INSERT OR REPLACE INTO workers VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
+                             (node, pid, payload["device"], config.task, SCHEMA, time.time(), run["epoch"]))
+                _event(conn, "worker_registered", worker=node, pid=pid, device=payload["device"], epoch=fence.epoch)
                 result = {"identity": config.identity} if config.task == DECODER_TASK else {"config": config.settings}
                 return {"epoch": fence.epoch, **result}
             worker = conn.execute("SELECT * FROM workers WHERE node = ?", (node,)).fetchone()
@@ -419,13 +421,13 @@ class Authority:
                     conn.execute("INSERT INTO connect_jobs VALUES (?,?,?,?,?,?)",
                                  (job["round"], job["epoch"], job["slot"], job["attempt"], connect_device, time.time()))
                 return result
-            if action in {"model", "submit", "tensor_model", "tensor_submit"}:
+            if action in {"model", "submit", "tensor_model", "tensor_submit", "tensor_access"}:
                 if connect_device and not conn.execute("""SELECT 1 FROM connect_jobs
                     WHERE round=? AND epoch=? AND slot=? AND attempt=? AND device=?""",
                     (*(payload.get(key) for key in ("round", "epoch", "slot", "attempt")), connect_device),
                 ).fetchone():
                     raise Conflict("Assignment belongs to a different enrollment or epoch")
-                return self._work(conn, run, config, node, action, payload, staged)
+                return self._work(conn, run, config, node, action, payload, staged, connect_metrics)
             raise ValueError("Unsupported protocol operation")
 
     def _claim(
@@ -437,8 +439,9 @@ class Authority:
             return {"job": None, "finished": step > config.rounds}
         now = time.time()
         candidates = (WORKERS.index(node),) if slots is None else slots
-        if slots is not None and (config.task != "linear_fp64" or not private or any(slot not in (0, 1) for slot in slots)):
-            raise ValueError("Flexible slots require the private Connect FP64 workload")
+        if slots is not None and (config.task not in {"linear_fp64", DECODER_TASK} or not private
+                                  or any(slot not in (0, 1) for slot in slots)):
+            raise ValueError("Flexible slots require a supported Connect workload")
         jobs = {job["slot"]: job for job in conn.execute("SELECT * FROM jobs WHERE round=? AND epoch=?",
                                                        (step, run["epoch"]))}
         available = [slot for slot in candidates if slot not in jobs or
@@ -457,7 +460,9 @@ class Authority:
                                    (step, run["epoch"])).fetchone()[0] or time.time_ns() + 50_000_000
         if job is not None:
             _event(conn, "lease_reissued", worker=node, round=step, attempt=attempt)
-        lease_seconds = 15 if private else {DECODER_TASK: 50.0, "torch_mlp_fp32": 12.0}.get(config.task, 0.8)
+        lease_seconds = 50 if config.task == DECODER_TASK else 15 if private else {
+            "torch_mlp_fp32": 12.0,
+        }.get(config.task, 0.8)
         conn.execute("INSERT OR REPLACE INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)",
                      (step, run["epoch"], slot, node, attempt, now + lease_seconds, start_after))
         start, count = config.ranges(step)[slot]
@@ -470,7 +475,7 @@ class Authority:
 
     def _work(
         self, conn: sqlite3.Connection, run: sqlite3.Row, config: RunConfig | DecoderRun, node: str,
-        action: str, payload: dict[str, Any], staged: Path | None,
+        action: str, payload: dict[str, Any], staged: Path | None, connect_metrics: dict | None,
     ) -> dict[str, Any]:
         job_fields = {"round", "epoch", "version", "slot", "attempt"}
         update_fields = {"names", "count", "gradient_sum", "loss_sum", "start_ns", "end_ns"}
@@ -504,6 +509,8 @@ class Authority:
             raise Conflict("Job expired or model version is no longer active")
         if binary and (payload["checkpoint_sha256"] != run["checksum"] or payload["identity"] != config.identity):
             raise Conflict("Decoder identity or checkpoint version differs from the assignment")
+        if action == "tensor_access":
+            return {}
         if action == "model":
             raw, _ = self._current(run)
             return {"checkpoint": raw.decode("utf-8")}
@@ -538,6 +545,8 @@ class Authority:
             if artifact != payload["artifact"]:
                 raise ValueError("Staged gradient receipt mismatch")
             data = {"artifact": artifact, "count": count, "loss_sum": loss, "start_ns": start_ns, "end_ns": end_ns}
+            if connect_metrics is not None:
+                data["connect"] = connect_metrics
         else:
             _, count = config.ranges(step)[slot]
             item = Contribution.parse(payload, config, count)
@@ -564,9 +573,12 @@ class Authority:
             if config.task == DECODER_TASK:
                 from indian_ai_lab.distributed.decoder_run import commit_step
 
+                started = time.perf_counter()
                 aggregate, loss, count, checksum, size = commit_step(
                     self.root, fence.host, fence.epoch, config, previous, step, [json.loads(job["result"]) for job in jobs],
                 )
+                if connect_tracking:
+                    aggregate["coordinator_ms"] = (time.perf_counter() - started) * 1000
             else:
                 contributions = []
                 for slot, job in enumerate(jobs):
