@@ -114,7 +114,7 @@ def run_session(transport: HTTPSWorker, compute: TorchDecoder, policy: Policy, r
     try:
         while time.monotonic() < deadline:
             reply = call("claim", {})
-            if reply["finished"]:
+            if reply.get("finished"):
                 return
             if not (job := reply["job"]):
                 time.sleep(0.25)
