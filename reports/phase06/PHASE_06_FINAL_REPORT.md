@@ -34,7 +34,7 @@ Chrome used a real Intel WebGPU adapter for the debug model's QKV projection. Fo
 
 ## Physical acceptance
 
-The first fixed-slot debug pilot reached public HTTPS readiness with scheduling paused. Both invitations expired before redemption. A read-only audit found zero enrolled devices, accepted updates, committed rounds and valid tokens. The pilot shut down. Physical acceptance requires two consenting laptops and five jointly committed debug Transformer rounds. [Physical attempt evidence](physical_acceptance.json)
+Both fixed-slot debug pilots reached public HTTPS readiness with scheduling paused. All invitations expired before redemption. Read-only audits found zero enrolled devices, accepted updates, committed rounds and valid tokens across the two ledgers. Both pilots shut down. Physical acceptance requires two consenting laptops and five jointly committed debug Transformer rounds. [Physical attempt evidence](physical_acceptance.json)
 
 ## Studio and founder launch
 
@@ -46,4 +46,4 @@ The White Emerald interface shows the configured shared workload, committed vali
 
 Pause scheduling, start Internet Pilot and invite Worker A through **This computer** and Worker B through **Approved HTTPS gateway**. Approve both enrollments and resume once both consented sessions are connected. Keep both participant tabs visible. The pilot window is 20 minutes. [Full launch and verification procedure](../../documentation/PHASE_06_DISTRIBUTED_TRANSFORMER.md)
 
-All 175 Windows regression tests passed. Ruff and pip check passed. The private CPU CI completed against implementation commit `7a07c7c`, and the remote branch SHA matched. The local review ZIP contains the relevant source, tests, sanitized results, screenshots and a verified SHA-256 manifest. [Acceptance summary](phase06_summary.json) · [Private CPU CI](https://github.com/PAIN09x/RUDRA/actions/runs/48245690455)
+All 175 Windows regression tests passed. Ruff and pip check passed. Private CPU CI passed at `8d0124b`, and the remote branch SHA matched. The local review ZIP contains the relevant source, tests, sanitized results, screenshots and a verified SHA-256 manifest. [Acceptance summary](phase06_summary.json) · [Private CPU CI](https://github.com/PAIN09x/RUDRA/actions/runs/48246763621)

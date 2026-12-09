@@ -12,6 +12,7 @@
 - **Phase 05.4 Authorization:** `AUTHORIZED` by the founder on 2026-12-09. The founder approved the official application-local Cloudflare executable and temporary public participant tunnel for the FP64 fixture.
 - **Phase 06 Authorization:** `AUTHORIZED` by the founder on 2026-12-09 for scratch distributed Transformer training and a bounded debug pilot after local correctness and transport verification. The original 705K pooled FP32 gate remains failed.
 - **Phase 06 implementation:** Connect, Gateway, Studio and browser workers support the scratch 22,624-parameter debug Transformer. The local Chrome run committed 266 valid tokens over five rounds and verified exact checkpoint replay. Installed PyTorch CPU and CUDA each committed three local Connect rounds. See the [Phase 06 review](reports/phase06/PHASE_06_FINAL_REPORT.md).
+- **Phase 06 physical acceptance:** `BLOCKED`. Two bounded HTTPS debug pilots reached readiness. Both pairs of invitations expired before enrollment. Read-only ledger audits recorded zero physical Transformer contributions. Source and local verification are ready for founder review.
 - **Phase 07+ Authorization:** `NOT AUTHORIZED`
 
 ## Historical Phase 01 baseline

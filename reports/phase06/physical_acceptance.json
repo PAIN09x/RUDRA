@@ -15,6 +15,19 @@
       "committed_updates": 0,
       "valid_tokens": 0,
       "reason": "Both invitations expired before redemption and the pilot was shut down."
+    },
+    {
+      "run": "phase06_physical_debug_002",
+      "scheduled_slots": "fixed",
+      "planned_rounds": 5,
+      "public_https_ready": true,
+      "scheduling_resumed": false,
+      "enrolled_devices": 0,
+      "accepted_updates": 0,
+      "committed_rounds": 0,
+      "committed_updates": 0,
+      "valid_tokens": 0,
+      "reason": "Fresh invitations expired before redemption and the pilot was shut down."
     }
   ],
   "physical_criteria": {

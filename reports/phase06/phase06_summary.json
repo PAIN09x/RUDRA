@@ -84,7 +84,7 @@
     },
     "P01": {
       "status": "BLOCKED",
-      "evidence": "The physically separate participants must both enroll and consent for the WAN debug pilot."
+      "evidence": "Both WAN pilots reached public HTTPS readiness. Both pairs of invitations expired before enrollment. Scheduling remained paused."
     },
     "P02": {
       "status": "BLOCKED",
@@ -92,7 +92,7 @@
     },
     "P03": {
       "status": "BLOCKED",
-      "evidence": "Requires the five matching physical-laptop contribution records from the debug WAN ledger."
+      "evidence": "Both WAN ledgers had zero enrolled devices, accepted updates, committed rounds and valid tokens."
     },
     "W01": {
       "status": "PASS",
@@ -149,7 +149,8 @@
   },
   "ci": {
     "visibility": "private",
-    "url": "https://github.com/PAIN09x/RUDRA/actions/runs/48245690455",
+    "commit": "8d0124b726c30eb3a7c10cfa1efe0875da8b7926",
+    "url": "https://github.com/PAIN09x/RUDRA/actions/runs/48246763621",
     "conclusion": "success"
   }
 }
