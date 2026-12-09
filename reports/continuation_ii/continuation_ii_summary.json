@@ -1,0 +1,224 @@
+{
+  "base": "a01dd19",
+  "branch": "feature/rudra-advanced-development",
+  "foundation": {
+    "fixed_probe_count": 28,
+    "split_metrics": {
+      "test": {
+        "loss": 6.1713902733542705,
+        "perplexity": 478.8513778385759,
+        "valid_tokens": 176
+      },
+      "train": {
+        "loss": 6.127851682573152,
+        "perplexity": 458.4502054210579,
+        "valid_tokens": 2506
+      },
+      "validation": {
+        "loss": 6.131832217382005,
+        "perplexity": 460.2787192389651,
+        "valid_tokens": 121
+      }
+    },
+    "test_minus_train_loss": 0.0435385907811181
+  },
+  "gate_counts": {
+    "BLOCKED": 8,
+    "FAIL": 1,
+    "PARTIAL": 13,
+    "PASS": 19,
+    "SKIPPED": 1
+  },
+  "gates": {
+    "C01": "PASS",
+    "C02": "PASS",
+    "C03": "PARTIAL",
+    "C04": "PASS",
+    "C05": "PASS",
+    "C06": "PARTIAL",
+    "E01": "PASS",
+    "E02": "PASS",
+    "E03": "PASS",
+    "E04": "PASS",
+    "E05": "BLOCKED",
+    "F01": "PARTIAL",
+    "F02": "PASS",
+    "F03": "PARTIAL",
+    "F04": "PASS",
+    "F05": "PARTIAL",
+    "H01": "PARTIAL",
+    "H02": "PASS",
+    "H03": "PASS",
+    "H04": "PARTIAL",
+    "H05": "BLOCKED",
+    "M01": "PASS",
+    "M02": "PASS",
+    "M03": "FAIL",
+    "M04": "PASS",
+    "M05": "PASS",
+    "O01": "PARTIAL",
+    "O02": "PARTIAL",
+    "O03": "PARTIAL",
+    "O04": "SKIPPED",
+    "O05": "PARTIAL",
+    "P01": "BLOCKED",
+    "P02": "BLOCKED",
+    "P03": "BLOCKED",
+    "P04": "BLOCKED",
+    "P05": "BLOCKED",
+    "P06": "BLOCKED",
+    "S01": "PASS",
+    "S02": "PARTIAL",
+    "S03": "PASS",
+    "S04": "PASS",
+    "S05": "PARTIAL"
+  },
+  "loopback_browser_pair": [
+    {
+      "app_bytes": 1940854,
+      "concurrency": 1,
+      "digest": {
+        "final": {
+          "model.safetensors": "7ae96476f4d1b5f84c244720a0d93d68bf8322c44b40a093b98e95eeccb2980b",
+          "optimizer.safetensors": "08ebc8873bc76b335c8849291911e5982ce8c66a24013013c6907925f814911e",
+          "state.json": "112da323952833cd0f1da570ca265e6ebc7b2fd6541c573d86d8224a88a6a1bd"
+        },
+        "initial": {
+          "model.safetensors": "d3fc56a29aa3cd1bdf5dd0a2e8e08f7d647c65863abe4063d544171561a957fd",
+          "optimizer.safetensors": "9bbcbf73561f6bc5d0a17ea6a2081feed2d1304e87602d8c502d9a5c4bd85576",
+          "state.json": "7467bbf1de3d7e078c3a8595b7c3cc205d1c74667e039b2422f11d9fde8eadd2"
+        }
+      },
+      "elapsed_ms": 9247.6727,
+      "ram_at_resume_bytes": 814882816,
+      "valid_tokens": 266
+    },
+    {
+      "app_bytes": 1940865,
+      "concurrency": 2,
+      "digest": {
+        "final": {
+          "model.safetensors": "7ae96476f4d1b5f84c244720a0d93d68bf8322c44b40a093b98e95eeccb2980b",
+          "optimizer.safetensors": "08ebc8873bc76b335c8849291911e5982ce8c66a24013013c6907925f814911e",
+          "state.json": "112da323952833cd0f1da570ca265e6ebc7b2fd6541c573d86d8224a88a6a1bd"
+        },
+        "initial": {
+          "model.safetensors": "d3fc56a29aa3cd1bdf5dd0a2e8e08f7d647c65863abe4063d544171561a957fd",
+          "optimizer.safetensors": "9bbcbf73561f6bc5d0a17ea6a2081feed2d1304e87602d8c502d9a5c4bd85576",
+          "state.json": "7467bbf1de3d7e078c3a8595b7c3cc205d1c74667e039b2422f11d9fde8eadd2"
+        }
+      },
+      "elapsed_ms": 8715.636499999997,
+      "ram_at_resume_bytes": 839004160,
+      "valid_tokens": 266
+    }
+  ],
+  "native_kit": {
+    "bytes": 2201,
+    "cpu_preflight": "PASS",
+    "cuda_preflight": "PASS",
+    "local_cpu_verified_targets": 159,
+    "sha256": "1942214cde2d8998960df428f6aac593b6679d4209a02a3cf7e2a6499251939c"
+  },
+  "new_passes": [
+    "M02",
+    "M04",
+    "M05",
+    "E04",
+    "S01"
+  ],
+  "numerical": {
+    "contract": "decoder_fp32_single_window_v1",
+    "cpu_workers": [
+      {
+        "application_bytes": 39550917,
+        "elapsed_seconds": 23.539156700018793,
+        "parameters": 705408,
+        "resumed_accepted_rounds": [
+          2
+        ],
+        "seed": 101,
+        "valid_targets": 172
+      },
+      {
+        "application_bytes": 39673943,
+        "elapsed_seconds": 84.54961729998467,
+        "parameters": 705408,
+        "resumed_accepted_rounds": [
+          2
+        ],
+        "seed": 202,
+        "valid_targets": 172
+      },
+      {
+        "application_bytes": 39550707,
+        "elapsed_seconds": 14.975205099995947,
+        "parameters": 705408,
+        "resumed_accepted_rounds": [
+          2
+        ],
+        "seed": 303,
+        "valid_targets": 172
+      }
+    ],
+    "cuda_705k": "RAM_GUARD_BLOCKED",
+    "original_gate": "FAIL"
+  },
+  "qa": {
+    "cpu_ci_deselected": 4,
+    "cpu_ci_passed": 178,
+    "cpu_ci_url": "https://github.com/PAIN09x/RUDRA/actions/runs/48305789750",
+    "initial_windows_passed": 181,
+    "isolated_cuda_retry": "RAM_GUARD",
+    "later_windows_failed": 1,
+    "later_windows_passed": 180,
+    "pip_check": "PASS",
+    "ruff": "PASS",
+    "studio_isolated": "PASS",
+    "windows_cpu_only": {
+      "deselected": 4,
+      "passed": 178
+    }
+  },
+  "schema_version": 1,
+  "simulated_wan": {
+    "binary_requests": 82,
+    "jitter_ms": 20,
+    "per_request_mbps": 10,
+    "resumed_after_interruption": true,
+    "rtt_ms": 100,
+    "single_download_interruption": true
+  },
+  "status": "PARTIAL",
+  "verified_source_commit": "b5bfff23b0ac21238de425a3ef0163aadcfe4f52",
+  "webgpu_attention": {
+    "aborted": true,
+    "allocatedBytes": 51360,
+    "backend": "intel",
+    "chrome": "158.0.8127.108",
+    "dispatchMs": 12.800000011920929,
+    "fallback": false,
+    "forward": {
+      "absolute": 2.384185791015625e-07,
+      "scaleRatio": 0.048218361041596616
+    },
+    "gpuMs": 8.84736,
+    "keyGradient": {
+      "absolute": 4.172325134277344e-07,
+      "scaleRatio": 0.06646426179279707
+    },
+    "operation": "attention",
+    "pass": true,
+    "queryGradient": {
+      "absolute": 4.76837158203125e-07,
+      "scaleRatio": 0.04619328466048114
+    },
+    "readbackMs": 43.5,
+    "totalMs": 1228.9000000059605,
+    "uploadMs": 36.89999997615814,
+    "valueGradient": {
+      "absolute": 4.76837158203125e-07,
+      "scaleRatio": 0.07473352083567941
+    }
+  }
+}
