@@ -1,0 +1,99 @@
+{
+  "run": "physical_two_pc_joint_qa",
+  "workload": "linear_fp64",
+  "epoch": 1,
+  "physical_participation": {
+    "source": "founder confirmation specific to this run",
+    "separate_laptops": true,
+    "different_internet_connections": true
+  },
+  "ledger": {
+    "scheduler_version": 1,
+    "fixed_slots": true,
+    "distinct_browser_enrollments": 2,
+    "workers": [
+      {
+        "role": "Founder laptop",
+        "worker": "worker_a",
+        "batch_slot_zero_based": 0,
+        "route": "local",
+        "browser_enrollment": true,
+        "alias_matches_founder_identification": true,
+        "committed_updates": 5,
+        "committed_samples": 47104
+      },
+      {
+        "role": "Remote laptop",
+        "worker": "worker_b",
+        "batch_slot_zero_based": 1,
+        "route": "peer",
+        "browser_enrollment": true,
+        "alias_matches_founder_identification": true,
+        "committed_updates": 5,
+        "committed_samples": 29697
+      }
+    ],
+    "committed_rounds": 5,
+    "committed_updates": 10,
+    "committed_samples": 76801,
+    "round_limit": 5,
+    "jointly_committed_rounds": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "pending_accepted_updates": 0,
+    "samples_by_round": [
+      {
+        "round": 1,
+        "worker_a": 8192,
+        "worker_b": 8192
+      },
+      {
+        "round": 2,
+        "worker_a": 12288,
+        "worker_b": 6144
+      },
+      {
+        "round": 3,
+        "worker_a": 6144,
+        "worker_b": 1025
+      },
+      {
+        "round": 4,
+        "worker_a": 8192,
+        "worker_b": 8192
+      },
+      {
+        "round": 5,
+        "worker_a": 12288,
+        "worker_b": 6144
+      }
+    ]
+  },
+  "reference": {
+    "round": 5,
+    "checkpoint_sha256": "6e15b0239d1158b696e9f7b2000952f7836b143a7d8acb3155aa091e7a361124",
+    "verified_primary_replica_pairs": 5,
+    "primary_replica_byte_match": true,
+    "individual_gradient_max_abs_diff": 0.0,
+    "individual_loss_max_abs_diff": 0.0,
+    "aggregate_gradient_max_abs_diff": 2.7755575615628914e-17,
+    "final_parameter_max_abs_diff": 0.0,
+    "training_state_exact": true
+  },
+  "inspection": {
+    "sqlite": "read-only with query_only",
+    "joint_and_earlier_run_ledger_wal_endpoint_and_checkpoint_hashes_unchanged": true,
+    "earlier_run_committed_round": 36,
+    "earlier_run_pending_accepted_samples": 8192
+  },
+  "phase_05_4_physical_acceptance": {
+    "NET05": "PASS",
+    "NET06": "PASS",
+    "NET09": "PASS",
+    "status": "CLOSED"
+  }
+}
