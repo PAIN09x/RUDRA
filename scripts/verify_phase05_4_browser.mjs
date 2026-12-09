@@ -104,9 +104,13 @@ try {
   await admin.locator("#studio-heading").waitFor();
   evidenceSession = await admin.evaluate(async () => (await (await fetch("/api/session")).json()).csrf);
 
-  await choose("Connect");
+  const startPilot = admin.getByRole("button", {name: "Start Internet Pilot", exact: true});
+  await startPilot.waitFor();
   if (internet) {
-    await admin.getByRole("button", {name: "Start Internet Pilot"}).click();
+    await startPilot.click();
+  }
+  await admin.getByRole("button", {name: "Open Connect", exact: true}).click();
+  if (internet) {
     const route = await until(async function publicReadiness() {
       const current = (await snapshot()).internet_pilot;
       if (current.state === "failed") throw new Error(current.message);

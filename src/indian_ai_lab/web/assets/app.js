@@ -385,6 +385,20 @@ async function telemetryPanel(content, selected) {
     const activeWorkers = online.filter((row) => row.connection_state === "Computing");
     const pilot = node("section", "", "studio-section");
     pilot.append(node("h2", "Shared training · FP64 linear regression"));
+    if (shared.internet_pilot) {
+      const controls = $("studio-actions");
+      controls.hidden = false;
+      internetButton(controls, shared.internet_pilot, (enabled) => studioAction(async () => {
+        const result = await api("/api/connect/internet", {enabled});
+        status("studio-status", result.message);
+        await telemetryPanel(content, selected);
+      }));
+      updateButton(controls, "connect", "Open Connect", () => {
+        tab = "Connect";
+        status("studio-status", "");
+        return studioAction(renderStudio);
+      });
+    }
     if (shared.enabled) {
       const runStatus = shared.round >= shared.rounds ? "Complete" : shared.health;
       cardGrid(pilot, card("Training run", shared.run, `${shared.parameters} parameters · ${runStatus}`),
@@ -704,9 +718,7 @@ async function connectPanel(content) {
       if (!snapshot.remote_ready && audience.value === "peer") audience.value = "local";
       const pilot = snapshot.internet_pilot;
       if (pilot) {
-        const toggle = pilot.state === "ready" || pilot.state === "starting";
-        updateButton(controls, "internet", toggle ? "Stop Internet Pilot" : "Start Internet Pilot",
-          () => change("internet", null, {enabled: !toggle}), pilot.state === "stopping");
+        internetButton(controls, pilot, (enabled) => change("internet", null, {enabled}));
       } else if (snapshot.gateway_enabled !== null) {
         updateButton(controls, "gateway", snapshot.gateway_enabled ? "Stop gateway link" : "Start gateway link",
           () => change("gateway", null, {enabled: !snapshot.gateway_enabled}));
@@ -754,6 +766,12 @@ function updateButton(group, key, label, handler, disabled = false) {
   button.textContent = label;
   button.onclick = handler;
   button.disabled = disabled;
+}
+
+function internetButton(group, pilot, change) {
+  const active = pilot.state === "ready" || pilot.state === "starting";
+  updateButton(group, "internet", active ? "Stop Internet Pilot" : "Start Internet Pilot",
+    () => change(!active), pilot.state === "stopping");
 }
 
 async function devicesPanel(content, root) {
@@ -885,6 +903,7 @@ async function renderStudio() {
   const selected = tab;
   const render = ++studioRender;
   $("studio-heading").textContent = selected === "Tokenizer" ? "Tokenizer Lab" : selected;
+  $("studio-actions").hidden = true;
   for (const button of $("studio-nav").querySelectorAll("button")) {
     if (button.dataset.tab === selected) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");

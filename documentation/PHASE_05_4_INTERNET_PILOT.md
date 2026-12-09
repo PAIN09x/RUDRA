@@ -8,7 +8,7 @@ From `C:\INDIAN_AI_LAB`, run:
 .\scripts\start_rudra_connect.ps1 -Run first_internet_pilot -BrowserOnly -Rounds 50 -InternetPilot
 ```
 
-The launcher opens loopback Studio. Sign in with the key printed in the local terminal, or use launcher approval when offered. The Internet Pilot switch enables Studio's controls. The founder starts the public route explicitly in **Connect**. The existing **ARJUN Chat** navigation opens local inference. The **Training** section runs local ARJUN separately from the shared FP64 pilot.
+The launcher opens loopback Studio. Sign in with the key printed in the local terminal, or use launcher approval when offered. The Internet Pilot switch enables Studio's controls. The founder starts the public route explicitly from **Overview** or **Connect**. The existing **ARJUN Chat** navigation opens local inference. The **Training** section runs local ARJUN separately from the shared FP64 pilot.
 
 If the application-local executable is missing, obtain founder approval for the download and run:
 
@@ -20,7 +20,7 @@ The installer fetches the pinned Windows x64 executable into the ignored `runs/c
 
 ## Invite and approve
 
-1. On **Connect**, select **Start Internet Pilot**. Wait for public HTTPS readiness.
+1. On **Overview**, select **Start Internet Pilot**, then open **Connect**. Wait for public HTTPS readiness there.
 2. Use **This computer** for the founder's browser invitation and choose **Worker A**. Use **Approved HTTPS gateway** and **Worker B** for Ayush. Give each invitation a device name. Select **Create invitation** and **Copy invitation link**. Send only the peer HTTPS link to Ayush through your chosen private channel.
 3. Each participant opens their link, enters a display name and selects **Request access**. Approve both requests on **Connect**. Each participant consents to compute and selects **Connect** with their tab visible. Pause the shared run before starting the founder worker if you want both devices present before the first assignment. Resume the shared run after both are connected.
 4. Use **Overview** for workload status, **Devices** for per-device receipts and aliases, and **Network** for actual application bytes and workstation telemetry. Device cards show the FP64 browser backend. Unreported hardware remains unavailable.
