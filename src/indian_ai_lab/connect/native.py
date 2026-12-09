@@ -46,7 +46,10 @@ class HTTPSWorker:
         self.tls.minimum_version = ssl.TLSVersion.TLSv1_2
 
     def call(self, operation: str, payload: dict) -> dict:
-        headers = {"Content-Type": "application/json", "Origin": self.origin}
+        return decode(self.request(operation, canonical(payload), "application/json"))
+
+    def request(self, operation: str, payload: bytes, mime: str) -> bytes:
+        headers = {"Content-Type": mime, "Origin": self.origin}
         if self.token:
             headers["Authorization"] = "Bearer " + self.token
         if self.url.scheme == "https":
@@ -54,11 +57,13 @@ class HTTPSWorker:
         else:
             connection = http.client.HTTPConnection(self.url.hostname, self.url.port, timeout=4)
         try:
-            connection.request("POST", f"/api/v{VERSION}/{operation}", body=canonical(payload), headers=headers)
+            connection.request("POST", f"/api/v{VERSION}/{operation}", body=payload, headers=headers)
             reply = connection.getresponse()
-            body = decode(reply.read(MAX_MESSAGE + 1))
+            body = reply.read(MAX_MESSAGE + 1)
+            if len(body) > MAX_MESSAGE:
+                raise ValueError("Connect response exceeds the request bound.")
             if reply.status != 200:
-                raise Rejected(str(body.get("error", "Coordinator request rejected."))[:200], reply.status)
+                raise Rejected(str(decode(body).get("error", "Coordinator request rejected."))[:200], reply.status)
             return body
         finally:
             connection.close()
