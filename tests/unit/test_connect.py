@@ -685,9 +685,19 @@ def test_tensor_worker_uses_the_existing_tls_gateway(tmp_path, connect_tls, monk
                         chunk = gradient[offset:offset + CHUNK]
                         frame = pack({"nonce": nonce, "payload": {**bound, "offset": offset, "sha256": sha256(chunk)}}, chunk)
                         if slot == offset == 0:
-                            with pytest.raises(Rejected) as denied:
-                                client.request("worker/tensor_put", frame, "application/json")
-                            assert denied.value.status == 400
+                            # The gateway rejects the media type from the headers.
+                            # A full body can race TLS shutdown before the client reads the rejection.
+                            connection = http.client.HTTPSConnection(
+                                "127.0.0.1", gateway.server_port, timeout=4, context=trust,
+                            )
+                            try:
+                                connection.request("POST", "/api/v1/worker/tensor_put", headers={
+                                    "Origin": origin, "Authorization": "Bearer " + token,
+                                    "Content-Type": "application/json", "Content-Length": str(len(frame)),
+                                })
+                                assert connection.getresponse().status == 400
+                            finally:
+                                connection.close()
                         receipt = client.request("worker/tensor_put", frame, MIME)
                         assert json.loads(receipt)["offset"] == offset + len(chunk)
                     ack = call("tensor_finish", submission)
