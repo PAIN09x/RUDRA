@@ -10,7 +10,7 @@ From `C:\INDIAN_AI_LAB`, run:
 
 The launcher opens loopback Studio. Sign in with the key printed in the local terminal, or use launcher approval when offered. The Internet Pilot switch enables Studio's controls. The founder starts the public route explicitly from **Overview** or **Connect**. The existing **ARJUN Chat** navigation opens local inference. The **Training** section runs local ARJUN separately from the shared FP64 pilot.
 
-If the application-local executable is missing, obtain founder approval for the download and run:
+If the application-local executable is missing, run the approved installer:
 
 ```powershell
 .\.venv\Scripts\python.exe -m indian_ai_lab.connect.internet --install
@@ -26,6 +26,18 @@ The installer fetches the pinned Windows x64 executable into the ignored `runs/c
 4. Use **Overview** for workload status, **Devices** for per-device receipts and aliases, and **Network** for actual application bytes and workstation telemetry. Device cards show the FP64 browser backend. Unreported hardware remains unavailable.
 5. Select **Stop Internet Pilot** after the test. The process also stops on normal Studio shutdown or when the pilot reaches its 20-minute window. The ledger and checkpoint remain available. Use the same run name and round limit to continue its committed state, and create fresh invitations after the route restarts.
 
+### Connection recovery
+
+Studio reports **Starting**, **Connector registered**, **DNS resolving**, **HTTPS verifying**, and **Ready**. A failed attempt shows **Failed** and offers **Retry Connection**. Windows DNS is retried with delays of 1, 2, 4, 8, and 8 seconds. When available, Cloudflare and Google public DNS help distinguish an unpublished hostname from a problem in the Windows resolver path. If Windows still cannot resolve an address that public DNS returns, Studio uses that address for its readiness probe with the issued HTTPS hostname, standard certificate validation, and the live coordinator response. A participant's own browser still needs a resolver that can reach the issued hostname. [Google Public DNS JSON API](https://developers.google.com/speed/public-dns/docs/doh/json)
+
+Studio can request up to three hostnames per start. It closes the failed connector before requesting a replacement. Remote invitations become available after the public page and coordinator both pass verified HTTPS. Shared training continues under the existing run and checkpoint throughout recovery. When the hostname changes, open **Devices**, choose the previous participant, and select **Re-invite on current route** after readiness. Send the replacement link privately within five minutes. The participant requests access again and the founder approves it. The device keeps its identity and contribution history, and the old link and credentials are retired.
+
+### Participant sessions
+
+The founder sets an invitation's maximum session duration in seconds on **Connect**. Browser participants can choose a shorter duration, including 2, 10, 30 or 60 minutes when allowed. Sessions above four minutes require an additional participant confirmation. The temporary Internet Pilot still closes after 20 minutes. Use loopback or the existing approved persistent gateway for a session that needs more time than the temporary route has left. The Windows launcher keeps its 240-second limit.
+
+When the session timer reaches zero, choose **Resume** to start another session while device approval is valid. Use **Pause** to stop computation and retain approval. If device approval expires, the founder can use **Renew access** from **Devices**. The browser shows coordinator status, request latency, elapsed and remaining time, committed samples, accepted updates, completed assignments, and reported CPU compute time. Compute time comes from the browser worker and is stored with accepted updates. Shared training uses the FP64 browser CPU worker. The optional WebGPU button runs a separate FP32 comparison.
+
 ## Gateway and trust boundary
 
 ```mermaid
@@ -40,7 +52,7 @@ flowchart LR
 
 Cloudflare terminates public HTTPS and may process relayed traffic. The Quick Tunnel route carries the non-sensitive linear regression fixture, enrollment data and short-lived worker credentials. The HTTPS endpoint uses standard certificate and hostname validation. The short HTTP hop is confined to the local host. The public listener uses the exact hostname issued by the Cloudflare process, checks the exact Origin on writes, and only serves the browser assets and approved participant API paths. The coordinator relay, native download and pairing routes, Studio APIs and local files are unavailable through that listener. Server-side authorization is independent of the hostname. The invitation secret is in a URL fragment that the participant page immediately clears. Link creation requires a reachable participant page and an authenticated coordinator link.
 
-Quick Tunnel restarts can change the origin. Existing peer invitations and credentials are revoked when the route retires. Historical device IDs, aliases, updates and contributions remain in the ledger. Restoring the same active origin after a short interruption allows the browser to reconnect with its existing enrollment. A new origin requires a fresh invitation and approval. Browser compute uses bounded requests and polling. Quick Tunnels have no uptime commitment, cap in-flight requests and provide no SSE. A permanent gateway can use the existing provider-independent `-Gateway` option. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+Restoring the same active origin after a short interruption allows the browser to reconnect with its existing enrollment. Browser compute uses bounded requests and polling. Quick Tunnels have no uptime commitment, cap in-flight requests and provide no SSE. A permanent gateway can use the existing provider-independent `-Gateway` option. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
 ## Physical acceptance
 

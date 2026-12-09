@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {spawn, execFileSync} from "node:child_process";
 import {randomBytes} from "node:crypto";
 import {mkdir, readFile, writeFile} from "node:fs/promises";
+import {request as httpsRequest} from "node:https";
 import {createRequire} from "node:module";
 import {resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
@@ -23,9 +24,11 @@ let startup = "";
 studioProcess.stdout.on("data", (bytes) => { startup = (startup + bytes.toString()).slice(-4000); });
 studioProcess.stderr.resume();
 let browser;
+let participantBrowser;
 let url;
 let admin;
 let publicOrigin;
+let publicAddress;
 const evidence = {internet, run: runName, physical_computers: 1, security: {}, reliability: {}};
 const errors = [];
 
@@ -64,8 +67,31 @@ async function capture(page, name) {
   }));
   assert(dimensions.scroll <= dimensions.width, name + " overflows the viewport");
   assert.equal(dimensions.background, "rgb(245, 248, 246)");
-  await page.screenshot({path: resolve(output, name + ".png"), animations: "disabled", fullPage: name === "studio-training"});
+  await page.screenshot({path: resolve(output, name + ".png"), animations: "disabled",
+    fullPage: ["studio-training", "hotfix-live-contribution"].includes(name)});
   (evidence.viewports ??= {})[name] = dimensions;
+}
+
+async function select(page, label, option) {
+  const dropdown = page.getByRole("combobox", {name: label, exact: true});
+  await dropdown.click();
+  await page.getByRole("option", {name: option, exact: true}).click();
+}
+
+async function publicRequest(path, options = {}) {
+  if (!publicAddress) return fetch(publicOrigin + path, options);
+  return new Promise((resolve, reject) => {
+    const headers = {...options.headers};
+    if (options.body !== undefined) headers["Content-Length"] = Buffer.byteLength(options.body);
+    const request = httpsRequest(publicOrigin + path, {method: options.method, headers,
+      signal: options.signal || AbortSignal.timeout(8000), family: 4,
+      lookup: (_host, _options, callback) => callback(null, publicAddress, 4)}, (response) => {
+      response.resume();
+      resolve({status: response.statusCode});
+    });
+    request.on("error", reject);
+    request.end(options.body);
+  });
 }
 
 async function participant(invitation, alias, context) {
@@ -106,23 +132,51 @@ try {
 
   const startPilot = admin.getByRole("button", {name: "Start Internet Pilot", exact: true});
   await startPilot.waitFor();
+  const invite = (node, label, audience) => api("/api/connect/create",
+    {node, label, audience, mode: "browser", workload: "linear_fp64", expires: 300, duty: 60, seconds: 120});
+  await assert.rejects(invite("worker_b", "Before readiness", "peer"), /HTTPS route is unavailable/);
+  evidence.security.invitation_requires_readiness = true;
   if (internet) {
     await startPilot.click();
   }
   await admin.getByRole("button", {name: "Open Connect", exact: true}).click();
   if (internet) {
+    let previousState;
     const route = await until(async function publicReadiness() {
       const current = (await snapshot()).internet_pilot;
+      const key = `${current.attempt} ${current.state}`;
+      if (key !== previousState) {
+        console.log(`Internet Pilot ${key}`);
+        (evidence.connection_states ??= []).push(key);
+        previousState = key;
+      }
+      evidence.dns = current.dns;
       if (current.state === "failed") throw new Error(current.message);
       return current.origin && current;
-    }, 150000);
+    }, 270000);
     publicOrigin = route.origin;
+    assert.equal(route.edge_registered, true);
+    evidence.dns = route.dns;
+    evidence.tunnel_attempt = route.attempt;
     evidence.tunnel_rss_at_readiness_mib = route.tunnel_rss_mib;
+    await admin.getByText("Ready · Public HTTPS and certificate verified.", {exact: false}).waitFor();
+    await capture(admin, "hotfix-internet-ready");
+    if (route.dns.path === "public DNS fallback") {
+      const hostname = new URL(publicOrigin).hostname;
+      const records = await fetch(`https://dns.google/resolve?name=${hostname}&type=A`, {signal: AbortSignal.timeout(8000)});
+      const dns = await records.json();
+      publicAddress = dns.Answer?.find((record) => record.type === 1)?.data;
+      assert.match(publicAddress || "", /^\d{1,3}(\.\d{1,3}){3}$/);
+      // Keep the original HTTPS hostname and certificate checks. This override is scoped to the QA browser.
+      participantBrowser = await chromium.launch({headless: true, executablePath: process.env.RUDRA_QA_CHROME,
+        chromiumSandbox: true, args: [`--host-resolver-rules=MAP ${hostname} ${publicAddress}`]});
+      evidence.public_verification_dns = "Application-local public DNS, TLS certificate identity retained";
+    }
     const originHeaders = {"Origin": publicOrigin, "Content-Type": "application/json"};
-    for (const path of ["/", "/api/v1/info", "/theme.css", "/api/studio", "/api/connect", "/api/session",
+    for (const path of ["/", "/api/v1/info", "/theme.css", "/dropdown.js", "/api/studio", "/api/connect", "/api/session",
       "/control/shutdown", "/relay/v1/pull", "/.env", "/checkpoints/model.safetensors"]) {
-      const response = await fetch(publicOrigin + path, {redirect: "error", signal: AbortSignal.timeout(8000)});
-      const allowed = ["/", "/api/v1/info", "/theme.css"].includes(path);
+      const response = await publicRequest(path, {redirect: "error", signal: AbortSignal.timeout(8000)});
+      const allowed = ["/", "/api/v1/info", "/theme.css", "/dropdown.js"].includes(path);
       assert.equal(response.status, allowed ? 200 : 404, path);
       evidence.security[path] = response.status;
     }
@@ -132,30 +186,43 @@ try {
       ["oversized_body", originHeaders, "x".repeat(33000), 400, "device"],
       ["native_route", originHeaders, "{}", 404, "native"],
     ]) {
-      const response = await fetch(publicOrigin + "/api/v1/" + path, {method: "POST", headers, body});
+      const response = await publicRequest("/api/v1/" + path, {method: "POST", headers, body});
       assert.equal(response.status, expected, label);
       evidence.security[label] = response.status;
     }
   }
 
   await api("/api/connect/pause_run", {paused: true});
-  const invite = (node, label, audience) => api("/api/connect/create",
-    {node, label, audience, mode: "browser", workload: "linear_fp64", expires: 300, duty: 60, seconds: 120});
   const first = await invite("worker_a", "Founder browser QA", "local");
   await admin.getByLabel("Device name", {exact: true}).fill("Participant browser QA");
-  await admin.getByLabel("Training slot").selectOption("worker_b");
-  await admin.getByLabel("Access route").selectOption(internet ? "peer" : "local");
+  const trainingSlot = admin.getByRole("combobox", {name: "Training slot"});
+  await trainingSlot.focus();
+  await trainingSlot.press("ArrowDown");
+  const selected = admin.getByRole("option", {name: "Worker A", exact: true});
+  assert.equal(await selected.evaluate((item) => getComputedStyle(item).backgroundColor), "rgb(227, 243, 233)");
+  await trainingSlot.press("ArrowDown");
+  await capture(admin, "hotfix-green-dropdown");
+  await trainingSlot.press("Escape");
+  assert.equal(await trainingSlot.textContent(), "Worker A");
+  assert(await trainingSlot.evaluate((item) => item === document.activeElement));
+  await trainingSlot.press("ArrowDown");
+  await trainingSlot.press("End");
+  await trainingSlot.press("Enter");
+  assert.equal(await trainingSlot.textContent(), "Worker B");
+  evidence.keyboard_dropdown = true;
+  await select(admin, "Access route", internet ? "Approved HTTPS gateway" : "This computer");
+  await admin.getByLabel("Maximum session (seconds)").fill("3600");
   await admin.getByRole("button", {name: "Create invitation"}).click();
   const visibleLink = admin.getByLabel("One-time invitation link");
   await visibleLink.waitFor();
   const second = {link: await visibleLink.inputValue(), id: (await snapshot()).devices.find((row) => row.node === "worker_b").id};
   const laptop = await browser.newContext({viewport: {width: 920, height: 800}});
-  const phone = await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
+  const phone = await (participantBrowser || browser).newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
   const local = await participant(first, "Founder browser QA", laptop);
   let remote = await participant(second, "Participant browser QA", phone);
   if (internet) {
     const join = new URL(second.link);
-    const replay = await fetch(join.origin + "/api/v1/redeem", {method: "POST",
+    const replay = await publicRequest("/api/v1/redeem", {method: "POST",
       headers: {Origin: join.origin, "Content-Type": "application/json"},
       body: JSON.stringify({invitation: new URLSearchParams(join.hash.slice(1)).get("invite"),
         device: randomBytes(32).toString("hex"), name: "Replay QA", consent: true})});
@@ -164,14 +231,29 @@ try {
   }
   for (const item of [first, second]) await api("/api/connect/approve", {id: item.id});
   for (const page of [local, remote]) await page.locator("#consent").check();
+  const duration = remote.getByRole("combobox", {name: "Session duration"});
+  await duration.tap();
+  assert.equal(await remote.getByRole("option").count(), 7);
+  assert.equal(await duration.evaluate((item) => getComputedStyle(item).webkitTapHighlightColor), "rgba(0, 0, 0, 0)");
+  await capture(remote, "hotfix-worker-mobile-dropdown");
+  await remote.getByRole("option", {name: "10 minutes", exact: true}).tap();
+  await remote.getByRole("button", {name: "Connect", exact: true}).tap();
+  await remote.getByText("Confirm consent for the selected longer session.").waitFor();
+  await select(remote, "Session duration", "2 minutes");
   if (!internet) await capture(remote, "worker-mobile");
 
   const connect = async (page, name = "Connect") => {
     await page.bringToFront();
     await page.getByRole("button", {name, exact: true}).click();
-    await page.getByText("Connected. Waiting for an assigned batch.").waitFor();
+    await page.getByText("Connected", {exact: true}).waitFor();
   };
+  await remote.clock.install();
   await connect(remote);
+  await remote.clock.fastForward(120_000);
+  await remote.getByText("Session time limit reached.", {exact: false}).waitFor();
+  assert.equal(await remote.locator("#remaining").textContent(), "0:00");
+  evidence.reliability.expiry_manual_resume = true;
+  await connect(remote, "Resume");
   await remote.getByRole("button", {name: "Pause", exact: true}).click();
   const remoteRow = async () => (await snapshot()).devices.find((item) => item.id === second.id);
   await until(async function browserPaused() { return !(await remoteRow()).connected; });
@@ -215,6 +297,13 @@ try {
     samples: row.contribution.samples, upload: row.upload, download: row.download,
     rounds: Object.keys(row.contribution.by_round).length,
   }));
+  await remote.getByText("Training complete. The coordinator committed all rounds.").waitFor();
+  const remoteTotals = complete.devices.find((row) => row.id === second.id).contribution;
+  assert.equal(Number((await remote.locator("#committed-samples").textContent()).replace(/\D/g, "")), remoteTotals.samples);
+  assert.equal(Number(await remote.locator("#accepted-updates").textContent()), remoteTotals.accepted);
+  assert.equal(Number(await remote.locator("#completed-assignments").textContent()), remoteTotals.accepted);
+  assert(await remote.locator("#compute-history i").count() > 0);
+  await capture(remote, "hotfix-live-contribution");
   await api("/api/connect/rename", {id: second.id, name: "Participant browser QA renamed"});
   const renamed = await remoteRow();
   assert.equal(renamed.device_id, second.id);
@@ -226,7 +315,7 @@ try {
     await until(async function tunnelStopped() { return (await snapshot()).internet_pilot.state === "idle"; });
     const stopped = await until(async function originClosed() {
       try {
-        const response = await fetch(publicOrigin + "/api/v1/info", {signal: AbortSignal.timeout(3000)});
+        const response = await publicRequest("/api/v1/info", {signal: AbortSignal.timeout(3000)});
         return response.status >= 400 && response.status;
       } catch {
         return "connection unavailable";
@@ -251,6 +340,18 @@ try {
   if (!internet) await capture(admin, "studio-connect");
 
   await Promise.all([laptop.close(), phone.close()]);
+  await admin.getByRole("link", {name: "ARJUN Chat"}).click();
+  await admin.getByRole("heading", {name: "ARJUN", exact: true}).waitFor();
+  await select(admin, "Input mode", "Include recent turns");
+  await admin.getByRole("button", {name: "Dark mode"}).click();
+  const contextMode = admin.getByRole("combobox", {name: "Input mode", exact: true});
+  await contextMode.click();
+  assert.equal(await admin.getByRole("option", {name: "Include recent turns"}).evaluate((item) =>
+    getComputedStyle(item).backgroundColor), "rgb(36, 67, 53)");
+  await contextMode.press("Escape");
+  await admin.getByRole("button", {name: "Light mode"}).click();
+  await admin.getByRole("link", {name: "RUDRA Studio"}).click();
+  evidence.arjun_dark_dropdown = true;
   if (!internet) {
     await admin.getByRole("link", {name: "ARJUN Chat"}).click();
     await admin.getByRole("heading", {name: "ARJUN", exact: true}).waitFor();
@@ -292,6 +393,7 @@ try {
   evidence.error = String(error.message).replaceAll(/https:\/\/[a-z0-9-]+\.trycloudflare\.com(?:\/[^\s]*)?/gi, "[temporary origin]");
   process.exitCode = 1;
 } finally {
+  await participantBrowser?.close();
   await browser?.close();
   try { await stopStudio(); } finally {
     if (studioProcess.exitCode === null) studioProcess.kill();

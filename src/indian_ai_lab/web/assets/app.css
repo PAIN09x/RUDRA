@@ -53,7 +53,7 @@ label { display: grid; gap: .3rem; font-size: .875rem; color: var(--muted); }
 .composer { display: grid; gap: .5rem; background: var(--panel); border: 1px solid var(--border); border-radius: 1.35rem; padding: .85rem; }
 .composer textarea { background: transparent; border-color: transparent; max-height: 35dvh; }
 .composer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .45rem; }
-.composer-actions select { font-size: .82rem; margin-right: auto; }
+.composer-actions .rudra-dropdown { font-size: .82rem; margin-right: auto; }
 #context-status { min-height: 1.15rem; font-size: .76rem; }
 .hint, #chat-status { font-size: .875rem; margin-block: .5rem 0; }
 [role="alert"], [data-error="true"] { color: var(--error); }
@@ -111,7 +111,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); bor
   #history-panel { position: absolute; top: 0; left: 0; bottom: 0; z-index: 2; width: min(84vw, 19rem); }
   .pick { display: grid; gap: 0; font-size: .8rem; }
   .conversation-top { padding: .55rem; gap: .35rem; }
-  .conversation-top select { width: 100%; max-width: 9rem; }
+  .conversation-top .rudra-dropdown { width: 100%; max-width: 9rem; }
   .composer-area { padding-inline: .6rem; }
   .composer { padding: .55rem; }
   .studio, .studio.menu-collapsed { grid-template-columns: minmax(0, 1fr); min-height: calc(100dvh - 6.1rem); }

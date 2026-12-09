@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import io
 import json
 import os
 import secrets
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+from indian_ai_lab.connect import internet
 from indian_ai_lab.connect.gateway import Gateway, GatewayLink
 from indian_ai_lab.connect.internet import LocalPilotLink
 from indian_ai_lab.connect.native import HTTPSWorker, Rejected
@@ -119,6 +121,151 @@ def test_consent_limits_pause_heartbeat_and_reconnect(pilot):
     assert not pilot.snapshot()["devices"][0]["connected"]
     with pytest.raises(Conflict):
         send("status", {}, next_nonce)
+
+
+def test_browser_duration_expiry_and_manual_resume(pilot):
+    invitation, _, token, _ = enroll(pilot, seconds=3600)
+    approved = pilot.change(invitation, True)
+    assert approved["enrolled_until"] - time.time() > 3600
+    nonce = secrets.token_hex(32)
+    payload = {"mode": "browser", "consent": True, "seconds": 3600, "duty": 30}
+    with pytest.raises(PermissionError, match="Explicit consent"):
+        pilot.worker("start", token, "local", {"nonce": nonce, "payload": payload})
+    assert pilot.worker("start", token, "local", {
+        "nonce": nonce, "payload": {**payload, "extended_consent": True},
+    })["session_remaining"] > 3599
+    pilot.active["worker_a"].deadline = time.monotonic() - 1
+    with pytest.raises(Conflict) as expired:
+        pilot.worker("status", token, "local", {"nonce": nonce, "payload": {}})
+    assert expired.value.code == "session_expired"
+    assert pilot.invites.device(token, "local")["id"] == invitation
+    nonce = secrets.token_hex(32)
+    pilot.worker("start", token, "local", {"nonce": nonce, "payload": {**payload, "seconds": 120}})
+    assert pilot.worker("status", token, "local", {"nonce": nonce, "payload": {}})["contribution"]["samples"] == 0
+
+
+def test_pending_invitation_expiry_cannot_be_renewed(pilot):
+    identifier, _, token, _ = enroll(pilot)
+    with pilot.authority.session(write=True) as conn:
+        conn.execute("UPDATE connect_invitations SET expires=?", (time.time() - 1,))
+    assert pilot.invites.list()[0]["status"] == "expired"
+    with pytest.raises(PermissionError) as denied:
+        pilot.invites.device(token, "local")
+    assert denied.value.code == "invitation_unavailable"
+    with pytest.raises(ValueError, match="cannot be renewed"):
+        pilot.invites.renew(identifier)
+
+
+@pytest.mark.parametrize("scenario", ["recovery", "replacement", "public_dns_fallback"])
+def test_internet_dns_retry_and_owned_connector_cleanup(tmp_path, pilot, monkeypatch, scenario):
+    monkeypatch.setattr("indian_ai_lab.connect.service.check_memory", lambda *_: None)
+    local, _, local_token, _ = enroll(pilot)
+    invitation, _, token, _ = enroll(pilot, node="worker_b", audience="peer")
+    for identifier, credential, audience in ((local, local_token, "local"), (invitation, token, "peer")):
+        pilot.change(identifier, True)
+        nonce = secrets.token_hex(32)
+
+        def send(operation, payload, credential=credential, audience=audience, nonce=nonce):
+            return pilot.worker(operation, credential, audience, {"nonce": nonce, "payload": payload})
+
+        send("start", {"mode": "browser", "consent": True, "seconds": 40, "duty": 30})
+        job = send("claim", {})["job"]
+        assignment = {field: job[field] for field in JOB_FIELDS}
+        raw = send("model", assignment)["checkpoint"].encode()
+        checkpoint = verify_generation(raw, pilot.config, 0, job["checkpoint_sha256"], job["checkpoint_bytes"])
+        gradient, loss = compute(pilot.config, checkpoint["state"]["parameters"], job["start"], job["count"])
+        send("submit", {**assignment, "count": job["count"], "gradient_sum": gradient, "loss_sum": loss,
+                        "names": list(pilot.config.names), "start_ns": 1, "end_ns": 200001})
+    pilot.tick()
+    totals = pilot.browser_progress(invitation)["contribution"]
+    assert totals["committed_assignments"] == totals["accepted"] == 1
+    assert totals["compute_ms"] == 0.2
+    active_local = pilot.active["worker_a"]
+    before = pilot.snapshot()
+    assert before["round"] == 1
+    pids = []
+    lookups = []
+    transitions = []
+
+    class Connector:
+        def __init__(self, *_args, **_kwargs):
+            self.pid = 0
+            self.returncode = None
+            self.hostname = f"tunnel-{len(pids) + 1}.trycloudflare.com"
+            assert all(child.returncode is not None for child in pids)
+            pids.append(self)
+            self.stdout = io.BytesIO(f"| https://{self.hostname} |\nRegistered tunnel connection\n".encode())
+
+        def poll(self):
+            return self.returncode
+
+        def terminate(self):
+            self.returncode = 0
+
+        def wait(self, timeout):
+            return self.returncode
+
+    def system_dns(host, *_args, **_kwargs):
+        lookups.append(host)
+        if (scenario == "public_dns_fallback" or (scenario == "replacement" and host == pids[0].hostname)
+                or len(lookups) == 1):
+            raise socket.gaierror(11001, "unknown hostname")
+        return ["address"]
+
+    def verify(origin, address):
+        assert address == ("1.1.1.1" if scenario == "public_dns_fallback" else None)
+        assert origin == f"https://{pids[-1].hostname}"
+        assert tunnel.status()["origin"] is None
+        assert tunnel.status()["state"] == "https_verifying"
+
+    with WorkerServer(0) as worker:
+        worker.pilot = pilot
+        tunnel = internet.InternetPilot(tmp_path, worker)
+        publish = tunnel._publish
+
+        def record(state, message, **details):
+            transitions.append((state, message))
+            publish(state, message, **details)
+            if state == "ready":
+                tunnel.stop.set()
+
+        monkeypatch.setattr(internet.subprocess, "Popen", Connector)
+        monkeypatch.setattr(internet, "DNS_BACKOFF", (0, 0))
+        answer = (internet.DNSAnswer("NXDOMAIN") if scenario == "replacement" else
+                  internet.DNSAnswer("resolved", "1.1.1.1"))
+        monkeypatch.setattr(internet, "public_dns", lambda *_: answer)
+        # Patch through the internet module only. Gateway loopback connections still use real sockets.
+        monkeypatch.setattr(internet, "socket", type("Resolver", (), {
+            "getaddrinfo": staticmethod(system_dns), "SOCK_STREAM": socket.SOCK_STREAM, "gaierror": socket.gaierror,
+        }))
+        monkeypatch.setattr(internet, "check_participant", verify)
+        monkeypatch.setattr(tunnel, "_publish", record)
+        monkeypatch.setattr(internet.LocalPilotLink, "ready", lambda *_: True)
+        tunnel._run(tmp_path / "cloudflared.exe")
+        assert worker.gate is None
+    assert len(pids) == (2 if scenario == "replacement" else 1)
+    assert all(child.returncode == 0 and child.stdout.closed for child in pids)
+    assert transitions[-1][0] == "ready"
+    assert {state for state, _ in transitions} >= {"starting", "connector_registered", "dns_resolving", "https_verifying"}
+    expected = "Both public resolvers" if scenario == "replacement" else "local resolver or cache"
+    assert any(expected in message for _, message in transitions)
+    assert tunnel.status()["origin"] is None
+    assert tunnel.status()["state"] == "idle"
+    assert not list(tmp_path.glob("quick-*"))
+    after = pilot.snapshot()
+    for field in ("run", "round", "checkpoint", "epoch", "paused"):
+        assert before[field] == after[field]
+    assert pilot.active["worker_a"] is active_local
+    assert pilot.browser_progress(invitation)["contribution"] == totals
+    with pytest.raises(PermissionError):
+        pilot.invites.device(token, "peer")
+    replacement_link = pilot.invites.reissue(invitation)
+    new_token = secrets.token_hex(32)
+    assert pilot.invites.redeem(replacement_link, new_token, "peer")["id"] == invitation
+    with pytest.raises(PermissionError):
+        pilot.invites.device(new_token, "peer", worker=True)
+    pilot.change(invitation, True)
+    assert pilot.invites.device(new_token, "peer", worker=True)["id"] == invitation
 
 
 def test_mixed_rounds_duplicate_stale_and_weighted_reference(pilot, monkeypatch):

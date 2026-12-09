@@ -77,9 +77,14 @@ try {
 
   async function invite(name, slot, mode) {
     await studio.getByLabel("Device name").fill(name);
-    if (gateway) await studio.getByLabel("Access route").selectOption("peer");
-    await studio.getByLabel("Training slot").selectOption(slot);
-    await studio.getByLabel("Compute mode").selectOption(mode);
+    if (gateway) {
+      await studio.getByRole("combobox", {name: "Access route"}).click();
+      await studio.getByRole("option", {name: "Approved HTTPS gateway"}).click();
+    }
+    await studio.getByRole("combobox", {name: "Training slot"}).click();
+    await studio.getByRole("option", {name: slot === "worker_a" ? "Worker A" : "Worker B", exact: true}).click();
+    await studio.getByRole("combobox", {name: "Compute mode"}).click();
+    await studio.getByRole("option", {name: mode === "browser" ? "Browser" : "Windows launcher", exact: true}).click();
     await studio.getByLabel("Maximum scheduling target").fill("80");
     await studio.getByLabel("Maximum session").fill("60");
     await studio.getByRole("button", {name: "Create invitation"}).click();

@@ -8,7 +8,13 @@ import sqlite3
 import time
 from pathlib import Path
 
-from indian_ai_lab.connect.protocol import MAX_SESSION_SECONDS, WORKLOAD, Policy, check_token
+from indian_ai_lab.connect.protocol import (
+    MAX_BROWSER_SESSION_SECONDS,
+    MAX_SESSION_SECONDS,
+    WORKLOAD,
+    Policy,
+    check_token,
+)
 from indian_ai_lab.data_factory.config import sha256
 from indian_ai_lab.distributed.authority import WORKERS, Authority
 from indian_ai_lab.distributed.training import integer
@@ -19,10 +25,20 @@ CREATE TABLE IF NOT EXISTS connect_invitations (
     node TEXT NOT NULL, label TEXT NOT NULL, mode TEXT NOT NULL, audience TEXT NOT NULL,
     duty INTEGER NOT NULL, seconds INTEGER NOT NULL, status TEXT NOT NULL,
     device_hash TEXT UNIQUE, enrolled_until REAL, pair_hash TEXT UNIQUE, pair_until REAL,
-    worker_hash TEXT UNIQUE
+    worker_hash TEXT UNIQUE, route_retired INTEGER NOT NULL DEFAULT 0
 )
 """
 ENROLLMENT_SECONDS = 3600
+
+
+class EnrollmentDenied(PermissionError):
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def enrollment_duration(row: sqlite3.Row) -> int:
+    return max(ENROLLMENT_SECONDS, row["seconds"] + 300)
 
 
 def device_name(value: object) -> str:
@@ -40,6 +56,8 @@ class Invitations:
         self.authority = Authority(root)
         with self.authority.session(write=True) as conn:
             conn.execute(DDL)
+            if "route_retired" not in {row["name"] for row in conn.execute("PRAGMA table_info(connect_invitations)")}:
+                conn.execute("ALTER TABLE connect_invitations ADD COLUMN route_retired INTEGER NOT NULL DEFAULT 0")
             conn.execute("""CREATE TABLE IF NOT EXISTS connect_devices (
                 id TEXT PRIMARY KEY, enrolled REAL NOT NULL, alias TEXT NOT NULL,
                 paused INTEGER NOT NULL DEFAULT 0, last_seen REAL, last_state TEXT,
@@ -62,7 +80,7 @@ class Invitations:
     def _expire(conn: sqlite3.Connection, now: float) -> None:
         conn.execute("""
             UPDATE connect_invitations SET status='expired', invitation_hash=NULL,
-              device_hash=NULL, worker_hash=NULL, pair_hash=NULL
+              worker_hash=NULL, pair_hash=NULL
             WHERE (status IN ('issued','pending') AND expires<=?)
             """, (now,))
         conn.execute("""UPDATE connect_invitations SET status='expired', pair_hash=NULL
@@ -77,16 +95,12 @@ class Invitations:
                 or audience not in ("local", "peer") or data["workload"] != WORKLOAD):
             raise ValueError("Choose a valid device name, slot, mode and workload.")
         expiration = integer(data["expires"], 30, 3600)
-        policy = Policy(data["duty"], data["seconds"])
+        policy = Policy(data["duty"], data["seconds"], browser=mode == "browser")
         invitation, identifier = secrets.token_hex(32), secrets.token_hex(12)
         now = time.time()
         with self.authority.session(write=True) as conn:
             self._expire(conn, now)
-            if conn.execute("""
-                SELECT 1 FROM connect_invitations
-                WHERE node=? AND status IN ('issued','pending','approved')
-                """, (node,)).fetchone():
-                raise ValueError("This slot already has an active invitation or device.")
+            self._check_slot(conn, node)
             conn.execute("""DELETE FROM connect_invitations WHERE expires<? AND status IN ('revoked','expired')
                             AND id NOT IN (SELECT id FROM connect_devices)""",
                          (now - 86400,))
@@ -100,6 +114,12 @@ class Invitations:
                       audience, policy.duty, policy.seconds))
         return identifier, invitation
 
+    @staticmethod
+    def _check_slot(conn: sqlite3.Connection, node: str) -> None:
+        if conn.execute("""SELECT 1 FROM connect_invitations
+            WHERE node=? AND status IN ('issued','pending','approved')""", (node,)).fetchone():
+            raise ValueError("This slot already has an active invitation or device.")
+
     def redeem(self, invitation: str, device: str, audience: str, name: str | None = None) -> dict:
         with self.authority.session(write=True) as conn:
             now = time.time()
@@ -108,13 +128,15 @@ class Invitations:
                   AND status='issued' AND expires>?
                 """, (token_hash(invitation), audience, now)).fetchone()
             if row is None:
-                raise PermissionError("This invitation expired, was revoked, or has already been used.")
+                raise EnrollmentDenied("Invitation expired, was revoked, or has already been used. Ask for a fresh link.",
+                                       "invitation_unavailable")
             alias = device_name(name) if name is not None else row["label"]
             conn.execute("""
                 UPDATE connect_invitations SET status='pending', invitation_hash=NULL, device_hash=?, label=?
                 WHERE id=?
                 """, (token_hash(device), alias, row["id"]))
-            conn.execute("INSERT INTO connect_devices (id,enrolled,alias) VALUES (?,?,?)", (row["id"], now, alias))
+            conn.execute("""INSERT INTO connect_devices (id,enrolled,alias) VALUES (?,?,?)
+                ON CONFLICT(id) DO UPDATE SET alias=excluded.alias""", (row["id"], now, alias))
             return {**self._public(row, status="pending"), "label": alias}
 
     def rename(self, identifier: str, name: str) -> dict:
@@ -129,22 +151,44 @@ class Invitations:
         """Invalidate a retired internet route while retaining device and job history."""
         with self.authority.session(write=True) as conn:
             conn.execute("""UPDATE connect_invitations SET status='revoked', invitation_hash=NULL,
-                            device_hash=NULL, worker_hash=NULL, pair_hash=NULL
+                            device_hash=NULL, worker_hash=NULL, pair_hash=NULL,
+                            route_retired=CASE WHEN mode='browser' AND (enrolled_until IS NOT NULL OR route_retired=1)
+                                               THEN 1 ELSE 0 END
                             WHERE audience='peer' AND status!='revoked'""")
+
+    def reissue(self, identifier: str) -> str:
+        """Replace a route-retired link on the same device record with a fresh approval challenge."""
+        if not isinstance(identifier, str) or not re.fullmatch(r"[a-f0-9]{24}", identifier):
+            raise ValueError("Invalid invitation identifier.")
+        secret = secrets.token_hex(32)
+        now = time.time()
+        with self.authority.session(write=True) as conn:
+            self._expire(conn, now)
+            row = conn.execute("""SELECT node FROM connect_invitations
+                WHERE id=? AND audience='peer' AND mode='browser' AND status IN ('revoked','expired')
+                  AND (route_retired=1 OR (status='revoked' AND enrolled_until IS NOT NULL))""", (identifier,)).fetchone()
+            if row is None:
+                raise ValueError("This device has no retired Internet Pilot enrollment to re-invite.")
+            self._check_slot(conn, row["node"])
+            conn.execute("""UPDATE connect_invitations SET status='issued', invitation_hash=?, expires=?, route_retired=1,
+                enrolled_until=NULL, device_hash=NULL WHERE id=?""", (token_hash(secret), now + 300, identifier))
+        return secret
 
     def renew(self, identifier: str) -> dict:
         now = time.time()
         with self.authority.session(write=True) as conn:
             self._expire(conn, now)
             row = conn.execute("SELECT * FROM connect_invitations WHERE id=?", (identifier,)).fetchone()
-            if row is None or row["status"] not in ("approved", "expired") or row["device_hash"] is None:
+            if (row is None or row["status"] not in ("approved", "expired") or row["device_hash"] is None
+                    or row["enrolled_until"] is None):
                 raise ValueError("This device cannot be renewed.")
             if conn.execute("""SELECT 1 FROM connect_invitations WHERE node=? AND id!=?
                 AND status IN ('issued', 'pending', 'approved')""", (row["node"], identifier)).fetchone():
                 raise ValueError("This slot has a newer invitation or enrollment.")
+            expires = now + enrollment_duration(row)
             conn.execute("UPDATE connect_invitations SET status='approved', enrolled_until=? WHERE id=?",
-                         (now + ENROLLMENT_SECONDS, identifier))
-            return {"id": identifier, "enrolled_until": now + ENROLLMENT_SECONDS}
+                         (expires, identifier))
+            return {"id": identifier, "enrolled_until": expires}
 
     def change(self, identifier: str, approve: bool) -> dict:
         if not isinstance(identifier, str) or not re.fullmatch(r"[a-f0-9]{24}", identifier):
@@ -156,14 +200,16 @@ class Invitations:
             if row is None or row["status"] == "revoked" or (approve and row["status"] != "pending"):
                 raise ValueError("The invitation is no longer eligible for this action.")
             if approve:
+                expires = now + enrollment_duration(row)
                 conn.execute("""
-                    UPDATE connect_invitations SET status='approved', enrolled_until=?,
+                    UPDATE connect_invitations SET status='approved', enrolled_until=?, route_retired=0,
                         worker_hash=CASE WHEN mode='browser' THEN device_hash ELSE NULL END WHERE id=?
-                    """, (now + ENROLLMENT_SECONDS, identifier))
+                    """, (expires, identifier))
+                return {**self._public(row, status="approved"), "enrolled_until": expires, "route_retired": False}
             else:
                 conn.execute("""
                     UPDATE connect_invitations SET status='revoked', invitation_hash=NULL, device_hash=NULL,
-                      worker_hash=NULL, pair_hash=NULL WHERE id=?
+                      worker_hash=NULL, pair_hash=NULL, route_retired=0 WHERE id=?
                     """, (identifier,))
             return self._public(row, status="approved" if approve else "revoked")
 
@@ -176,7 +222,11 @@ class Invitations:
         if row and ((row["status"] == "approved" and row["enrolled_until"] > now)
                     or (not worker and row["status"] == "pending" and row["expires"] > now)):
             return self._public(row)
-        raise PermissionError("This device enrollment is expired, revoked, or still awaiting approval.")
+        if row and row["enrolled_until"] is not None and row["enrolled_until"] <= now:
+            raise EnrollmentDenied("Device approval expired. Ask your inviter to renew it.", "approval_expired")
+        if row and row["enrolled_until"] is None and row["status"] in ("expired", "pending") and row["expires"] <= now:
+            raise EnrollmentDenied("Invitation expired while awaiting approval. Ask for a fresh link.", "invitation_unavailable")
+        raise EnrollmentDenied("This device is no longer authorized or is awaiting approval.", "approval_unavailable")
 
     def pair(self, device: str, audience: str) -> str:
         code = secrets.token_hex(32)
@@ -220,7 +270,12 @@ class Invitations:
             "enrolled_until": row["enrolled_until"],
             "native_paired": row["mode"] == "native" and row["worker_hash"] is not None,
             "workload": WORKLOAD,
-            "device_id": row["id"] if row["status"] != "issued" or status == "pending" else None,
-            "renewable": row["status"] in ("approved", "expired") and row["device_hash"] is not None,
-            "max_session_seconds": MAX_SESSION_SECONDS,
+            "device_id": row["id"] if row["status"] != "issued" or status == "pending" or row["route_retired"] else None,
+            "route_retired": bool(row["route_retired"]),
+            "reinvite_eligible": row["audience"] == "peer" and row["mode"] == "browser"
+            and row["status"] in ("revoked", "expired")
+            and (bool(row["route_retired"]) or (row["status"] == "revoked" and row["enrolled_until"] is not None)),
+            "renewable": row["status"] in ("approved", "expired") and row["device_hash"] is not None
+            and row["enrolled_until"] is not None,
+            "max_session_seconds": MAX_BROWSER_SESSION_SECONDS if row["mode"] == "browser" else MAX_SESSION_SECONDS,
         }

@@ -33,11 +33,15 @@
             <input id="duty" type="range" min="10" max="100" value="25">
           </label>
           <p class="note">This sets the rest interval between assignments. Actual CPU use varies.</p>
-          <label>Session duration in seconds
-            <input id="seconds" type="number" min="30" max="240" value="120">
+          <label>Session duration
+            <select id="seconds" required aria-describedby="session-policy"></select>
           </label>
+          <p id="session-policy" class="note"></p>
           <label class="consent"><input id="consent" type="checkbox">
             I agree to contribute compute while this tab is visible and connected.
+          </label>
+          <label class="consent" id="extended" hidden><input id="extended-consent" type="checkbox">
+            I agree to the selected longer session and can pause or disconnect at any time.
           </label>
           <div class="buttons">
             <button id="start">Connect</button>
@@ -45,6 +49,24 @@
             <button id="disconnect" class="secondary" disabled>Disconnect</button>
           </div>
           <p id="receipt" aria-live="polite"></p>
+          <h2>Live contribution</h2>
+          <dl class="metrics">
+            <div><dt>Workload</dt><dd>FP64 linear regression · Browser CPU</dd></div>
+            <div><dt>Coordinator</dt><dd id="connection">Checking</dd></div>
+            <div><dt>Round</dt><dd id="round">—</dd></div>
+            <div><dt>Request latency</dt><dd id="latency">Unavailable</dd></div>
+            <div><dt>Session elapsed</dt><dd id="elapsed">0:00</dd></div>
+            <div><dt>Session remaining</dt><dd id="remaining">—</dd></div>
+            <div><dt>Committed samples</dt><dd id="committed-samples">—</dd></div>
+            <div><dt>Accepted updates</dt><dd id="accepted-updates">—</dd></div>
+            <div><dt>Completed assignments</dt><dd id="completed-assignments">—</dd></div>
+            <div><dt>Reported CPU compute</dt><dd id="compute-total">—</dd></div>
+          </dl>
+          <p class="note">An assignment is counted when the coordinator accepts its update. Samples count after the round commits. Compute time is measured by the browser worker.</p>
+          <div class="contribution-graphs">
+            <figure><figcaption>Committed samples by round</figcaption><div id="sample-history" class="bars"></div></figure>
+            <figure><figcaption>Reported CPU time by round</figcaption><div id="compute-history" class="bars"></div></figure>
+          </div>
         </div>
         <div id="native" hidden>
           <p>Download the Windows x64 launcher, open it, then paste a one-time pairing code when prompted.</p>
@@ -62,7 +84,9 @@
       <aside class="panel">
         <h2>This browser</h2>
         <dl id="capabilities"></dl>
-        <button id="gpu-test" class="secondary" hidden>Run WebGPU comparison</button>
+        <p class="note">CPU and GPU utilization, temperature, and VRAM usage are unavailable in this browser. WebGPU adapter details describe capabilities only.</p>
+        <button id="gpu-test" class="secondary" hidden>Run experimental WebGPU comparison</button>
+        <p class="note">The comparison uses a separate FP32 fixture. Shared training uses the FP64 browser CPU worker.</p>
         <p id="gpu-result" aria-live="polite"></p>
       </aside>
     </div>

@@ -14,9 +14,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from indian_ai_lab.connect.invitations import Invitations
+from indian_ai_lab.connect.invitations import EnrollmentDenied, Invitations
 from indian_ai_lab.connect.protocol import (
     HEARTBEAT_SECONDS,
+    MAX_SESSION_SECONDS,
     OPERATIONS,
     VERSION,
     WORKLOAD,
@@ -38,11 +39,18 @@ ASSETS = {
     "/theme.css": ("theme.css", "text/css; charset=utf-8"),
     "/connect.css": ("connect.css", "text/css; charset=utf-8"),
     "/connect.js": ("connect.js", "text/javascript; charset=utf-8"),
+    "/dropdown.js": ("dropdown.js", "text/javascript; charset=utf-8"),
     "/compute.js": ("compute.js", "text/javascript; charset=utf-8"),
     "/webgpu.js": ("webgpu.js", "text/javascript; charset=utf-8"),
 }
 HTTP_PREFIX = "/api/v1/"
 PACKAGE_LIMIT = 24 * MIB
+
+
+class SessionConflict(Conflict):
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -123,7 +131,7 @@ class Pilot:
         now = time.monotonic()
         for node, state in list(self.active.items()):
             if now >= min(state.heartbeat + HEARTBEAT_SECONDS, state.deadline):
-                self._release(node, "Reconnecting" if now < state.deadline else "Offline")
+                self._release(node, "Reconnecting" if now < state.deadline else "Session expired")
 
     def tick(self) -> None:
         with self.lock:
@@ -255,6 +263,33 @@ class Pilot:
             conn.execute("UPDATE connect_devices SET last_seen=?, telemetry=coalesce(?,telemetry) WHERE id=?",
                          (time.time(), canonical(telemetry).decode() if telemetry else None, device_id))
 
+    def browser_progress(self, device_id: str) -> dict:
+        with self.authority.session() as conn:
+            run = conn.execute("SELECT committed, paused FROM run").fetchone()
+            device = conn.execute("SELECT paused FROM connect_devices WHERE id=?", (device_id,)).fetchone()
+            rows = conn.execute("""SELECT c.round, r.round IS NOT NULL AS committed,
+                    json_extract(j.result, '$.count') AS samples,
+                    (json_extract(j.result, '$.end_ns') - json_extract(j.result, '$.start_ns')) / 1e6 AS compute_ms
+                FROM connect_jobs c JOIN jobs j USING(round,epoch,slot,attempt)
+                LEFT JOIN rounds r ON r.round=c.round AND r.epoch=c.epoch
+                WHERE c.device=? AND j.update_id IS NOT NULL ORDER BY c.round,c.slot""", (device_id,)).fetchall()
+        history: dict[int, dict] = {}
+        samples = committed = 0
+        compute_ms = 0.0
+        for row in rows:
+            point = history.setdefault(row["round"], {"round": row["round"], "samples": 0, "compute_ms": 0.0})
+            compute_ms += row["compute_ms"]
+            point["compute_ms"] += row["compute_ms"]
+            if row["committed"]:
+                committed += 1
+                samples += row["samples"]
+                point["samples"] += row["samples"]
+        return {"round": run["committed"], "rounds": self.config.rounds, "paused": bool(run["paused"]),
+                "device_paused": bool(device["paused"]), "health": self.health,
+                "contribution": {"samples": samples, "accepted": len(rows), "completed_assignments": len(rows),
+                                 "committed_assignments": committed, "compute_ms": compute_ms,
+                                 "history": list(history.values())[-20:]}}
+
     def _telemetry(self, payload: dict, row: dict) -> dict:
         if not isinstance(payload, dict):
             raise ValueError("Expected a device telemetry object.")
@@ -307,7 +342,7 @@ class Pilot:
             if operation == "start":
                 if self.health != "Ready":
                     raise Conflict(self.health)
-                if set(payload) - {"telemetry", "workload"} != {"mode", "duty", "seconds", "consent"} or (
+                if set(payload) - {"telemetry", "workload", "extended_consent"} != {"mode", "duty", "seconds", "consent"} or (
                     payload["mode"] != row["mode"] or payload.get("workload", WORKLOAD) != WORKLOAD
                 ):
                     raise ValueError("Select the approved compute backend.")
@@ -315,17 +350,21 @@ class Pilot:
                 with self.authority.session() as conn:
                     paused = conn.execute("SELECT paused FROM connect_devices WHERE id=?", (device_id,)).fetchone()[0]
                 if paused:
-                    raise Conflict("The founder paused this device.")
-                policy = Policy(payload["duty"], payload["seconds"])
+                    raise SessionConflict("Computation paused by the founder for this device.", "device_paused")
+                browser = row["mode"] == "browser"
+                policy = Policy(payload["duty"], payload["seconds"], browser=browser)
                 if payload["consent"] is not True or policy.duty > row["duty"] or policy.seconds > row["seconds"]:
                     raise PermissionError("Compute consent and the approved policy are required.")
+                if browser and policy.seconds > MAX_SESSION_SECONDS and payload.get("extended_consent") is not True:
+                    raise PermissionError("Explicit consent for the longer browser session is required.")
                 if state is not None:
                     if state.nonce != nonce or state.policy != policy:
                         raise Conflict("This slot is connected in another session.")
                 else:
                     remaining = row["enrolled_until"] - time.time()
                     if remaining < policy.seconds:
-                        raise PermissionError("This enrollment expires before the requested session ends.")
+                        raise EnrollmentDenied("Device approval ends before this session would finish. Choose a shorter duration.",
+                                               "session_exceeds_approval")
                     registration = self._contact(node, "register", {
                         "pid": secrets.randbelow(2**32 - 1) + 1, "device": "cpu", "task": WORKLOAD,
                         "schema_version": SCHEMA,
@@ -333,15 +372,22 @@ class Pilot:
                     state = Participation(nonce, now + policy.seconds, now, policy, registration, device_id, audience, now)
                     self.active[node] = state
                 self._heartbeat(device_id, telemetry)
-                return {**state.registration, "identity": self.config.identity}
+                return {**state.registration, "identity": self.config.identity,
+                        "session_remaining": max(0, state.deadline - time.monotonic())}
             if operation == "stop":
-                if payload not in ({}, {"paused": True}):
+                if payload not in ({}, {"paused": True}, {"expired": True}):
                     raise ValueError("Invalid disconnect message.")
                 if state is not None and state.nonce == nonce:
-                    self._release(node, "Paused" if payload else "Offline")
+                    self._release(node, "Session expired" if payload.get("expired") else "Paused" if payload else "Offline")
                 return {}
             if state is None or state.nonce != nonce or state.device_id != device_id:
-                raise Conflict("Session is paused or expired. Start again to contribute.")
+                with self.authority.session() as conn:
+                    device = conn.execute("SELECT paused,last_state FROM connect_devices WHERE id=?", (device_id,)).fetchone()
+                if device["paused"]:
+                    raise SessionConflict("Computation paused by the founder for this device.", "device_paused")
+                if state is None and device["last_state"] == "Session expired":
+                    raise SessionConflict("Session time limit reached.", "session_expired")
+                raise SessionConflict("The coordinator no longer has this compute session.", "session_inactive")
             if operation == "claim" and payload:
                 raise ValueError("This operation has no payload.")
             telemetry = self._telemetry(payload, row) if operation == "status" and payload else None
@@ -365,6 +411,8 @@ class Pilot:
             if result.get("duplicate"):
                 with self.authority.session(write=True) as conn:
                     conn.execute("UPDATE connect_devices SET duplicate=duplicate+1 WHERE id=?", (device_id,))
+            if operation == "status" and row["mode"] == "browser":
+                result.update(self.browser_progress(device_id), session_remaining=max(0, state.deadline - time.monotonic()))
             return result
 
 
@@ -501,8 +549,12 @@ class WorkerHandler(BaseHTTPRequestHandler):
             pass
         except KeyError:
             self._send(404, canonical({"error": "Connect endpoint unavailable."}))
+        except EnrollmentDenied as exc:
+            self._send(403, canonical({"error": str(exc), "code": exc.code}))
         except PermissionError as exc:
             self._send(403, canonical({"error": str(exc)}))
+        except SessionConflict as exc:
+            self._send(409, canonical({"error": str(exc), "code": exc.code}))
         except Conflict as exc:
             self._send(409, canonical({"error": str(exc)}))
         except sqlite3.IntegrityError:
@@ -528,7 +580,9 @@ class WorkerHandler(BaseHTTPRequestHandler):
                 pilot._release(row["node"])
                 return row
             if route == "device" and not data:
-                return {**invites.device(token, audience),
+                row = invites.device(token, audience)
+                progress = pilot.browser_progress(row["id"]) if row["status"] == "approved" and row["mode"] == "browser" else None
+                return {**row, "progress": progress,
                         "native_package": {"bytes": len(pilot.package.bytes), "sha256": pilot.package.digest}
                         if pilot.package else None}
             if route == "pair" and not data and pilot.package:

@@ -84,6 +84,12 @@
 - The separate ARJUN CUDA fork from step 18 resumed through step 22. It processed 457 new valid-token exposures. Final train and validation losses were 5.244815 and 5.487538. Source checkpoint hashes matched.
 - The local Windows suite passed 164 tests. The private source CPU CI passed. [Launch and architecture](documentation/PHASE_05_4_INTERNET_PILOT.md) · [Founder report](reports/phase05_4/PHASE_05_4_FINAL_REPORT.md)
 
+## Phase 05.4 targeted hotfix
+
+- Internet Pilot now checks connector registration, DNS, certificate identity and the live coordinator before enabling remote invitations. Bounded retries can replace an unresolved hostname. A retired browser participant can receive fresh approval on the new route under the same device record.
+- The shared White Emerald dropdown and browser worker session dashboard passed desktop and mobile Chrome checks. The existing founder run remains at round 46. The founder confirmed the 8,192-sample participant update came from the same physical computer. Two-PC verification remains open. [Hotfix verification and screenshots](reports/phase05_4/PHASE_05_4_HOTFIX.md)
+- All 169 Windows regression tests passed. Ruff and the dependency check passed. The hotfix is ready for founder review.
+
 ## Next gate
 
-- Review Phase 05.4. Ayush was unavailable for the independent verification. Physical enrollment and five jointly committed rounds require his consent and separate internet connection. The original 705K FP32 pooled-reference tolerance, physical Transformer training, durable physical handoff, and Phase 06 and later remain gated.
+- Review Phase 05.4, including the targeted hotfix. Ayush was unavailable for the independent verification. Physical enrollment and five jointly committed rounds require his consent and separate internet connection. The original 705K FP32 pooled-reference tolerance, physical Transformer training, durable physical handoff, and Phase 06 and later remain gated.

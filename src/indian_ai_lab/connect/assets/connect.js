@@ -1,4 +1,5 @@
 import {checksum, hex} from "./compute.js";
+import {themeSelect} from "./dropdown.js";
 import {describeGPU} from "./webgpu.js";
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +23,13 @@ let participation;
 let gpuExperiment;
 let approvalTimer;
 let codeTimer;
+let stopRequest;
+let completed = false;
+let founderPaused = false;
+let resumable = false;
+let checkingProgress = false;
+const syncDuration = themeSelect($("seconds"));
+const ordinarySessionLimit = 240;
 
 function status(message) {
   $("status").textContent = message;
@@ -37,10 +45,20 @@ async function api(route, {body, credential = token, signal, binary = false, kee
     if (credential) request.headers.Authorization = "Bearer " + credential;
     request.body = JSON.stringify(body);
   }
-  const response = await fetch("/api/v1/" + route, request);
+  let response;
+  try {
+    response = await fetch("/api/v1/" + route, request);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const unavailable = new Error("Network or coordinator unavailable.", {cause: error});
+    unavailable.network = true;
+    throw unavailable;
+  }
   if (!response.ok) {
-    const error = new Error((await response.json().catch(() => ({}))).error || "Connect request failed.");
+    const details = await response.json().catch(() => ({}));
+    const error = new Error(details.error || "Connect request failed.");
     error.status = response.status;
+    error.code = details.code;
     throw error;
   }
   return binary ? response.arrayBuffer() : response.json();
@@ -87,24 +105,103 @@ function updateDuty() {
   $("duty-value").textContent = $("duty").value + "%";
 }
 
-function setControls(running, canResume = false) {
-  $("start").disabled = running;
-  $("start").textContent = canResume ? "Resume" : "Connect";
-  $("pause").disabled = !running;
-  $("disconnect").disabled = !(running || canResume);
-  for (const id of ["duty", "seconds", "consent", "gpu-test"]) $(id).disabled = running;
+function updateDuration() {
+  $("extended").hidden = Number($("seconds").value) <= ordinarySessionLimit;
+  $("extended-consent").checked = false;
 }
 
-function stop(message, resume) {
+function setControls(running) {
+  $("start").disabled = running || completed || founderPaused;
+  $("start").textContent = resumable ? "Resume" : "Connect";
+  $("pause").disabled = !running;
+  $("disconnect").disabled = !(running || resumable);
+  for (const id of ["duty", "seconds", "consent", "extended-consent"]) $(id).disabled = running || completed;
+  $("gpu-test").disabled = running || Boolean(gpuExperiment);
+}
+
+function clock(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function updateClock(active, ended = false) {
+  const now = performance.now();
+  const elapsed = Math.min(active.seconds, Math.floor((now - active.started) / 1000));
+  $("elapsed").textContent = clock(elapsed);
+  $("remaining").textContent = ended ? "0:00" : clock(Math.max(0, Math.ceil((active.deadline - now) / 1000)));
+}
+
+function renderGraph(id, history, field, format) {
+  const graph = $(id);
+  if (!history.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "Waiting for accepted work.";
+    graph.replaceChildren(empty);
+    return;
+  }
+  const peak = Math.max(1e-6, ...history.map((point) => point[field]));
+  graph.setAttribute("role", "img");
+  graph.setAttribute("aria-label", history.map((point) => `Round ${point.round}: ${format(point[field])}`).join(". "));
+  graph.replaceChildren(...history.map((point) => {
+    const bar = document.createElement("i");
+    bar.style.setProperty("--bar-height", `${100 * point[field] / peak}%`);
+    bar.title = `Round ${point.round} · ${format(point[field])}`;
+    return bar;
+  }));
+}
+
+function renderProgress(progress) {
+  if (!progress) return;
+  completed = progress.round === progress.rounds;
+  founderPaused = progress.device_paused;
+  const {contribution: total} = progress;
+  $("round").textContent = `${progress.round} / ${progress.rounds} committed`;
+  $("committed-samples").textContent = total.samples.toLocaleString();
+  $("accepted-updates").textContent = total.accepted.toLocaleString();
+  $("completed-assignments").textContent = total.completed_assignments.toLocaleString();
+  $("compute-total").textContent = `${total.compute_ms.toFixed(2)} ms`;
+  renderGraph("sample-history", total.history, "samples", (value) => `${value.toLocaleString()} samples`);
+  renderGraph("compute-history", total.history, "compute_ms", (value) => `${value.toFixed(2)} ms`);
+  setControls(Boolean(participation));
+}
+
+async function refreshProgress() {
+  if (!device?.progress || participation || document.hidden || checkingProgress) return;
+  checkingProgress = true;
+  const sent = performance.now();
+  try {
+    const current = await api("device", {body: {}});
+    if (participation) return;
+    const wasPaused = founderPaused;
+    device = current;
+    renderProgress(current.progress);
+    $("connection").textContent = "Reachable · compute stopped";
+    $("latency").textContent = `${Math.round(performance.now() - sent)} ms`;
+    if (completed) status("Training complete. The coordinator committed all rounds.");
+    else if (founderPaused) status("Computation paused by the founder for this device.");
+    else if (wasPaused) status("The founder resumed this device. Select Resume to contribute.");
+  } catch (error) {
+    if (!participation) showError(error);
+  } finally {
+    checkingProgress = false;
+  }
+}
+
+function stop(message, resume, reason = "disconnect") {
   const active = participation;
   participation = null;
+  resumable = resume;
   if (active) {
     clearTimeout(active.timer);
+    clearInterval(active.clock);
+    updateClock(active, true);
     active.abort.abort();
     active.worker.stop();
-    api("worker/stop", {body: {nonce: active.nonce, payload: resume ? {paused: true} : {}}, keepalive: true}).catch(() => {});
+    const payload = reason === "expired" ? {expired: true} : reason === "paused" ? {paused: true} : {};
+    stopRequest = api("worker/stop", {body: {nonce: active.nonce, payload}, keepalive: true}).catch(() => {});
   }
-  setControls(false, resume);
+  $("connection").textContent = reason === "network" ? "Unavailable · retry needed" : "Compute stopped";
+  if (reason === "network") $("latency").textContent = "Unavailable";
+  setControls(false);
   if (message) status(message);
 }
 
@@ -112,49 +209,83 @@ async function run() {
   const seconds = Number($("seconds").value);
   const duty = Number($("duty").value);
   if (!$("consent").checked) return status("Confirm compute consent before connecting.");
+  const extended = seconds > ordinarySessionLimit;
+  if (extended && !$("extended-consent").checked) return status("Confirm consent for the selected longer session.");
   if (document.hidden || gpuExperiment) return status("Keep this page visible and finish any WebGPU check first.");
   if (!$("seconds").reportValidity()) return;
+  if (participation || completed || founderPaused) return;
   const abort = new AbortController();
-  const active = {nonce: random(), abort, worker: startWorker()};
+  const started = performance.now();
+  const active = {nonce: random(), abort, worker: startWorker(), started, seconds, deadline: started + seconds * 1000};
   participation = active;
+  resumable = false;
   setControls(true);
   status("Connecting to the persistent coordinator…");
-  active.timer = setTimeout(() => stop("Session ended at its time limit.", true), seconds * 1000);
+  $("connection").textContent = "Connecting";
+  const expire = () => {
+    $("extended-consent").checked = false;
+    stop("Session time limit reached. Select Resume to start another session with this approval.", true, "expired");
+  };
+  active.timer = setTimeout(expire, seconds * 1000);
+  active.clock = setInterval(() => updateClock(active), 250);
+  updateClock(active);
   const call = (operation, payload = {}) => api("worker/" + operation, {
     body: {nonce: active.nonce, payload}, signal: abort.signal,
   });
   try {
+    await stopRequest;
+    abort.signal.throwIfAborted();
     const threads = navigator.hardwareConcurrency;
     const telemetry = threads >= 1 && threads <= 4096 ? {logical_cpus: threads} : {};
-    const started = performance.now();
+    const sent = performance.now();
     const registration = await call("start", {mode: "browser", workload: "linear_fp64", consent: true,
-      seconds, duty, telemetry});
-    const report = {...telemetry, rtt_ms: Math.round(performance.now() - started)};
+      seconds, duty, telemetry, ...(extended ? {extended_consent: true} : {})});
+    const report = {...telemetry, rtt_ms: Math.round(performance.now() - sent)};
     if (registration.config?.task !== "linear_fp64") throw new Error("The workload is incompatible with this browser.");
     status("Connected. Waiting for an assigned batch.");
+    $("connection").textContent = "Connected";
+    $("latency").textContent = `${report.rtt_ms} ms`;
     let lastReport = 0;
     let pendingRound = 0;
+    const reportProgress = async () => {
+      const sent = performance.now();
+      const info = await call("status", report);
+      report.rtt_ms = Math.round(performance.now() - sent);
+      $("latency").textContent = `${report.rtt_ms} ms`;
+      if (Number.isFinite(info.session_remaining)) {
+        active.deadline = Math.min(active.deadline, performance.now() + info.session_remaining * 1000);
+        clearTimeout(active.timer);
+        active.timer = setTimeout(expire, Math.max(0, active.deadline - performance.now()));
+      }
+      lastReport = performance.now();
+      renderProgress(info);
+      if (pendingRound && info.round >= pendingRound) {
+        $("receipt").textContent = `Round ${pendingRound} committed by the coordinator.`;
+        pendingRound = 0;
+      }
+      if (!completed) {
+        if (info.paused) status("Shared training is paused. Waiting for the coordinator to resume scheduling.");
+        else if (info.health !== "Ready") status(`Coordinator is waiting · ${info.health}`);
+        else status("Connected. Waiting for an assigned batch.");
+      }
+    };
     while (!abort.signal.aborted) {
-      if (performance.now() - lastReport > 2000 || lastReport === 0) {
-        const sent = performance.now();
-        const info = await call("status", report);
-        report.rtt_ms = Math.round(performance.now() - sent);
-        lastReport = performance.now();
-        if (pendingRound && info.round >= pendingRound) {
-          $("receipt").textContent = `Round ${pendingRound} committed by the coordinator.`;
-          pendingRound = 0;
-        }
+      if (performance.now() - lastReport > 2000 || lastReport === 0) await reportProgress();
+      if (completed) {
+        stop("Training complete. The coordinator committed all rounds.", false);
+        return;
       }
       const {job, finished} = await call("claim");
       if (finished) {
-        if (pendingRound) $("receipt").textContent = `Round ${pendingRound} committed by the coordinator.`;
-        stop("Pilot complete. The coordinator committed all rounds.", false);
+        await reportProgress();
+        stop("Training complete. The coordinator committed all rounds.", false);
         return;
       }
       if (!job) {
         await wait(350, abort.signal);
         continue;
       }
+      status(`Computing round ${job.round} · ${job.count.toLocaleString()} assigned samples on browser CPU.`);
       const reference = Object.fromEntries(jobFields.map((key) => [key, job[key]]));
       const {checkpoint} = await call("model", reference);
       const computed = await active.worker.run({operation: "linear_fp64", registration, job, checkpoint});
@@ -171,15 +302,28 @@ async function run() {
       pendingRound = job.round;
       $("receipt").textContent = "Round " + job.round + ": " + job.count.toLocaleString() + " samples acknowledged · " +
         computed.elapsed.toFixed(2) + " ms CPU compute.";
+      lastReport = 0;
       await wait(Math.max(200, computed.elapsed * (100 / duty - 1)), abort.signal);
     }
   } catch (error) {
-    if (participation === active) stop(error.message + " Select Resume to reconnect.", true);
+    if (participation !== active) return;
+    if (error.code === "session_expired") expire();
+    else if (error.code === "device_paused") {
+      founderPaused = true;
+      stop(error.message, true, "paused");
+    } else if (error.code === "approval_expired" || error.code === "approval_unavailable") {
+      stop(error.message, false);
+      $("start").disabled = true;
+      $("refresh").hidden = false;
+    } else if (error.network || error.status >= 500) {
+      stop("Network or coordinator unavailable. Select Resume when the connection returns.", true, "network");
+    } else stop(`${error.message} Select Resume to try again.`, true);
   }
 }
 
 async function checkDevice() {
   clearTimeout(approvalTimer);
+  const previous = device;
   device = await api("device", {body: {}});
   $("enrollment").hidden = true;
   $("refresh").hidden = device.status !== "pending";
@@ -192,9 +336,23 @@ async function checkDevice() {
   }
   status(device.label + " approved · " + (device.mode === "browser" ? "Browser CPU" : "Windows native") + ".");
   $("duty").max = device.duty;
-  $("duty").value = device.duty;
-  $("seconds").max = device.seconds;
-  $("seconds").value = device.seconds;
+  if (device.mode === "browser" && previous?.status !== "approved") {
+    $("duty").value = device.duty;
+    const choices = [...new Set([30, 60, 120, 240, 600, 1800, 3600, device.seconds])]
+      .filter((seconds) => seconds <= device.seconds).sort((a, b) => a - b);
+    $("seconds").replaceChildren(...choices.map((seconds) => new Option(
+      seconds % 60 === 0 ? `${seconds / 60} minute${seconds === 60 ? "" : "s"}` : `${seconds} seconds`, seconds)));
+    $("seconds").value = Math.min(120, device.seconds);
+    syncDuration();
+    updateDuration();
+    $("session-policy").textContent = `Founder-approved maximum ${clock(device.seconds)} per session. A new session requires a manual start.`;
+  }
+  renderProgress(device.progress);
+  if (device.progress) {
+    $("connection").textContent = "Reachable · compute stopped";
+    if (completed) status("Training complete. The coordinator committed all rounds.");
+    else if (founderPaused) status("Computation paused by the founder for this device.");
+  }
   $("download").disabled = !device.native_package;
   $("pair").disabled = !device.native_package;
   updateDuty();
@@ -260,8 +418,8 @@ function addCapability(label, value) {
 
 async function capabilities() {
   addCapability("Web Worker", typeof Worker === "function" ? "Available" : "Unavailable");
-  if (navigator.hardwareConcurrency) addCapability("Logical processors exposed", navigator.hardwareConcurrency);
-  if (navigator.deviceMemory) addCapability("Approximate memory reported", navigator.deviceMemory + " GiB");
+  addCapability("Browser-reported logical processors", navigator.hardwareConcurrency || "Unavailable");
+  addCapability("Estimated device memory", navigator.deviceMemory ? navigator.deviceMemory + " GiB" : "Unavailable");
   const gpu = await describeGPU().catch(() => null);
   addCapability("WebGPU", gpu ? (gpu.fallback ? "Fallback adapter" : "Adapter available") : "Unavailable · CPU available");
   if (!gpu) return;
@@ -293,8 +451,14 @@ async function gpuCheck() {
 }
 
 function showError(error) {
-  status(error.message);
+  const network = error.network || error.status >= 500;
+  if (network) {
+    $("connection").textContent = "Unavailable · retry needed";
+    $("latency").textContent = "Unavailable";
+  }
+  status(network ? "Network or coordinator unavailable. Check the connection and try again." : error.message);
   if (error.status === 403 && !invitation) {
+    $("start").disabled = true;
     $("refresh").hidden = false;
   }
 }
@@ -302,8 +466,9 @@ function showError(error) {
 $("enroll").onclick = () => enroll().catch(showError);
 $("refresh").onclick = () => checkDevice().catch(showError);
 $("duty").oninput = updateDuty;
+$("seconds").onchange = updateDuration;
 $("start").onclick = () => run().catch(showError);
-$("pause").onclick = () => stop("Compute paused. Select Resume to continue.", true);
+$("pause").onclick = () => stop("Compute paused. Select Resume to continue.", true, "paused");
 $("disconnect").onclick = () => {
   stop("Disconnected. Start again to contribute.", false);
   $("consent").checked = false;
@@ -314,7 +479,7 @@ $("copy-code").onclick = () => navigator.clipboard.writeText($("pair-code").valu
 $("gpu-test").onclick = gpuCheck;
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) return;
-  if (participation) stop("Paused because this page was hidden.", true);
+  if (participation) stop("Compute paused because this page was hidden. Select Resume to continue.", true, "paused");
   gpuExperiment?.stop();
 });
 window.addEventListener("pagehide", () => {
@@ -338,3 +503,4 @@ async function initialize() {
 }
 capabilities().catch(() => {});
 initialize().catch(showError);
+setInterval(refreshProgress, 4000);

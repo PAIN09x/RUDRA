@@ -21,6 +21,7 @@ from importlib.resources import files
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from indian_ai_lab.connect.protocol import MAX_BROWSER_SESSION_SECONDS, MAX_SESSION_SECONDS
 from indian_ai_lab.hardware.memory_budget import ResourceBudgetExceeded
 from indian_ai_lab.utils.validation import atomic_write_json, get_project_root, load_json_config
 from indian_ai_lab.web.state import Workspace, bounded, ensure_resources, key, label, prompt_context
@@ -228,9 +229,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._headers(HTTPStatus.OK, mime, len(data))
                 self.wfile.write(data)
                 return
-            if not writing and path.path == "/theme.css":
-                body = files("indian_ai_lab.connect").joinpath("assets", "theme.css").read_bytes()
-                self._headers(200, "text/css; charset=utf-8", len(body))
+            if not writing and path.path in {"/theme.css", "/dropdown.js"}:
+                filename = path.path[1:]
+                body = files("indian_ai_lab.connect").joinpath("assets", filename).read_bytes()
+                mime = "text/css" if filename == "theme.css" else "text/javascript"
+                self._headers(200, f"{mime}; charset=utf-8", len(body))
                 self.wfile.write(body)
                 return
             if not writing and path.path == "/appearance.css":
@@ -328,6 +331,7 @@ class Handler(BaseHTTPRequestHandler):
                 "enabled": True, **worker.pilot.snapshot(), "local_origin": worker.origin,
                 "remote_origin": internet["origin"] if internet else gate.origin if gate else None,
                 "remote_ready": bool(internet["origin"]) if internet else bool(gate and gate.ready(worker.origin)),
+                "session_limits": {"browser": MAX_BROWSER_SESSION_SECONDS, "native": MAX_SESSION_SECONDS},
                 "peer_online": getattr(gate, "peer_online", None),
                 "gateway_enabled": getattr(gate, "enabled", None) if not internet else None,
                 "internet_pilot": internet,
@@ -404,7 +408,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/training/start":
             with state.lock:
                 internet = self.server.internet
-                if internet and internet.status()["state"] in {"starting", "ready", "stopping"}:
+                if internet and internet.status()["state"] not in {"idle", "failed"}:
                     raise RuntimeError("Stop Internet Pilot before starting local ARJUN training.")
                 result = {"id": state.begin_training(data["model"], data["device"], data["steps"],
                                                    data.get("resume"), data.get("source"))}
@@ -437,17 +441,21 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     internet.shutdown(wait=False)
             return internet.status()
-        if operation == "create":
+        if operation == "create" or (operation == "reinvite" and set(data) == {"id"} and internet):
             if data.get("mode") == "native" and worker.pilot.package is None:
                 raise ValueError("Start Connect with a verified Windows worker package.")
             with worker.pilot.lock:
                 origin = worker.origin
-                if data.get("audience") == "peer":
+                if operation == "reinvite" or data.get("audience") == "peer":
                     gate = worker.gate
                     origin = internet.status()["origin"] if internet else gate.origin if gate else None
-                    if origin is None or gate is None or not gate.ready(worker.origin):
+                    if origin is None or gate is None or origin != gate.origin or not gate.ready(worker.origin):
                         raise ValueError("The approved HTTPS route is unavailable.")
-                identifier, secret = worker.pilot.invites.create(data)
+                if operation == "reinvite":
+                    identifier = data["id"]
+                    secret = worker.pilot.invites.reissue(identifier)
+                else:
+                    identifier, secret = worker.pilot.invites.create(data)
             return {"id": identifier, "link": f"{origin}/#invite={secret}"}
         if operation in ("approve", "revoke") and set(data) == {"id"}:
             return worker.pilot.change(data["id"], operation == "approve")

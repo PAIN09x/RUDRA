@@ -13,6 +13,7 @@ h2 { font-size: 1.2rem; }
 .panel { background: var(--panel); padding: clamp(1rem, 3vw, 1.75rem); border: 1px solid var(--border); border-radius: .85rem; box-shadow: var(--shadow); }
 #status { border-left: 3px solid var(--accent); padding: .35rem .75rem; background: var(--selected); }
 label { display: block; margin-block: .8rem; font-weight: 650; }
+label .rudra-dropdown { margin-top: .35rem; }
 input:not([type=checkbox]) { display: block; width: 100%; margin-top: .35rem; }
 input[type=number], input[readonly], #device-name { padding: .6rem; border: 1px solid var(--border); border-radius: .45rem; font: inherit; background: var(--raised); color: var(--text); }
 input[type=range], input[type=checkbox] { accent-color: var(--accent); }
@@ -24,9 +25,18 @@ output { color: var(--accent); margin-left: .45rem; }
 button { border-radius: .4rem; border: 1px solid var(--accent); background: var(--accent); color: var(--ink); font: inherit; font-weight: 700; min-height: 2.75rem; padding: .45rem .85rem; cursor: pointer; }
 button.secondary { border-color: var(--border); background: transparent; color: var(--text); }
 button:disabled { opacity: .48; cursor: default; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent-secondary); outline-offset: 3px; }
 dl { margin: 0 0 1rem; }
 dt { color: var(--muted); font-size: .85rem; }
 dd { margin: 0 0 .6rem; overflow-wrap: anywhere; }
 #gpu-result { margin-top: .8rem; overflow-wrap: anywhere; }
+.metrics, .contribution-graphs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+.metrics div, .contribution-graphs figure { border: 1px solid var(--border); border-radius: .45rem; padding: .5rem; }
+.metrics dd { margin-bottom: 0; font-variant-numeric: tabular-nums; }
+.contribution-graphs figure { margin: 0; }
+.contribution-graphs figcaption { font-size: .85rem; font-weight: 650; }
+.bars { display: flex; align-items: end; gap: 2px; height: 4rem; padding-top: .35rem; border-bottom: 1px solid var(--border); }
+.bars i { flex: 1; height: var(--bar-height); background: var(--accent); border-radius: .2rem .2rem 0 0; }
+.bars p, .bars + p { margin: .3rem 0; color: var(--muted); font-size: .8rem; }
 @media (max-width: 43rem) { .layout { grid-template-columns: 1fr; } }
+@media (max-width: 26rem) { .contribution-graphs { grid-template-columns: 1fr; } }

@@ -9,6 +9,7 @@
   --muted: #64748b;
   --border: #dce7df;
   --selected: #e3f3e9;
+  --option-hover: #ecfdf5;
   --ink: #ffffff;
   --error: #a52828;
   --shadow: 0 2px 8px #153c3008;
@@ -25,7 +26,37 @@
   --muted: #adc3b8;
   --border: #375044;
   --selected: #244335;
+  --option-hover: #2a4238;
   --ink: #102019;
   --error: #fda4a4;
   --shadow: none;
 }
+.rudra-dropdown { position: relative; display: block; min-width: 0; -webkit-tap-highlight-color: transparent; }
+.rudra-dropdown .dropdown-trigger {
+  width: 100%; min-height: 2.75rem; display: flex; align-items: center; justify-content: space-between;
+  gap: .65rem; padding: .45rem .65rem; text-align: start; font: inherit; font-weight: 600;
+  color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: .45rem;
+  overflow-wrap: anywhere;
+}
+.rudra-dropdown .dropdown-trigger::after {
+  content: ""; width: .4rem; height: .4rem; flex: none; margin: -.2rem .12rem 0 0;
+  border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.rudra-dropdown .dropdown-trigger:focus-visible { outline: 2px solid var(--accent-secondary); outline-offset: 2px; }
+.rudra-dropdown .dropdown-trigger[aria-expanded="true"] { border-color: var(--accent-secondary); }
+.rudra-dropdown .dropdown-trigger:disabled { opacity: .55; cursor: default; }
+.dropdown-options {
+  display: block; position: absolute; inset: calc(100% + .25rem) 0 auto; z-index: 15;
+  max-height: var(--dropdown-height, 16rem); overflow-y: auto; overscroll-behavior: contain;
+  padding: .25rem; border: 1px solid var(--border); border-radius: .45rem; box-shadow: var(--shadow);
+  background: var(--panel); color: var(--text);
+}
+.dropdown-options.opens-up { inset: auto 0 calc(100% + .25rem); }
+.dropdown-options [role="option"] {
+  display: block; min-height: 2.5rem; padding: .45rem .55rem; border-radius: .25rem;
+  font-weight: 500; overflow-wrap: anywhere; cursor: pointer;
+}
+.dropdown-options [role="option"]:hover:not([aria-disabled="true"]), .dropdown-options [data-active] { background: var(--option-hover); }
+.dropdown-options [aria-selected="true"] { background: var(--selected); font-weight: 650; }
+.dropdown-options [data-active] { outline: 1px solid var(--accent-secondary); outline-offset: -1px; }
+.dropdown-options [aria-disabled="true"] { color: var(--muted); opacity: .7; cursor: default; }

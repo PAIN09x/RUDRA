@@ -1,4 +1,4 @@
-"use strict";
+import {themeSelect} from "./dropdown.js";
 
 const $ = (id) => document.getElementById(id);
 const node = (tag, text = "", css = "") => {
@@ -314,6 +314,7 @@ function cardGrid(content, ...cards) {
 function ask(field, input) {
   const label = node("label", field);
   label.append(input);
+  if (input instanceof HTMLSelectElement) themeSelect(input, field);
   return label;
 }
 
@@ -389,8 +390,8 @@ async function telemetryPanel(content, selected) {
       const controls = $("studio-actions");
       controls.hidden = false;
       internetButton(controls, shared.internet_pilot, (enabled) => studioAction(async () => {
-        const result = await api("/api/connect/internet", {enabled});
-        status("studio-status", result.message);
+        status("studio-status", "");
+        await api("/api/connect/internet", {enabled});
         await telemetryPanel(content, selected);
       }));
       updateButton(controls, "connect", "Open Connect", () => {
@@ -398,6 +399,7 @@ async function telemetryPanel(content, selected) {
         status("studio-status", "");
         return studioAction(renderStudio);
       });
+      pilot.append(node("p", pilotMessage(shared.internet_pilot)));
     }
     if (shared.enabled) {
       const runStatus = shared.round >= shared.rounds ? "Complete" : shared.health;
@@ -663,21 +665,23 @@ async function connectPanel(content) {
   const workload = selector([["linear_fp64", "Linear regression (FP64)"]]);
   const expires = number(1, 60, 15);
   const duty = number(10, 100, 25);
-  const seconds = number(30, 240, 120);
+  const seconds = number(30, data.session_limits[mode.value], 120);
+  mode.addEventListener("change", () => { seconds.max = data.session_limits[mode.value]; });
   const inputs = node("div");
   inputs.className = "connect-fields";
   for (const [name, input] of [["Device name", device], ["Access route", audience], ["Training slot", slot],
     ["Compute mode", mode], ["Permitted workload", workload], ["Link expires in minutes", expires],
     ["Maximum scheduling target (%)", duty], ["Maximum session (seconds)", seconds]]) {
-    const label = node("label", name);
-    label.append(input);
-    inputs.append(label);
+    inputs.append(ask(name, input));
   }
+  const durationHint = node("p", "Browser session limits can include 120, 600, 1,800 or 3,600 seconds. Longer sessions require separate participant consent.");
+  durationHint.id = "session-limit-hint";
+  seconds.setAttribute("aria-describedby", durationHint.id);
   const create = node("button", "Create invitation", "primary");
   create.type = "submit";
   const share = node("div");
   let sharedRemotely = false;
-  form.append(inputs, create, share);
+  form.append(inputs, durationHint, create, share);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     studioAction(async () => {
@@ -697,6 +701,7 @@ async function connectPanel(content) {
     });
   });
   const diagnostics = node("p");
+  diagnostics.setAttribute("role", "status");
   const controls = node("div", "", "actions");
   const list = node("div", "", "device-list");
   let refreshing = false;
@@ -707,15 +712,19 @@ async function connectPanel(content) {
     try {
       const snapshot = await api("/api/connect");
       if (!panel.isConnected) return;
-      diagnostics.textContent = snapshot.internet_pilot?.message || (snapshot.remote_ready
+      const message = snapshot.internet_pilot ? pilotMessage(snapshot.internet_pilot) : (snapshot.remote_ready
         ? `Gateway connected · ${snapshot.remote_origin}` : snapshot.remote_origin
           ? "Gateway unavailable. Check HTTPS and coordinator credentials."
           : "Configure an approved HTTPS gateway to invite a remote computer.");
+      if (diagnostics.textContent !== message) diagnostics.textContent = message;
       if (sharedRemotely && (!snapshot.remote_ready || currentOrigin !== snapshot.remote_origin)) share.replaceChildren();
-      if (snapshot.remote_ready && audience.options[1].disabled) audience.value = "peer";
+      const wasDisabled = audience.options[1].disabled;
       currentOrigin = snapshot.remote_origin;
-      audience.options[1].disabled = !snapshot.remote_ready;
-      if (!snapshot.remote_ready && audience.value === "peer") audience.value = "local";
+      if (wasDisabled === snapshot.remote_ready) {
+        audience.options[1].disabled = !snapshot.remote_ready;
+        if (snapshot.remote_ready) audience.value = "peer";
+        else if (audience.value === "peer") audience.value = "local";
+      }
       const pilot = snapshot.internet_pilot;
       if (pilot) {
         internetButton(controls, pilot, (enabled) => change("internet", null, {enabled}));
@@ -769,9 +778,18 @@ function updateButton(group, key, label, handler, disabled = false) {
 }
 
 function internetButton(group, pilot, change) {
-  const active = pilot.state === "ready" || pilot.state === "starting";
-  updateButton(group, "internet", active ? "Stop Internet Pilot" : "Start Internet Pilot",
+  const active = !["idle", "failed"].includes(pilot.state);
+  const label = pilot.state === "failed" ? "Retry Connection" : active ? "Stop Internet Pilot" : "Start Internet Pilot";
+  updateButton(group, "internet", label,
     () => change(!active), pilot.state === "stopping");
+}
+
+function pilotMessage(pilot) {
+  const states = {idle: "Stopped", starting: "Starting", connector_registered: "Connector registered",
+    dns_resolving: "DNS resolving", https_verifying: "HTTPS verifying", ready: "Ready", failed: "Failed", stopping: "Stopping"};
+  const edge = pilot.edge_registered && ["dns_resolving", "https_verifying"].includes(pilot.state)
+    ? "Connector registered · " : "";
+  return `${edge}${states[pilot.state]} · ${pilot.message}`;
 }
 
 async function devicesPanel(content, root) {
@@ -782,13 +800,16 @@ async function devicesPanel(content, root) {
   dialog.setAttribute("aria-label", "Device details");
   content.append(dialog);
   let selectedId = "";
+  let sharedOrigin = null;
+  let replacement;
   const change = (operation, id, extras = {}) => studioAction(async () => {
     await api("/api/connect/" + operation, {id, ...extras});
     if (dialog.open) dialog.close();
     await refreshDevices(true);
   });
-  function show(row) {
+  function show(row, routeReady) {
     selectedId = row.id;
+    sharedOrigin = null;
     dialog.replaceChildren(node("h2", row.label));
     const detail = deviceDetails(row);
     const alias = node("input");
@@ -805,21 +826,37 @@ async function devicesPanel(content, root) {
     if (row.status === "approved") controls.append(action(row.founder_paused ? "Allow compute" : "Pause device",
       () => change("pause_device", row.id, {paused: !row.founder_paused})));
     if (row.renewable) controls.append(action("Renew access", () => change("renew", row.id)));
+    replacement = node("div", "", "form-grid");
+    if (routeReady && row.reinvite_eligible) {
+      const reInvite = action("Re-invite on current route", () => studioAction(async () => {
+        const {link} = await api("/api/connect/reinvite", {id: row.id});
+        sharedOrigin = new URL(link).origin;
+        reInvite.disabled = true;
+        const field = node("input");
+        field.readOnly = true;
+        field.value = link;
+        replacement.replaceChildren(ask("Replacement invitation · expires in 5 minutes", field),
+          action("Copy invitation link", () => studioAction(() => navigator.clipboard.writeText(link))));
+      }));
+      controls.append(reInvite);
+    }
     if (["pending", "approved"].includes(row.status) || row.renewable) controls.append(action("Revoke", () => {
       if (confirm("Revoke this enrollment and disconnect the device?")) change("revoke", row.id);
     }));
-    dialog.append(form, controls, detail, action("Close device details", () => dialog.close()));
+    dialog.append(form, controls, replacement, detail, action("Close device details", () => dialog.close()));
     dialog.showModal();
   }
   dialog.onclose = () => list.querySelector(`[data-device="${selectedId}"]`)?.focus();
   async function refreshDevices(force = false) {
     const snapshot = await api("/api/connect");
+    if (dialog.open && sharedOrigin && snapshot.remote_origin !== sharedOrigin) replacement.replaceChildren();
     if (!root.isConnected || dialog.open || (!force && list.contains(document.activeElement))) return;
     list.replaceChildren();
     for (const row of (snapshot.devices || []).filter((item) => item.device_id)) {
-      const item = card(row.label, row.connection_state, row.mode === "browser" ? "Browser Web Worker · FP64" : "Windows CPU · FP64");
+      const state = row.route_retired && row.status === "revoked" ? "Previous route retired" : row.connection_state;
+      const item = card(row.label, state, row.mode === "browser" ? "Browser Web Worker · FP64" : "Windows CPU · FP64");
       item.append(node("p", `${(row.contribution.samples ?? 0).toLocaleString()} committed samples · ${row.contribution.accepted ?? 0} accepted updates`));
-      const button = action("View device details", () => show(row));
+      const button = action("View device details", () => show(row, snapshot.internet_pilot && snapshot.remote_ready));
       button.dataset.device = row.id;
       item.append(button);
       list.append(item);
@@ -1050,6 +1087,7 @@ $("login-form").addEventListener("submit", async (event) => {
 $("history-toggle").addEventListener("click", () => toggleHistory($("history-panel").hidden));
 $("new-chat").addEventListener("click", () => guarded(newChat));
 for (const id of ["prompt", "models", "context-mode", "tokens"]) $(id).addEventListener("input", scheduleContext);
+for (const id of ["models", "context-mode"]) themeSelect($(id));
 $("logout").addEventListener("click", () => guarded(async () => {
   if (streaming) throw new Error("Stop generation before signing out.");
   await api("/api/logout", {});
