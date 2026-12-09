@@ -1,0 +1,345 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-09",
+  "status": "PARTIAL",
+  "scope": "authorized local sprint",
+  "branch": "feature/rudra-advanced-development",
+  "verified_source_commit": "9c1327ad05839f2bd9e17b829fb3577db1c9d374",
+  "gates": {
+    "M01": "PASS",
+    "M02": "PARTIAL",
+    "M03": "FAIL",
+    "M04": "PARTIAL",
+    "M05": "PARTIAL",
+    "C01": "PASS",
+    "C02": "PASS",
+    "C03": "PARTIAL",
+    "C04": "PASS",
+    "C05": "PASS",
+    "C06": "PARTIAL",
+    "O01": "PARTIAL",
+    "O02": "PARTIAL",
+    "O03": "PARTIAL",
+    "O04": "SKIPPED",
+    "O05": "SKIPPED",
+    "H01": "PARTIAL",
+    "H02": "PASS",
+    "H03": "PASS",
+    "H04": "PARTIAL",
+    "H05": "BLOCKED",
+    "E01": "PASS",
+    "E02": "PASS",
+    "E03": "PASS",
+    "E04": "SKIPPED",
+    "E05": "BLOCKED",
+    "S01": "PARTIAL",
+    "S02": "PARTIAL",
+    "S03": "PASS",
+    "S04": "PASS",
+    "S05": "PARTIAL",
+    "F01": "PARTIAL",
+    "F02": "PASS",
+    "F03": "PARTIAL",
+    "F04": "PASS",
+    "F05": "PARTIAL",
+    "P01": "BLOCKED",
+    "P02": "BLOCKED",
+    "P03": "BLOCKED",
+    "P04": "BLOCKED",
+    "P05": "BLOCKED",
+    "P06": "BLOCKED"
+  },
+  "hardware": {
+    "cpu": "Intel Core i5-11300H",
+    "physical_cores": 4,
+    "logical_processors": 8,
+    "ram_usable_gib": 7.788383483886719,
+    "ram_preflight_mib": 561.67578125,
+    "vram_total_mib": 4096,
+    "vram_preflight_mib": 3594,
+    "gpu": "NVIDIA GeForce GTX 1650"
+  },
+  "numerical": {
+    "contract": "decoder_fp32_single_window_v1",
+    "original_gate": "FAIL",
+    "atol": 2e-05,
+    "rtol": 0.001,
+    "cpu_reference_runs": [
+      {
+        "seed": 101,
+        "rounds": 3,
+        "parameters": 705408,
+        "valid_targets": 172,
+        "partitioned_pooled_ratio": 1.939446069954395,
+        "canonical_pooled_ratio": 1.939446069954395,
+        "pooled_partitioned_fp64_max_abs": 2.1067522726347931e-13
+      },
+      {
+        "seed": 202,
+        "rounds": 3,
+        "parameters": 705408,
+        "valid_targets": 172,
+        "partitioned_pooled_ratio": 0.9838838669200011,
+        "canonical_pooled_ratio": 0.9838838669200011,
+        "pooled_partitioned_fp64_max_abs": 6.280392872426432e-14
+      },
+      {
+        "seed": 303,
+        "rounds": 3,
+        "parameters": 705408,
+        "valid_targets": 172,
+        "partitioned_pooled_ratio": 0.9248008969606444,
+        "canonical_pooled_ratio": 0.9248063513076448,
+        "pooled_partitioned_fp64_max_abs": 1.1177864189804154e-13
+      }
+    ]
+  },
+  "browser": {
+    "physical_computers": 1,
+    "route": "loopback",
+    "rounds": 5,
+    "updates": 10,
+    "valid_tokens": 266,
+    "elapsed_ms_from_resume": 39114.92869999999,
+    "tokens_per_second_from_resume": 6.800472577622264,
+    "application_bytes": 1943354,
+    "accepted_update_replay_exact": true,
+    "studio_local_worker": true
+  },
+  "native": {
+    "cpu": {
+      "rounds": 3,
+      "valid_tokens": 159,
+      "elapsed_ms": 16150.249500002246,
+      "traffic_bytes": 870839,
+      "compute_ms": 114.76020000000001,
+      "accepted_update_replay_exact": true
+    },
+    "cuda": {
+      "rounds": 3,
+      "valid_tokens": 159,
+      "elapsed_ms": 24772.10780000314,
+      "traffic_bytes": 871204,
+      "compute_ms": 1643.6154999999999,
+      "accepted_update_replay_exact": true,
+      "retry_after_ram_guard": true
+    }
+  },
+  "webgpu_rmsnorm": {
+    "chrome": "158.0.8127.108",
+    "operation": "rmsnorm",
+    "backend": "intel",
+    "fallback": false,
+    "forward": {
+      "absolute": 4.76837158203125e-07,
+      "scaleRatio": 0.010522010551949177
+    },
+    "inputGradient": {
+      "absolute": 0.0001220703125,
+      "scaleRatio": 0.04573201842744244
+    },
+    "weightGradient": {
+      "absolute": 1.9073486328125e-06,
+      "scaleRatio": 0.05304353101535177
+    },
+    "uploadMs": 9.400000005960464,
+    "gpuMs": 0.262144,
+    "dispatchMs": 4.300000011920929,
+    "readbackMs": 64.59999999403954,
+    "totalMs": 11731.5,
+    "allocatedBytes": 24992,
+    "pass": true,
+    "aborted": true
+  },
+  "download_simulation": {
+    "mode": "virtual download latency simulation",
+    "payload_bytes": 92112,
+    "scenarios": [
+      {
+        "rtt_ms": 20,
+        "mbps": 50,
+        "requests": 4,
+        "optimized_ms": 54.73792,
+        "serial_reference_ms": 94.73792
+      },
+      {
+        "rtt_ms": 100,
+        "mbps": 10,
+        "requests": 4,
+        "optimized_ms": 273.6896,
+        "serial_reference_ms": 473.68960000000004
+      },
+      {
+        "rtt_ms": 200,
+        "mbps": 5,
+        "requests": 4,
+        "optimized_ms": 547.3792,
+        "serial_reference_ms": 947.3792000000001
+      },
+      {
+        "rtt_ms": 300,
+        "mbps": 1,
+        "requests": 4,
+        "optimized_ms": 1336.8960000000002,
+        "serial_reference_ms": 1936.8960000000002
+      }
+    ],
+    "interruption_rejected": true,
+    "corruption_rejected": true,
+    "verified_cache_reuse": true
+  },
+  "scaling_parameter_counts": {
+    "debug": 22624,
+    "initial": 705408,
+    "approx_1m": 984192,
+    "approx_3m": 2853312,
+    "approx_10m": 9999680
+  },
+  "tokenizers": [
+    {
+      "identity": {
+        "algorithm": "byte_bpe_v1",
+        "schema_version": 1,
+        "fingerprint": "7cc58b1cbaa8b36e02a62b4a736de4cdf1c0945815d1699338ad02b4be10ff70",
+        "vocab_size": 384
+      },
+      "coverage": {
+        "english": {
+          "tokens_per_sample": [
+            27,
+            36
+          ],
+          "utf8_bytes": 96,
+          "tokens_per_utf8_byte": 0.65625,
+          "tokens_per_whitespace_field": 3.9375,
+          "single_byte_token_count": 37,
+          "round_trip_exact": true
+        },
+        "gujarati": {
+          "tokens_per_sample": [
+            32,
+            60
+          ],
+          "utf8_bytes": 209,
+          "tokens_per_utf8_byte": 0.44019138755980863,
+          "tokens_per_whitespace_field": 6.571428571428571,
+          "single_byte_token_count": 41,
+          "round_trip_exact": true
+        },
+        "hindi": {
+          "tokens_per_sample": [
+            28,
+            65
+          ],
+          "utf8_bytes": 210,
+          "tokens_per_utf8_byte": 0.44285714285714284,
+          "tokens_per_whitespace_field": 5.470588235294118,
+          "single_byte_token_count": 40,
+          "round_trip_exact": true
+        },
+        "code": {
+          "tokens_per_sample": [
+            28,
+            37
+          ],
+          "utf8_bytes": 102,
+          "tokens_per_utf8_byte": 0.6372549019607843,
+          "tokens_per_whitespace_field": 5.0,
+          "single_byte_token_count": 46,
+          "round_trip_exact": true
+        },
+        "math": {
+          "tokens_per_sample": [
+            25,
+            27
+          ],
+          "utf8_bytes": 63,
+          "tokens_per_utf8_byte": 0.8253968253968254,
+          "tokens_per_whitespace_field": 3.25,
+          "single_byte_token_count": 42,
+          "round_trip_exact": true
+        }
+      }
+    },
+    {
+      "identity": {
+        "algorithm": "byte_bpe_v1",
+        "schema_version": 1,
+        "fingerprint": "63d01dd50a97c8fb9421d288e9e8e1525c413ab81b05213aff809f589efffd44",
+        "vocab_size": 512
+      },
+      "coverage": {
+        "english": {
+          "tokens_per_sample": [
+            26,
+            29
+          ],
+          "utf8_bytes": 96,
+          "tokens_per_utf8_byte": 0.5729166666666666,
+          "tokens_per_whitespace_field": 3.4375,
+          "single_byte_token_count": 29,
+          "round_trip_exact": true
+        },
+        "gujarati": {
+          "tokens_per_sample": [
+            38,
+            71
+          ],
+          "utf8_bytes": 209,
+          "tokens_per_utf8_byte": 0.5215311004784688,
+          "tokens_per_whitespace_field": 7.785714285714286,
+          "single_byte_token_count": 51,
+          "round_trip_exact": true
+        },
+        "hindi": {
+          "tokens_per_sample": [
+            33,
+            76
+          ],
+          "utf8_bytes": 210,
+          "tokens_per_utf8_byte": 0.5190476190476191,
+          "tokens_per_whitespace_field": 6.411764705882353,
+          "single_byte_token_count": 52,
+          "round_trip_exact": true
+        },
+        "code": {
+          "tokens_per_sample": [
+            24,
+            36
+          ],
+          "utf8_bytes": 102,
+          "tokens_per_utf8_byte": 0.5882352941176471,
+          "tokens_per_whitespace_field": 4.615384615384615,
+          "single_byte_token_count": 40,
+          "round_trip_exact": true
+        },
+        "math": {
+          "tokens_per_sample": [
+            24,
+            28
+          ],
+          "utf8_bytes": 63,
+          "tokens_per_utf8_byte": 0.8253968253968254,
+          "tokens_per_whitespace_field": 3.25,
+          "single_byte_token_count": 41,
+          "round_trip_exact": true
+        }
+      }
+    }
+  ],
+  "qa": {
+    "windows_baseline_passed": 177,
+    "windows_baseline_failed": 1,
+    "windows_rerun_passed": 180,
+    "windows_rerun_failed": 0,
+    "ruff": "PASS",
+    "pip_check": "PASS",
+    "javascript_syntax": "PASS",
+    "github_cpu_ci": {
+      "conclusion": "success",
+      "passed": 176,
+      "deselected": 4,
+      "url": "https://github.com/PAIN09x/RUDRA/actions/runs/48297765954"
+    }
+  }
+}

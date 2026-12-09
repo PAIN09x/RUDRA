@@ -9,11 +9,11 @@ PASS denotes measured evidence for the stated scope. PARTIAL denotes verified pi
 | M03 Original 705K pooled FP32 | FAIL | Seed 101 reached `5.929451435804367e-5` absolute error and `1.939446` times the unchanged tolerance at round 3. |
 | M04 Multi-round optimizer correctness | PARTIAL | Measured AdamW moments and effective updates over three rounds for three seeds. The new canonical arm ran in a single CPU process. |
 | M05 Checkpoint and RNG continuity | PARTIAL | Earlier Phase 06 debug checkpoint replay was exact. This sprint's new 705K canonical reference did not exercise persistent canonical replay. |
-| C01 Browser CPU full Transformer | PASS | Phase 06 implemented full debug forward/backward, compared real named gradients with PyTorch, and committed five Chrome rounds. |
+| C01 Browser CPU full Transformer | PASS | The current Chrome rerun committed five rounds and ten updates for 266 valid targets. The independent PyTorch reference audit passed. |
 | C02 WebGPU operations | PASS | Intel WebGPU RMSNorm forward, input gradient and weight gradient passed. Phase 06 also verified QKV. |
 | C03 Full WebGPU Transformer backward | PARTIAL | QKV and RMSNorm operate on GPU in verified experiments. End-to-end WebGPU training remains incomplete. |
-| C04 Native CPU | PASS | Phase 06 installed PyTorch CPU committed three local debug rounds and matched the partition-matched reference exactly. |
-| C05 Native CUDA | PASS | Phase 06 installed GTX 1650 CUDA committed three local debug rounds and passed both debug reference comparisons. |
+| C04 Native CPU | PASS | The installed PyTorch CPU rerun committed three local debug rounds and passed the reference audit. |
+| C05 Native CUDA | PASS | The installed GTX 1650 CUDA rerun committed three local debug rounds and passed the reference audit. The first attempt stopped at the existing resource guard. |
 | C06 Native package readiness | PARTIAL | The lightweight Windows package is scoped to the FP64 worker. The Transformer worker uses the installed local runtime, and remote onboarding remains gated. |
 | O01 Performance baseline | PARTIAL | Phase 06 measured end-to-end browser, transfer, payload and compute timing. A full per-stage timing decomposition remains open. |
 | O02 Tensor transport | PARTIAL | Added two bounded concurrent, individually verified browser chunk reads. Virtual latency scenarios quantify the effect of overlapping request RTT. |
@@ -31,7 +31,7 @@ PASS denotes measured evidence for the stated scope. PARTIAL denotes verified pi
 | E04 One-to-five logical worker simulation | SKIPPED | The tested implementation covers one or two workers. A three-to-five worker simulation remains open. |
 | E05 Five physical computers | BLOCKED | Requires compatible scheduling and five consenting physical participants. |
 | S01 Studio start and resume | PARTIAL | Existing local training controls start and resume. Shared run creation still uses the Connect launcher. |
-| S02 Coordinator plus local worker | PARTIAL | Studio can prepare the existing consented loopback browser workflow. Native self-launch and full shared run creation remain open. |
+| S02 Coordinator plus local worker | PARTIAL | Chrome verified the Studio action from coordinator-only status through a consented local browser session. Native self-launch and full shared run creation remain open. |
 | S03 Session and invitation management | PASS | Existing Studio regression coverage includes cancellation, reconnect, re-invite, release and stop controls. |
 | S04 Actual contribution telemetry | PASS | Phase 06 browser and native evidence includes committed valid targets, compute and payload counters. |
 | S05 Actionable recovery controls | PARTIAL | Existing invitation recovery plus local slot diagnostics. Full checkpoint, backend and transfer recovery UX remains open. |
