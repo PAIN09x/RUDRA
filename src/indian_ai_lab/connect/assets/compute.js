@@ -1,4 +1,5 @@
 import {gpuComparison} from "./webgpu.js";
+import {computeDecoder, layout, loadWeights, saveGradients} from "./decoder.js";
 
 const task = "linear_fp64";
 const names = ["weight", "bias"];
@@ -79,6 +80,20 @@ if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScop
     try {
       if (data.operation === "gpu") {
         self.postMessage({result: await gpuComparison(linearGradient)});
+        return;
+      }
+      if (data.operation === "causal_decoder_fp32") {
+        const {registration, job, checkpoint} = data;
+        const shapes = layout(registration.decoder.model);
+        const weights = loadWeights(checkpoint, shapes);
+        const start = performance.now();
+        const computed = computeDecoder(registration.decoder, job.inputs, job.targets, weights);
+        const end = performance.now();
+        if (computed.count !== job.count) throw new Error("Assigned valid target count differs.");
+        const gradients = saveGradients(computed.gradients, shapes);
+        self.postMessage({result: {count: computed.count, loss_sum: computed.loss,
+          start_ns: Math.max(1, Math.round(start * 1e6)), end_ns: Math.max(1, Math.round(end * 1e6))},
+          gradients, elapsed: end - start, serializeMs: performance.now() - end}, [gradients]);
         return;
       }
       if (data.operation !== task) throw new Error("Unregistered compute backend.");

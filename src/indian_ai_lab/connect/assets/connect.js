@@ -1,6 +1,7 @@
 import {checksum, hex} from "./compute.js";
 import {themeSelect} from "./dropdown.js";
 import {describeGPU} from "./webgpu.js";
+import {capability, decoderTask, trainDecoder} from "./tensor-client.js";
 
 const $ = (id) => document.getElementById(id);
 function theme(value) {
@@ -31,6 +32,8 @@ let checkingProgress = false;
 let gatewayDeadline;
 let gatewayWarning = false;
 let monitoringVersion;
+let workload;
+let unit = "samples";
 let browserTelemetry = {web_worker: typeof Worker === "function"};
 const syncDuration = themeSelect($("seconds"));
 const ordinarySessionLimit = 240;
@@ -39,15 +42,16 @@ function status(message) {
   $("status").textContent = message;
 }
 
-async function api(route, {body, credential = token, signal, binary = false, keepalive = false} = {}) {
+async function api(route, {body, credential = token, signal, binary = false, keepalive = false,
+  mime = "application/json"} = {}) {
   const deadline = AbortSignal.timeout(binary ? 35000 : 4500);
   const request = {credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
     signal: signal ? AbortSignal.any([signal, deadline]) : deadline, keepalive};
   if (body !== undefined) {
     request.method = "POST";
-    request.headers = {"Content-Type": "application/json"};
+    request.headers = {"Content-Type": mime};
     if (credential) request.headers.Authorization = "Bearer " + credential;
-    request.body = JSON.stringify(body);
+    request.body = mime === "application/json" ? JSON.stringify(body) : body;
   }
   let response;
   try {
@@ -219,7 +223,7 @@ function renderProgress(progress) {
   $("pending-updates").textContent = (total.pending ?? 0).toLocaleString();
   $("completed-assignments").textContent = total.completed_assignments.toLocaleString();
   $("compute-total").textContent = `${total.compute_ms.toFixed(2)} ms`;
-  renderGraph("sample-history", total.history, "samples", (value) => `${value.toLocaleString()} samples`);
+  renderGraph("sample-history", total.history, "samples", (value) => `${value.toLocaleString()} ${unit}`);
   renderGraph("compute-history", total.history, "compute_ms", (value) => `${value.toFixed(2)} ms`);
   setControls(Boolean(participation));
 }
@@ -306,13 +310,17 @@ async function run() {
     const threads = browserTelemetry.logical_cpus;
     const telemetry = monitoringVersion ? {...browserTelemetry} : threads ? {logical_cpus: threads} : {};
     const sent = performance.now();
-    const registration = await call("start", {mode: "browser", workload: "linear_fp64", consent: true,
+    const transformer = workload === decoderTask;
+    const registration = await call("start", {mode: "browser", workload, consent: true,
+      ...(transformer ? {capability} : {}),
       seconds, duty, telemetry, ...(extended ? {extended_consent: true} : {}),
       ...(device.policy_version === undefined ? {} : {policy_version: device.policy_version}),
       ...($("policy-consent").checked ? {policy_consent: true} : {})});
     setGateway(registration.gateway_remaining);
     const report = {...telemetry, rtt_ms: Math.round(performance.now() - sent)};
-    if (registration.config?.task !== "linear_fp64") throw new Error("The workload is incompatible with this browser.");
+    if (transformer ? registration.decoder?.wire !== capability.wire : registration.config?.task !== "linear_fp64") {
+      throw new Error("The workload is incompatible with this browser.");
+    }
     status("Connected. Waiting for an assigned batch.");
     $("connection").textContent = "Connected";
     $("latency").textContent = `${report.rtt_ms} ms`;
@@ -358,23 +366,17 @@ async function run() {
         await wait(350, abort.signal);
         continue;
       }
-      status(`Computing round ${job.round} · ${job.count.toLocaleString()} assigned samples on browser CPU.`);
+      status(`Computing round ${job.round} · ${job.count.toLocaleString()} assigned ${unit} on browser CPU.`);
       const reference = Object.fromEntries(jobFields.map((key) => [key, job[key]]));
-      const {checkpoint} = await call("model", reference);
-      const computed = await active.worker.run({operation: "linear_fp64", registration, job, checkpoint});
-      abort.signal.throwIfAborted();
-      const contribution = {...reference, ...computed.result};
-      let ack;
-      try {
-        ack = await call("submit", contribution);
-      } catch (error) {
-        if (error.status || abort.signal.aborted) throw error;
-        ack = await call("submit", contribution);
-      }
+      const computed = transformer
+        ? await trainDecoder({call, api, active, registration, job, reference})
+        : await trainLinear(call, active, registration, job, reference);
+      const {ack} = computed;
       if (!secretPattern.test(ack.update_id) || typeof ack.duplicate !== "boolean") throw new Error("Missing coordinator receipt.");
       pendingRound = job.round;
-      $("receipt").textContent = "Round " + job.round + ": " + job.count.toLocaleString() + " samples acknowledged · " +
-        computed.elapsed.toFixed(2) + " ms CPU compute.";
+      $("receipt").textContent = `Round ${job.round} · ${job.count.toLocaleString()} ${unit} acknowledged · ` +
+        computed.elapsed.toFixed(2) + " ms CPU compute" +
+        (Number.isFinite(computed.communicationMs) ? ` · ${computed.communicationMs.toFixed(1)} ms transfer.` : ".");
       lastReport = 0;
       await wait(Math.max(200, computed.elapsed * (100 / duty - 1)), abort.signal);
     }
@@ -396,6 +398,20 @@ async function run() {
       stop("Network or coordinator unavailable. Select Resume when the connection returns.", true, "network");
     } else stop(`${error.message} Select Resume to try again.`, true);
   }
+}
+
+async function trainLinear(call, active, registration, job, reference) {
+  const {checkpoint} = await call("model", reference);
+  const computed = await active.worker.run({operation: "linear_fp64", registration, job, checkpoint});
+  active.abort.signal.throwIfAborted();
+  const contribution = {...reference, ...computed.result};
+  try {
+    computed.ack = await call("submit", contribution);
+  } catch (error) {
+    if (error.status || active.abort.signal.aborted) throw error;
+    computed.ack = await call("submit", contribution);
+  }
+  return computed;
 }
 
 async function checkDevice() {
@@ -428,7 +444,8 @@ async function checkDevice() {
     }
   }
   $("download").disabled = !device.native_package;
-  $("pair").disabled = !device.native_package;
+  $("pair").disabled = !device.native_package && !device.local_decoder_worker;
+  $("download").hidden = Boolean(device.local_decoder_worker);
   updateDuty();
 }
 
@@ -576,6 +593,14 @@ window.addEventListener("pagehide", () => {
 
 async function initialize() {
   const info = await api("info");
+  workload = info.workload;
+  if (workload === decoderTask) {
+    unit = "valid tokens";
+    $("worker-workload").textContent = "Debug Transformer · Browser CPU";
+    $("worker-intro").textContent = "Compute causal language model gradients in a browser worker. Keep this tab visible.";
+    $("committed-label").textContent = "Committed valid tokens";
+    $("contribution-chart-label").textContent = "Committed valid tokens by round";
+  }
   monitoringVersion = info.monitoring_version;
   setGateway(info.gateway_remaining);
   if (info.protocol !== 1) throw new Error("This coordinator requires a newer version of Connect.");

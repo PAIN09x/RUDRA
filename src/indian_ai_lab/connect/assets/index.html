@@ -29,7 +29,7 @@
         <p id="invitation-expiry" class="note" hidden></p>
         <button id="refresh" hidden>Check approval</button>
         <div id="browser" hidden>
-          <p>Compute gradients for a small linear model on one browser worker. Keep this tab visible to participate.</p>
+          <p id="worker-intro">Compute gradients for a small linear model on one browser worker. Keep this tab visible to participate.</p>
           <label>Scheduling target <output id="duty-value"></output>
             <input id="duty" type="range" min="10" max="100" value="25">
           </label>
@@ -56,7 +56,7 @@
           <p id="receipt" aria-live="polite"></p>
           <h2>Live contribution</h2>
           <dl class="metrics">
-            <div><dt>Workload</dt><dd>FP64 linear regression · Browser CPU</dd></div>
+            <div><dt>Workload</dt><dd id="worker-workload">FP64 linear regression · Browser CPU</dd></div>
             <div><dt>Coordinator</dt><dd id="connection">Checking</dd></div>
             <div><dt>Round</dt><dd id="round">—</dd></div>
             <div><dt>Request latency</dt><dd id="latency">Unavailable</dd></div>
@@ -64,7 +64,7 @@
             <div><dt>Session remaining</dt><dd id="remaining">—</dd></div>
             <div><dt>Gateway remaining</dt><dd id="gateway-remaining">Unavailable</dd></div>
             <div><dt>Worker authorization expires</dt><dd id="authorization-expiry">Unavailable</dd></div>
-            <div><dt>Committed samples</dt><dd id="committed-samples">—</dd></div>
+            <div><dt id="committed-label">Committed samples</dt><dd id="committed-samples">—</dd></div>
             <div><dt>Accepted updates</dt><dd id="accepted-updates">—</dd></div>
             <div><dt>Committed updates</dt><dd id="committed-updates">—</dd></div>
             <div><dt>Pending accepted updates</dt><dd id="pending-updates">—</dd></div>
@@ -73,7 +73,7 @@
           </dl>
           <p class="note">An assignment is counted when the coordinator accepts its update. Samples count after the round commits. Compute time is measured by the browser worker.</p>
           <div class="contribution-graphs">
-            <figure><figcaption>Committed samples by round</figcaption><div id="sample-history" class="bars"></div></figure>
+            <figure><figcaption id="contribution-chart-label">Committed samples by round</figcaption><div id="sample-history" class="bars"></div></figure>
             <figure><figcaption>Reported CPU time by round</figcaption><div id="compute-history" class="bars"></div></figure>
           </div>
         </div>
