@@ -17,8 +17,8 @@ const state = resolve(process.env.RUDRA_QA_STUDIO_STATE || resolve("runs", runNa
 await mkdir(output, {recursive: true});
 
 const studioProcess = spawn(python, ["-m", "indian_ai_lab.web.server", "--port", "0", "--connect-port", "0",
-  "--state-root", state, "--connect-run", runName, "--connect-dynamic",
-  ...(internet ? ["--connect-internet-pilot"] : [])], {windowsHide: true, stdio: ["ignore", "pipe", "pipe"]});
+  "--state-root", state, "--connect-run", runName, "--connect-dynamic", "--connect-internet-pilot"],
+{windowsHide: true, stdio: ["ignore", "pipe", "pipe"]});
 let startup = "";
 studioProcess.stdout.on("data", (bytes) => { startup = (startup + bytes.toString()).slice(-4000); });
 studioProcess.stderr.resume();
@@ -113,7 +113,7 @@ try {
       return current.origin && current;
     }, 150000);
     publicOrigin = route.origin;
-    evidence.tunnel_peak_rss_mib = route.tunnel_rss_mib;
+    evidence.tunnel_rss_at_readiness_mib = route.tunnel_rss_mib;
     const originHeaders = {"Origin": publicOrigin, "Content-Type": "application/json"};
     for (const path of ["/", "/api/v1/info", "/theme.css", "/api/studio", "/api/connect", "/api/session",
       "/control/shutdown", "/relay/v1/pull", "/.env", "/checkpoints/model.safetensors"]) {
@@ -211,7 +211,7 @@ try {
     samples: row.contribution.samples, upload: row.upload, download: row.download,
     rounds: Object.keys(row.contribution.by_round).length,
   }));
-  await api("/api/connect/rename", {id: second.id, name: "Participant QA laptop"});
+  await api("/api/connect/rename", {id: second.id, name: "Participant browser QA renamed"});
   const renamed = await remoteRow();
   assert.equal(renamed.device_id, second.id);
   assert.equal(renamed.contribution.samples, complete.devices.find((row) => row.id === second.id).contribution.samples);
@@ -233,7 +233,7 @@ try {
   }
 
   await choose("Devices");
-  await admin.getByRole("heading", {name: "Participant QA laptop"}).waitFor();
+  await admin.getByRole("heading", {name: "Participant browser QA renamed"}).waitFor();
   if (!internet) await capture(admin, "studio-devices");
   await admin.getByRole("button", {name: "View device details"}).first().click();
   await admin.getByRole("heading", {name: "Daily committed samples (UTC)"}).waitFor();
@@ -262,7 +262,14 @@ try {
 
   await choose("Training");
   await admin.getByRole("button", {name: "Start bounded run"}).waitFor();
-  if (!internet) await capture(admin, "studio-training");
+  if (!internet) {
+    if (process.env.RUDRA_QA_STUDIO_STATE) {
+      await admin.getByRole("heading", {name: "Training loss by step"}).first().waitFor();
+    } else {
+      await admin.locator("#training-runs").waitFor();
+    }
+    await capture(admin, "studio-training");
+  }
   await choose("Overview");
   await admin.getByRole("heading", {name: "Committed rounds"}).waitFor();
   if (!internet) {

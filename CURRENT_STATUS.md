@@ -1,14 +1,15 @@
 # CURRENT_STATUS.md — Canonical Project Status (TEAM HIND — RUDRA)
 
-- **Last Updated:** 2026-12-08
+- **Last Updated:** 2026-12-09
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Active Scope:** Phase 05.3 (RUDRA own network and live compute) — `READY FOR FOUNDER REVIEW` for the local implementation. Remote invitation and physical two-PC verification remain `BLOCKED`.
+- **Active Scope:** Phase 05.4 (White Emerald UI and bounded Internet Pilot) — `AUTHORIZED` and `READY FOR FOUNDER REVIEW` for the independent scope. Physical two-PC verification is `BLOCKED`.
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)
 - **Phase 05 Authorization:** `AUTHORIZED` for private physical shared training, local ARJUN Chat and RUDRA Studio. Physical Transformer training requires Phase 04.1 local correctness verification first.
 - **Phase 05.2 Authorization:** `AUTHORIZED` by the founder for RUDRA Connect onboarding and the lightweight shared training pilot. Private HTTPS exposure has a separate founder approval gate.
 - **Phase 05.3 Authorization:** `AUTHORIZED` by the founder on 2026-12-08 for the outbound gateway, enrollment, live compute monitoring and a bounded local ARJUN experiment. External gateway exposure still requires the approved infrastructure.
+- **Phase 05.4 Authorization:** `AUTHORIZED` by the founder on 2026-12-09. The founder approved the official application-local Cloudflare executable and temporary public participant tunnel for the FP64 fixture.
 - **Phase 06+ Authorization:** `NOT AUTHORIZED`
 
 ## Historical Phase 01 baseline
@@ -76,6 +77,13 @@
 - The 705,408-parameter CUDA ARJUN fork stopped safely at step 19 and resumed to step 22. It processed 457 new valid-token exposures. Its final training and validation losses were 5.244815 and 5.487538. The source generation hashes matched before and after the experiment.
 - The local Windows suite first passed 161 tests. A later sweep passed 157 and encountered five existing integration cases stopped by their memory floors. All five passed on isolated retries at the original deadlines. The private source CPU CI passed 158 tests. [Phase 05.3 report](reports/phase05_3/PHASE_05_3_FINAL_REPORT.md) · [Setup](documentation/PHASE_05_3_RUDRA_OWN_NETWORK.md)
 
+## Phase 05.4 handoff
+
+- Chrome verified the White Emerald interface, device details, actual telemetry, and local ARJUN inference at desktop and mobile breakpoints.
+- Real public HTTPS enrollment, interruption recovery and shutdown passed. One physical workstation supplied both Chrome sessions. The five FP64 rounds committed 10 updates and 76,801 samples with zero final parameter difference against the reference. The public-route browser supplied 21,505 samples.
+- The separate ARJUN CUDA fork from step 18 resumed through step 22. It processed 457 new valid-token exposures. Final train and validation losses were 5.244815 and 5.487538. Source checkpoint hashes matched.
+- The local Windows suite passed 164 tests. The private source CPU CI passed. [Launch and architecture](documentation/PHASE_05_4_INTERNET_PILOT.md) · [Founder report](reports/phase05_4/PHASE_05_4_FINAL_REPORT.md)
+
 ## Next gate
 
-- Review Phase 05.3. A real remote invitation requires a founder-approved externally reachable HTTPS gateway and a consenting second PC. The original 705K FP32 pooled-reference tolerance, physical Transformer training, durable physical handoff, and Phase 06 and later remain gated.
+- Review Phase 05.4. Ayush was unavailable for the independent verification. Physical enrollment and five jointly committed rounds require his consent and separate internet connection. The original 705K FP32 pooled-reference tolerance, physical Transformer training, durable physical handoff, and Phase 06 and later remain gated.

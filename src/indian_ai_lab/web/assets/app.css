@@ -79,10 +79,14 @@ label { display: grid; gap: .3rem; font-size: .875rem; color: var(--muted); }
 #device-dialog dl { font-size: .9rem; }
 .chart .chart-axis { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .3rem .9rem; font-size: .75rem; }
 .chart .chart-axis span:last-child { margin-inline-start: auto; }
+.chart-plot { display: grid; grid-template-columns: 3.1rem minmax(0, 1fr); gap: .25rem; }
+.chart-y { display: flex; flex-direction: column; justify-content: space-between; padding-block: .15rem .22rem;
+  color: var(--muted); text-align: right; font-size: .72rem; font-variant-numeric: tabular-nums; }
+.chart-y.flat { justify-content: center; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .85rem; margin-bottom: 1rem; }
 .card { padding: 1rem; background: var(--panel); border: 1px solid var(--border); border-radius: .85rem; min-width: 0; box-shadow: var(--shadow); }
 .card p { overflow-wrap: anywhere; }
-.chart canvas { width: 100%; height: auto; display: block; }
+.chart canvas { width: 100%; height: 6.2rem; display: block; }
 .chart p { font-size: .85rem; }
 .topology { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; margin: 1rem 0; }
 .topology-node { border-block-start: 2px solid var(--accent); }

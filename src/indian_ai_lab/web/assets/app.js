@@ -341,31 +341,32 @@ function chart(title, values, unit, axis = values.map((_, index) => index + 1), 
   const bottomLine = 112;
   const plotHeight = bottomLine - topMargin;
   drawing.strokeStyle = colors.getPropertyValue("--border");
-  drawing.fillStyle = colors.getPropertyValue("--muted");
-  drawing.font = "12px system-ui";
-  drawing.textBaseline = "middle";
   const format = (value) => value.toLocaleString(undefined, {maximumFractionDigits: 3, notation: "compact"});
   const ticks = span ? [[topMargin, bottom + span], [63, bottom + span / 2], [bottomLine, bottom]] : [[63, bottom]];
+  const yLabels = node("div", "", span ? "chart-y" : "chart-y flat");
+  yLabels.setAttribute("aria-hidden", "true");
   for (const [line, value] of ticks) {
-    drawing.fillText(format(value), 2, line, 54);
-    drawing.beginPath(); drawing.moveTo(62, line); drawing.lineTo(472, line); drawing.stroke();
+    yLabels.append(node("span", format(value)));
+    drawing.beginPath(); drawing.moveTo(4, line); drawing.lineTo(472, line); drawing.stroke();
   }
-  drawing.strokeStyle = colors.getPropertyValue("--accent");
+  drawing.strokeStyle = colors.getPropertyValue("--accent-secondary");
   drawing.fillStyle = drawing.strokeStyle;
   drawing.lineWidth = 3;
   drawing.beginPath();
   points.forEach(({value, x: point}, index) => {
-    const x = 62 + (point - points[0].x) * 410 / (points.at(-1).x - points[0].x || 1);
+    const x = 4 + (point - points[0].x) * 468 / (points.at(-1).x - points[0].x || 1);
     const y = span ? bottomLine - (value - bottom) * plotHeight / span : 63;
     if (!index) drawing.moveTo(x, y);
     else drawing.lineTo(x, y);
   });
   drawing.stroke();
-  if (observations.length === 1) drawing.fillRect(60, 61, 5, 5);
+  if (observations.length === 1) drawing.fillRect(2, 61, 5, 5);
+  const plot = node("div", "", "chart-plot");
+  plot.append(yLabels, figure);
   const labels = node("div", "", "chart-axis");
   labels.append(node("span", `${xLabel} · ${xFormat(points[0].x)}`));
   if (points.length > 1) labels.append(node("span", xFormat(points.at(-1).x)));
-  panel.append(node("p", `${format(latest)} ${unit} · ${observations.length} measurements`), figure, labels);
+  panel.append(node("p", `${format(latest)} ${unit} · ${observations.length} measurements`), plot, labels);
   return panel;
 }
 

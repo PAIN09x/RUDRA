@@ -1,0 +1,324 @@
+{
+  "schema_version": 1,
+  "phase": "05.4",
+  "date": "2026-12-09",
+  "disposition": "READY FOR FOUNDER REVIEW",
+  "acceptance": {
+    "UI01": "PASS",
+    "UI02": "PASS",
+    "UI03": "PASS",
+    "UI04": "PASS",
+    "UI05": "PASS",
+    "NET01": "PASS",
+    "NET02": "PASS",
+    "NET03": "PASS",
+    "NET04": "PASS",
+    "NET05": "BLOCKED",
+    "NET06": "BLOCKED",
+    "NET07": "PASS",
+    "NET08": "PASS",
+    "NET09": "BLOCKED",
+    "NET10": "PASS",
+    "TRAIN01": "PASS",
+    "QA01": "PASS",
+    "QA02": "PASS",
+    "QA03": "PASS",
+    "QA04": "PASS",
+    "QA05": "PASS"
+  },
+  "physical_pilot": {
+    "status": "BLOCKED",
+    "reason": "Ayush was unavailable for a separate physical computer test.",
+    "physical_computers_in_public_qa": 1
+  },
+  "public_fp64": {
+    "route": "Cloudflare Quick Tunnel",
+    "browser": "158.0.8127.108",
+    "browser_trusted_https": true,
+    "connector_version": "2026.12.0",
+    "connector_release_sha256": "d0e5ea55d46d0d28e5b55029f5a960b08751594634eb75e43652aeeb0082bcba",
+    "connector_rss_at_readiness_mib": 23.7265625,
+    "rounds": 5,
+    "updates": 10,
+    "sample_exposures": 76801,
+    "max_abs_gradient_difference_per_update": 0,
+    "max_abs_loss_difference_per_update": 0,
+    "max_abs_aggregate_gradient_difference": 2.7755575615628914e-17,
+    "max_abs_parameter_difference": 0,
+    "contributions": [
+      {
+        "alias": "Participant browser QA",
+        "route": "peer",
+        "accepted": 4,
+        "committed": 4,
+        "samples": 21505,
+        "upload": 4124,
+        "download": 6267,
+        "rounds": 4
+      },
+      {
+        "alias": "Founder browser QA",
+        "route": "local",
+        "accepted": 6,
+        "committed": 6,
+        "samples": 55296,
+        "upload": 4899,
+        "download": 7042,
+        "rounds": 5
+      }
+    ],
+    "coordinator_payload_bytes": {
+      "request_bytes": 9379,
+      "response_bytes": 13369
+    },
+    "security_http_status": {
+      "/": 200,
+      "/api/v1/info": 200,
+      "/theme.css": 200,
+      "/api/studio": 404,
+      "/api/connect": 404,
+      "/api/session": 404,
+      "/control/shutdown": 404,
+      "/relay/v1/pull": 404,
+      "/.env": 404,
+      "/checkpoints/model.safetensors": 404,
+      "bad_origin": 403,
+      "bad_json": 400,
+      "oversized_body": 400,
+      "native_route": 404,
+      "used_invitation_replayed": 403,
+      "after_shutdown": 530
+    },
+    "reliability": {
+      "pause": true,
+      "tab_closure": true,
+      "interrupted_request_reconnected": true,
+      "identity_after_reconnect": true,
+      "alias_preserves_contribution": true
+    },
+    "initial_dns_propagation_issue": true
+  },
+  "local_browser_qa": {
+    "browser": "158.0.8127.108",
+    "rounds": 5,
+    "updates": 10,
+    "sample_exposures": 76801,
+    "contributions": [
+      {
+        "alias": "Participant browser QA",
+        "route": "local",
+        "accepted": 4,
+        "committed": 4,
+        "samples": 21505,
+        "upload": 4744,
+        "download": 6470,
+        "rounds": 4
+      },
+      {
+        "alias": "Founder browser QA",
+        "route": "local",
+        "accepted": 6,
+        "committed": 6,
+        "samples": 55296,
+        "upload": 4778,
+        "download": 7006,
+        "rounds": 5
+      }
+    ],
+    "inference": {
+      "streamed": true,
+      "model_characters": 32
+    },
+    "viewports": {
+      "sign-in": {
+        "width": 1440,
+        "height": 1000,
+        "scroll": 1440,
+        "background": "rgb(245, 248, 246)"
+      },
+      "worker-mobile": {
+        "width": 390,
+        "height": 844,
+        "scroll": 390,
+        "background": "rgb(245, 248, 246)"
+      },
+      "studio-devices": {
+        "width": 1440,
+        "height": 1000,
+        "scroll": 1440,
+        "background": "rgb(245, 248, 246)"
+      },
+      "studio-device-detail": {
+        "width": 1440,
+        "height": 1000,
+        "scroll": 1440,
+        "background": "rgb(245, 248, 246)"
+      },
+      "studio-network": {
+        "width": 1440,
+        "height": 1000,
+        "scroll": 1440,
+        "background": "rgb(245, 248, 246)"
+      },
+      "studio-connect": {
+        "width": 1440,
+        "height": 1000,
+        "scroll": 1440,
+        "background": "rgb(245, 248, 246)"
+      },
+      "arjun-chat": {
+        "width": 1440,
+        "height": 1000,
+        "scroll": 1440,
+        "background": "rgb(245, 248, 246)"
+      },
+      "studio-training": {
+        "width": 1440,
+        "height": 1000,
+        "scroll": 1440,
+        "background": "rgb(245, 248, 246)"
+      },
+      "studio-overview": {
+        "width": 1440,
+        "height": 1000,
+        "scroll": 1440,
+        "background": "rgb(245, 248, 246)"
+      },
+      "studio-overview-mobile": {
+        "width": 390,
+        "height": 844,
+        "scroll": 390,
+        "background": "rgb(245, 248, 246)"
+      }
+    },
+    "png_dimensions": {
+      "studio-overview": {
+        "width": 1440,
+        "height": 1000
+      },
+      "studio-connect": {
+        "width": 1440,
+        "height": 1000
+      },
+      "studio-devices": {
+        "width": 1440,
+        "height": 1000
+      },
+      "studio-device-detail": {
+        "width": 1440,
+        "height": 1000
+      },
+      "studio-training": {
+        "width": 1440,
+        "height": 1499
+      },
+      "studio-network": {
+        "width": 1440,
+        "height": 1000
+      },
+      "arjun-chat": {
+        "width": 1440,
+        "height": 1000
+      },
+      "worker-mobile": {
+        "width": 390,
+        "height": 844
+      },
+      "studio-overview-mobile": {
+        "width": 390,
+        "height": 844
+      },
+      "sign-in": {
+        "width": 1440,
+        "height": 1000
+      }
+    }
+  },
+  "local_arjun_cuda": {
+    "parameters": 705408,
+    "source_generation": "step_000018",
+    "source_generation_hashes_unchanged": true,
+    "new_valid_token_exposures": 457,
+    "minimum_free_ram_mib_at_step_end": 422.2,
+    "combined_attempt_mem_floor_mib": 256,
+    "combined_attempt_available_ram_mib": 184.7,
+    "fork": {
+      "step": 20,
+      "checkpoint": "step_000020",
+      "parameters": 705408,
+      "training_loss": 5.649934,
+      "validation_loss": 5.495367002881263,
+      "tokens_per_sec": 368.6,
+      "summary_tokens_per_sec": 2398.93,
+      "valid_token_exposures": 2249,
+      "minimum_sampled_free_ram_mib": 486.671875,
+      "peak_sampled_tree_rss_mib": 1280.12890625,
+      "maximum_sampled_device_vram_used_mib": 394.2,
+      "resources": {
+        "process_rss_mb": 1236.32,
+        "system_ram_available_mb": 465.1,
+        "system_ram_total_mb": 7975.3,
+        "system_ram_percent_used": 94.2,
+        "disk_free_mb": 148096.5,
+        "vram_free_mb": 3197.3,
+        "vram_total_mb": 4095.75,
+        "peak_vram_allocated_mb": 77.525,
+        "peak_vram_reserved_mb": 78.0,
+        "gpu_temperature_c": 54.0,
+        "gpu_utilization_percent": 1.0
+      }
+    },
+    "resume": {
+      "step": 22,
+      "checkpoint": "step_000022",
+      "parameters": 705408,
+      "training_loss": 5.244815,
+      "validation_loss": 5.487538424405185,
+      "tokens_per_sec": 410.34,
+      "summary_tokens_per_sec": 3186.09,
+      "valid_token_exposures": 2474,
+      "minimum_sampled_free_ram_mib": 566.83984375,
+      "peak_sampled_tree_rss_mib": 1323.0546875,
+      "maximum_sampled_device_vram_used_mib": 394.2,
+      "resources": {
+        "process_rss_mb": 1271.28,
+        "system_ram_available_mb": 651.2,
+        "system_ram_total_mb": 7975.3,
+        "system_ram_percent_used": 91.8,
+        "disk_free_mb": 148088.2,
+        "vram_free_mb": 3197.3,
+        "vram_total_mb": 4095.75,
+        "peak_vram_allocated_mb": 77.525,
+        "peak_vram_reserved_mb": 78.0,
+        "gpu_temperature_c": 55.0,
+        "gpu_utilization_percent": 2.0
+      }
+    }
+  },
+  "local_regression": {
+    "passed": 164,
+    "connect_passed": 15,
+    "ruff": "passed",
+    "pip_check": "passed"
+  },
+  "git": {
+    "repo": "PAIN09x/RUDRA",
+    "visibility": "PRIVATE",
+    "branch": "feature/phase-05-4-ui-internet-pilot",
+    "base": "30a6019",
+    "source_ci_commit": "5d2b7ab426df7780b4d4d6432c5c92c14d179f6f",
+    "source_ci_run_url": "https://github.com/PAIN09x/RUDRA/actions/runs/48220983325",
+    "source_ci_conclusion": "success",
+    "source_ci_passed": 160,
+    "source_ci_deselected": 4
+  },
+  "archive": {
+    "filename": "RUDRA_PHASE_05_4_REVIEW.zip",
+    "manifest": "SHA256SUMS"
+  },
+  "remaining_gates": [
+    "Physical enrollment and mixed rounds across two separate PCs",
+    "Original 705K FP32 pooled-reference tolerance",
+    "Physical Transformer training and durable physical host migration"
+  ]
+}
