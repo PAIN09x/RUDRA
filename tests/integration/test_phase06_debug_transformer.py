@@ -27,12 +27,46 @@ from indian_ai_lab.distributed.training import DECODER_TASK
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def test_concurrent_browser_download_schedule():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is needed to run the browser transport simulation.")
+    subprocess.run([node, str(ROOT / "scripts" / "verify_decoder_download.mjs")], check=True, timeout=15,
+                   capture_output=True, text=True)
+
+
 @pytest.fixture
 def decoder(tmp_path, monkeypatch):
     # Resource admission has its own tests and real hardware runs.
     monkeypatch.setattr("indian_ai_lab.connect.service.check_memory", lambda *_: None)
     monkeypatch.setattr("indian_ai_lab.distributed.process.check_memory", lambda *_: None)
     return DecoderPilot(debug_config(ROOT, tmp_path / "inputs", "debug", 3))
+
+
+def test_decoder_rejects_invalid_gradient_before_mutating_runtime(decoder, tmp_path):
+    runtime = decoder.config.runtime(tmp_path)
+    runtime.apply({name: torch.ones_like(parameter) for name, parameter in runtime.parameters.items()})
+    parameters = runtime.parameters
+    before = {name: parameter.detach().clone() for name, parameter in parameters.items()}
+    gradients = {name: parameter.grad for name, parameter in parameters.items()}
+    first = next(iter(parameters))
+    gradient = gradients[first]
+    invalid = [
+        {name: value for name, value in gradients.items() if name != first},
+        {**gradients, "unexpected": gradient},
+        {**gradients, first: gradient.flatten()[:1]},
+        {**gradients, first: gradient.double()},
+        {**gradients, first: torch.full_like(gradient, float("nan"))},
+        {**gradients, first: torch.full_like(gradient, float("inf"))},
+    ]
+    for update in invalid:
+        with pytest.raises(ValueError, match="Gradient names|Non-finite"):
+            runtime.apply(update)
+    for name, parameter in parameters.items():
+        assert torch.equal(parameter, before[name])
+        assert parameter.grad is gradients[name]
+        assert runtime.optimizer.state[parameter]["step"].item() == 1
+    assert runtime.scheduler.last_epoch == 1
 
 
 def test_trace_browser_debug_against_pytorch(decoder, tmp_path):

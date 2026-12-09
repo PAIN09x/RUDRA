@@ -41,13 +41,22 @@ export async function trainDecoder({call, api, active, registration, job, refere
       throw new Error("Invalid weight artifact descriptor.");
     }
     const buffer = new ArrayBuffer(size);
-    for (let offset = 0; offset < size; offset += chunk) {
+    const download = async (offset) => {
       const frame = await api("worker/tensor_get", {body: {nonce: active.nonce, payload: {...bound, offset}},
         signal, binary: true});
       const {header, bytes} = decodeFrame(frame);
       if (header.offset !== offset || bytes.length !== Math.min(size - offset, chunk) ||
           header.sha256 !== await checksum(bytes)) throw new Error("Model chunk failed integrity checks.");
       new Uint8Array(buffer).set(bytes, offset);
+    };
+    // The download endpoint verifies the same lease for every offset. Keep at most two reads in flight.
+    for (let offset = 0; offset < size; offset += 2 * chunk) {
+      signal.throwIfAborted();
+      const offsets = [offset, offset + chunk].filter((position) => position < size);
+      const results = await Promise.allSettled(offsets.map(download));
+      for (const result of results) {
+        if (result.status === "rejected") throw result.reason;
+      }
     }
     if (await checksum(buffer) !== sha256) throw new Error("Model weights failed integrity checks.");
     cached = active.weights = {checkpoint: job.checkpoint_sha256, buffer};

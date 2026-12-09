@@ -50,9 +50,62 @@ export async function projectionExperiment(fixture, signal = AbortSignal.timeout
   ];
   const expected = [bounded(fixture.y, rows * projections), bounded(fixture.dx, rows * features),
     bounded(fixture.dw, projections * features)];
+  return runTensorExperiment({shader, entryPoint: "project", inputs, expected, signal});
+}
+
+const rmsShader = `
+@group(0) @binding(0) var<storage, read> x: array<f32>;
+@group(0) @binding(1) var<storage, read> weights: array<f32>;
+@group(0) @binding(2) var<storage, read> dy: array<f32>;
+@group(0) @binding(3) var<storage, read_write> result: array<f32>;
+
+fn inverseRms(row: u32) -> f32 {
+  var squares = 0.0;
+  for (var col = 0u; col < 32u; col += 1u) {
+    let value = x[row * 32u + col];
+    squares += value * value;
+  }
+  return inverseSqrt(squares / 32.0 + 1e-5);
+}
+
+@compute @workgroup_size(64)
+fn rmsnorm(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i < 1024u) {
+    result[i] = weights[i % 32u] * x[i] * inverseRms(i / 32u);
+  } else if (i < 2048u) {
+    let j = i - 1024u;
+    let row = j / 32u;
+    let inverse = inverseRms(row);
+    var dot = 0.0;
+    for (var col = 0u; col < 32u; col += 1u) {
+      let k = row * 32u + col;
+      dot += dy[k] * weights[col] * x[k];
+    }
+    result[i] = (dy[j] * weights[j % 32u] - x[j] * (dot / 32.0) * inverse * inverse) * inverse;
+  } else if (i < 2080u) {
+    let col = i - 2048u;
+    var sum = 0.0;
+    for (var row = 0u; row < 32u; row += 1u) {
+      let j = row * 32u + col;
+      sum += dy[j] * x[j] * inverseRms(row);
+    }
+    result[i] = sum;
+  }
+}
+`;
+
+export async function rmsNormExperiment(fixture, signal = AbortSignal.timeout(8000)) {
+  const count = rows * features;
+  const inputs = [bounded(fixture.x, count), bounded(fixture.weights, features), bounded(fixture.dy, count)];
+  const expected = [bounded(fixture.y, count), bounded(fixture.dx, count), bounded(fixture.dw, features)];
+  return runTensorExperiment({shader: rmsShader, entryPoint: "rmsnorm", inputs, expected, signal});
+}
+
+async function runTensorExperiment({shader, entryPoint, inputs, expected, signal}) {
   signal.throwIfAborted();
   const adapter = await navigator.gpu?.requestAdapter();
-  if (!adapter) throw new Error("No WebGPU adapter available for the QKV experiment.");
+  if (!adapter) throw new Error(`No WebGPU adapter available for ${entryPoint}.`);
   const timestamp = adapter.features.has("timestamp-query");
   const device = await adapter.requestDevice({requiredFeatures: timestamp ? ["timestamp-query"] : []});
   const buffers = [];
@@ -70,7 +123,7 @@ export async function projectionExperiment(fixture, signal = AbortSignal.timeout
     const output = resource(size, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
     const staging = resource(size, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ);
     const pipeline = await device.createComputePipelineAsync({layout: "auto", compute: {
-      module: device.createShaderModule({code: shader}), entryPoint: "project",
+      module: device.createShaderModule({code: shader}), entryPoint,
     }});
     const bindings = device.createBindGroup({layout: pipeline.getBindGroupLayout(0),
       entries: [...storage, output].map((buffer, binding) => ({binding, resource: {buffer}}))});
@@ -138,7 +191,7 @@ export async function projectionExperiment(fixture, signal = AbortSignal.timeout
       cancel = () => reject(signal.reason);
       signal.addEventListener("abort", cancel, {once: true});
     });
-    const lost = device.lost.then(({reason}) => { throw new Error("WebGPU QKV device lost (" + reason + ")."); });
+    const lost = device.lost.then(({reason}) => { throw new Error(`WebGPU ${entryPoint} device lost (${reason}).`); });
     return await Promise.race([run(), lost, cancelled]);
   } finally {
     signal.removeEventListener("abort", cancel);

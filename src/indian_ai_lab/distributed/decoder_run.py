@@ -250,9 +250,16 @@ class DecoderRuntime:
         )
 
     def apply(self, gradients: dict[str, torch.Tensor]) -> None:
+        parameters = self.parameters
+        if gradients.keys() != parameters.keys() or any(
+            gradient.shape != parameters[name].shape or gradient.dtype != parameters[name].dtype
+            or gradient.device != parameters[name].device or gradient.layout != torch.strided
+            for name, gradient in gradients.items()
+        ):
+            raise ValueError("Gradient names, shapes, dtypes, devices or layouts differ from the decoder")
         validate_finite_tensors(gradients)
         self.optimizer.zero_grad(set_to_none=True)
-        for name, parameter in self.parameters.items():
+        for name, parameter in parameters.items():
             parameter.grad = gradients[name]
         maximum = self.config.lm.training.max_grad_norm
         if maximum > 0:

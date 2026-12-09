@@ -15,7 +15,9 @@
 - **Phase 06 physical acceptance:** `BLOCKED`. Two bounded HTTPS debug pilots reached readiness. Both pairs of invitations expired before enrollment. Read-only ledger audits recorded zero physical Transformer contributions. Source and local verification are ready for founder review.
 - **Phase 06 invitation hotfix:** Connect shows the reservation and session state of each worker slot. Founder controls cover unused invitation cancellation, reconnect, same-identity re-invite, confirmed slot release and confirmed shutdown of Connect sessions and Internet Pilot. [Operating guide](documentation/PHASE_06_DISTRIBUTED_TRANSFORMER.md#manage-invitations-and-sessions).
 - **Phase 06 invitation verification:** All 178 Windows regression tests passed. Six focused checks passed after the final participant-page change. Desktop and mobile Chrome verified cancellation, reconnect after restart, confirmed stop and release, and same-tab re-invitation. Isolated ledger tests verified retained pending updates and checkpoint identity.
-- **Phase 07+ Authorization:** `NOT AUTHORIZED`
+- **Advanced sprint authorization:** `AUTHORIZED` by the founder on 2026-12-09 for local Phase 06.1, 06.2, 06.3, 07, 08, 09, 09.1 and Phase 10 readiness. This sprint has one final founder review. Physical trials, production automatic failover, and a replacement for the original 705K criterion remain subject to their respective gates.
+- **Advanced sprint local evidence:** The three-seed 705K CPU probe confirmed that a fixed single-window FP32 reference still fails the original pooled gate for seed 101. Intel WebGPU passed the debug RMSNorm forward and two backward tensor comparisons. A deterministic browser download simulation verified two concurrent chunk reads and full-artifact checks. Model scaling and multilingual tokenizer diagnostics are available for review.
+- **Beyond Phase 10 readiness:** `NOT AUTHORIZED`.
 
 ## Historical Phase 01 baseline
 - **GitHub Repository:** `https://github.com/PAIN09x/RUDRA` (private). Phase 00 remains in history at `428d53a`. Phase 01 PR #1 merged to `main` at `2da559c`.

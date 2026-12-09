@@ -11,6 +11,13 @@ from torch import nn
 from torch.nn import functional as F
 
 
+def decoder_parameter_count(vocab_size: int, width: int, layers: int, ff_dim: int, tie_weights: bool) -> int:
+    """Count trainable scalars without allocating a model or admitting it for execution."""
+    embeddings = vocab_size * width * (1 if tie_weights else 2)
+    block = 4 * width**2 + 3 * width * ff_dim + 2 * width
+    return embeddings + layers * block + width
+
+
 @dataclass(frozen=True)
 class DecoderConfig:
     vocab_size: int
@@ -51,10 +58,7 @@ class DecoderConfig:
 
     @property
     def parameter_count(self) -> int:
-        width = self.model_dim
-        embeddings = self.vocab_size * width * (1 if self.tie_weights else 2)
-        block = 4 * width**2 + 3 * width * self.ff_dim + 2 * width
-        return embeddings + self.layers * block + width
+        return decoder_parameter_count(self.vocab_size, self.model_dim, self.layers, self.ff_dim, self.tie_weights)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

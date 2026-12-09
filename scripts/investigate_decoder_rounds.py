@@ -14,8 +14,23 @@ from indian_ai_lab.distributed.authority import HOSTS, Authority
 from indian_ai_lab.distributed.decoder_run import CPU, DecoderRun, checkpoint, gradient_path
 from indian_ai_lab.distributed.runner import credentials
 from indian_ai_lab.storage.state_serialization import extract_optimizer_state
-from indian_ai_lab.training.language_model import LMRunConfig
+from indian_ai_lab.training.language_model import IGNORE, LMRunConfig
 from indian_ai_lab.utils.validation import atomic_write_json, load_json_config
+
+CANONICAL_CONTRACT = "decoder_fp32_single_window_v1"
+
+
+def single_window_batches(
+    batches: list[tuple[torch.Tensor, torch.Tensor, int]],
+) -> list[tuple[torch.Tensor, torch.Tensor, int]]:
+    """Keep assignment order while fixing every backward pass to one document window."""
+    windows = []
+    for features, targets, count in batches:
+        counts = targets.ne(IGNORE).sum(dim=1).tolist()
+        if sum(counts) != count or any(tokens <= 0 for tokens in counts):
+            raise ValueError("Window coverage does not match the assigned valid targets")
+        windows.extend((features[i : i + 1], targets[i : i + 1], tokens) for i, tokens in enumerate(counts))
+    return windows
 
 
 def tensor_errors(actual, expected):
@@ -25,6 +40,8 @@ def tensor_errors(actual, expected):
     for name, value in actual.items():
         reference = expected[name].to(torch.float64)
         delta = (value.to(torch.float64) - reference).abs()
+        if not torch.isfinite(delta).all():
+            raise ValueError(f"Nonfinite tensor comparison for {name}")
         result[name] = {
             "max_abs": delta.max().item(),
             "relative_l2": delta.norm().item() / max(reference.norm().item(), 1e-30),
@@ -83,10 +100,11 @@ def apply(runtime, grad, before, validation):
     }
 
 
-def run(config, target, persistent=None):
+def run(config, target, persistent=None, *, canonical=False):
     pooled = config.runtime(target)
     partitioned = config.runtime(target)
     fp64_pooled, fp64_partitioned = config.runtime(target), config.runtime(target)
+    canonical_runtime = config.runtime(target) if canonical else None
     for runtime in (fp64_pooled, fp64_partitioned):
         runtime.model.double()
     initial = tensor_errors(snapshot(pooled), snapshot(partitioned))
@@ -122,6 +140,22 @@ def run(config, target, persistent=None):
             grad, _ = gradients(runtime, batches, pooled=name == "fp64_pooled")
             results[name] = apply(runtime, grad, before, validation)
         kinds = ("weights", "update", "exp_avg", "exp_avg_sq")
+        if canonical_runtime is not None:
+            windows = single_window_batches(batches)
+            before = snapshot(canonical_runtime)
+            pooled_at_canonical_weights, _ = gradients(canonical_runtime, batches, pooled=True)
+            canonical_grad, canonical_loss = gradients(canonical_runtime, windows, pooled=False)
+            row["canonical"] = {
+                "valid_counts": [window[2] for window in windows],
+                "next_window": config.ranges(step + 1)[0][0],
+                "same_weights_gradient": tensor_errors(canonical_grad, pooled_at_canonical_weights),
+            }
+            row["loss"]["canonical"] = canonical_loss
+            results["canonical"] = apply(canonical_runtime, canonical_grad, before, validation)
+            for reference in ("pooled", "partitioned", "fp64_pooled"):
+                row["canonical"][reference] = {
+                    kind: tensor_errors(results["canonical"][kind], results[reference][kind]) for kind in kinds
+                }
         row["fp32"] = {kind: tensor_errors(results["partitioned"][kind], results["pooled"][kind]) for kind in kinds}
         row["fp64"] = {kind: tensor_errors(results["fp64_partitioned"][kind], results["fp64_pooled"][kind])
                        for kind in kinds}
@@ -170,6 +204,7 @@ def main():
     parser.add_argument("--persistent", type=Path)
     parser.add_argument("--seeds", nargs="+", type=int)
     parser.add_argument("--rounds", type=int)
+    parser.add_argument("--canonical", action="store_true", help="Compare the fixed single-window FP32 research arm")
     args = parser.parse_args()
     if args.persistent and (args.seeds or args.rounds):
         parser.error("A persistent comparison uses the exact committed settings")
@@ -189,8 +224,11 @@ def main():
         config = DecoderRun.build("local_decoder", "decoder_verification", replace(lm, training=training))
         if persistent and (authority.config() != config or ledger["round"] != config.rounds):
             raise ValueError("Persistent cluster does not match the requested experiment")
-        runs.append(run(config, args.output.parent, persistent))
-    atomic_write_json(args.output, {"experiments": runs})
+        runs.append(run(config, args.output.parent, persistent, canonical=args.canonical))
+    report = {"experiments": runs}
+    if args.canonical:
+        report["canonical_contract"] = CANONICAL_CONTRACT
+    atomic_write_json(args.output, report)
 
 
 if __name__ == "__main__":
