@@ -1126,6 +1126,39 @@ function sharedBackend(row) {
   return label ? `${label} · Debug Transformer` : "Debug Transformer";
 }
 
+function sharedTrainingControls(target, run) {
+  target.hidden = !run.enabled;
+  if (!run.enabled) return;
+  const latest = run.history.at(-1);
+  const panel = card("Shared training", sharedWorkload(run),
+    `${run.round} / ${run.rounds} committed optimizer steps`);
+  const info = node("dl");
+  fields(info, {
+    "Checkpoint SHA-256": run.checkpoint,
+    "Dataset fingerprint": run.model_identity?.dataset_fingerprint,
+    "Tokenizer fingerprint": run.model_identity?.tokenizer_fingerprint,
+    "Training loss": latest ? numberText(latest.loss) : null,
+    "Validation loss": latest?.validation_loss == null ? null : numberText(latest.validation_loss),
+    "Available shared presets": "Linear FP64 and Debug Transformer via the Connect launcher",
+    "705K ARJUN": "Unavailable for shared training while the original pooled FP32 gate is failed",
+  });
+  const inspect = node("details");
+  inspect.open = Boolean(target.querySelector("details")?.open);
+  inspect.append(node("summary", "Inspect shared checkpoint and artifacts"), info);
+  const actions = node("div", "", "actions");
+  const pause = action(run.paused ? "Resume shared scheduling" : "Pause shared scheduling", () => studioAction(async () => {
+    await api("/api/connect/pause_run", {paused: !run.paused});
+    sharedTrainingControls(target, await api("/api/connect"));
+  }));
+  pause.disabled = run.training_complete;
+  actions.append(pause, action("Open Connect", () => {
+    tab = "Connect";
+    return studioAction(renderStudio);
+  }));
+  panel.append(actions, inspect);
+  target.replaceChildren(panel);
+}
+
 function networkDashboard(target, shared, local) {
   target.replaceChildren();
   const now = Date.now();
@@ -1178,9 +1211,20 @@ async function renderStudio() {
   $("studio-content").replaceChildren(content);
   let poll;
   if (selected === "Overview" || selected === "Training") {
-    if (selected === "Training") trainingForm(content);
+    let shared;
+    if (selected === "Training") {
+      shared = node("section");
+      content.append(shared);
+      sharedTrainingControls(shared, await api("/api/connect"));
+      trainingForm(content);
+    }
     await telemetryPanel(content, selected);
-    poll = () => telemetryPanel(content, selected);
+    poll = async () => {
+      if (shared?.isConnected && !shared.contains(document.activeElement)) {
+        sharedTrainingControls(shared, await api("/api/connect"));
+      }
+      await telemetryPanel(content, selected);
+    };
   } else if (selected === "Tokenizer") {
     tokenizerPanel(content);
   } else if (selected === "Models") {
