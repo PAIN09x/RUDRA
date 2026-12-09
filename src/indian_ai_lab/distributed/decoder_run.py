@@ -42,6 +42,7 @@ from indian_ai_lab.utils.validation import validate_finite_tensors
 
 CPU = torch.device("cpu")
 STRATEGY = "decoder_valid_tokens_v1"
+CANONICAL_EXECUTION = "decoder_fp32_single_window_v1"
 
 
 def ordered_parameters(model: torch.nn.Module) -> dict[str, torch.nn.Parameter]:
@@ -82,6 +83,8 @@ class DecoderRun:
     run_id: str
     lm: LMRunConfig
     valid_counts: tuple[int, ...]
+    execution: str = STRATEGY
+    windows_per_round: int | None = None
     task = DECODER_TASK
 
     def __post_init__(self) -> None:
@@ -89,25 +92,41 @@ class DecoderRun:
         identifier(self.run_id)
         if self.lm.training.device != "cpu" or type(self.valid_counts) is not tuple:
             raise ValueError("Shared decoder currently uses explicit CPU FP32")
+        if self.execution not in (STRATEGY, CANONICAL_EXECUTION) or (
+            self.windows_per_round is not None and (
+                not self.is_canonical or type(self.windows_per_round) is not int or not 1 <= self.windows_per_round <= 5
+            )
+        ):
+            raise ValueError("Unsupported decoder execution contract or window schedule")
+        if self.is_canonical and self.lm.model.dropout != 0:
+            raise ValueError("Canonical decoder execution requires dropout disabled")
         if not 3 <= len(self.valid_counts) <= 100_000 or any(
             type(count) is not int or not 1 <= count <= self.lm.context_length for count in self.valid_counts
         ):
             raise ValueError("Invalid document-window target counts")
 
     @classmethod
-    def build(cls, cluster_id: str, run_id: str, lm: LMRunConfig) -> DecoderRun:
+    def build(cls, cluster_id: str, run_id: str, lm: LMRunConfig, *, execution: str = STRATEGY,
+              windows_per_round: int | None = None) -> DecoderRun:
         dataset, tokenizer = load_artifacts(lm)
         _, targets, _ = tensors_for_split(dataset, tokenizer, lm.context_length, "train")
-        return cls(cluster_id, run_id, lm, tuple(targets.ne(IGNORE).sum(1).tolist()))
+        return cls(cluster_id, run_id, lm, tuple(targets.ne(IGNORE).sum(1).tolist()), execution, windows_per_round)
 
     @classmethod
     def parse(cls, raw: dict[str, Any]) -> DecoderRun:
-        if set(raw) != {"schema_version", "task", "cluster_id", "run_id", "lm", "valid_counts"}:
+        version = integer(raw.get("schema_version"), 1, 2)
+        contract = {"execution", "windows_per_round"} if version == 2 else set()
+        if set(raw) != {"schema_version", "task", "cluster_id", "run_id", "lm", "valid_counts", *contract}:
             raise ValueError("Unexpected distributed decoder settings")
-        integer(raw["schema_version"], 1, 1)
-        if raw["task"] != DECODER_TASK or not isinstance(raw["valid_counts"], list):
+        if (raw["task"] != DECODER_TASK or not isinstance(raw["valid_counts"], list)
+                or version == 2 and raw["execution"] != CANONICAL_EXECUTION):
             raise ValueError("Invalid distributed decoder task")
-        return cls(raw["cluster_id"], raw["run_id"], LMRunConfig.from_dict(raw["lm"]), tuple(raw["valid_counts"]))
+        return cls(raw["cluster_id"], raw["run_id"], LMRunConfig.from_dict(raw["lm"]), tuple(raw["valid_counts"]),
+                   **{key: raw[key] for key in contract})
+
+    @property
+    def is_canonical(self) -> bool:
+        return self.execution == CANONICAL_EXECUTION
 
     @property
     def rounds(self) -> int:
@@ -115,21 +134,35 @@ class DecoderRun:
 
     @property
     def settings(self) -> dict[str, Any]:
-        return {"schema_version": 1, "task": self.task, "cluster_id": self.cluster_id,
-                "run_id": self.run_id, "lm": self.lm.to_dict(), "valid_counts": list(self.valid_counts)}
+        settings = {"schema_version": 1, "task": self.task, "cluster_id": self.cluster_id,
+                    "run_id": self.run_id, "lm": self.lm.to_dict(), "valid_counts": list(self.valid_counts)}
+        if self.is_canonical:
+            settings.update(schema_version=2, execution=self.execution, windows_per_round=self.windows_per_round)
+        return settings
 
     @property
     def identity(self) -> dict[str, Any]:
-        return {"cluster_id": self.cluster_id, "run_id": self.run_id, "model_id": "scratch_decoder",
-                "architecture_fingerprint": digest(self.lm.model.to_dict()),
-                "dataset_fingerprint": self.lm.dataset_fingerprint,
-                "tokenizer_fingerprint": self.lm.tokenizer_fingerprint,
-                "assignment_fingerprint": digest(self.valid_counts)}
+        assignment = [self.execution, self.windows_per_round, self.valid_counts] if self.is_canonical else self.valid_counts
+        identity = {"cluster_id": self.cluster_id, "run_id": self.run_id, "model_id": "scratch_decoder",
+                    "architecture_fingerprint": digest(self.lm.model.to_dict()),
+                    "dataset_fingerprint": self.lm.dataset_fingerprint,
+                    "tokenizer_fingerprint": self.lm.tokenizer_fingerprint,
+                    "assignment_fingerprint": digest(assignment)}
+        if self.is_canonical:
+            identity["execution"] = self.execution
+        return identity
 
     def ranges(self, step: int) -> list[tuple[int, int]]:
         """Visit contiguous document windows with equal and unequal slot sizes."""
         pairs, tail = divmod(step - 1, 2)
         start = 5 * pairs + 2 * tail
+        if self.is_canonical:
+            windows = self.windows_per_round
+            if windows is None:
+                windows = 2 + tail
+            else:
+                start = (step - 1) * windows
+            return [(start + slot, 1) for slot in range(windows)]
         return [(start, 1), (start + 1, 1 + tail)]
 
     def count(self, step: int, slot: int) -> int:
@@ -273,7 +306,8 @@ class DecoderRuntime:
         root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=root, prefix=".decoder-generation-") as stage:
             saved = save_training_generation(
-                Path(stage), self.model, self.optimizer, self.scheduler, CPU, step, epoch, step * 2, count,
+                Path(stage), self.model, self.optimizer, self.scheduler, CPU, step, epoch,
+                cursor if self.config.is_canonical else step * 2, count,
                 {"next_window": cursor}, lm.dataset_fingerprint, self.task.checkpoint_identity(lm.model),
                 lm.training.to_dict(), "float32", lm.resources.max_checkpoint_bytes,
             )

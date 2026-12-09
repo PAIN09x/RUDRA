@@ -11,13 +11,17 @@ import torch
 from safetensors.torch import load_file
 
 from indian_ai_lab.distributed.authority import HOSTS, Authority
-from indian_ai_lab.distributed.decoder_run import CPU, DecoderRun, checkpoint, gradient_path
+from indian_ai_lab.distributed.decoder_run import (
+    CANONICAL_EXECUTION,
+    CPU,
+    DecoderRun,
+    checkpoint,
+    gradient_path,
+)
 from indian_ai_lab.distributed.runner import credentials
 from indian_ai_lab.storage.state_serialization import extract_optimizer_state
 from indian_ai_lab.training.language_model import IGNORE, LMRunConfig
 from indian_ai_lab.utils.validation import atomic_write_json, load_json_config
-
-CANONICAL_CONTRACT = "decoder_fp32_single_window_v1"
 
 
 def single_window_batches(
@@ -227,7 +231,7 @@ def main():
         runs.append(run(config, args.output.parent, persistent, canonical=args.canonical))
     report = {"experiments": runs}
     if args.canonical:
-        report["canonical_contract"] = CANONICAL_CONTRACT
+        report["canonical_contract"] = CANONICAL_EXECUTION
     atomic_write_json(args.output, report)
 
 

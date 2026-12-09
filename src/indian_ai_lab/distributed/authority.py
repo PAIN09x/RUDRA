@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 
 HOSTS = ("host_a", "host_b")
 WORKERS = ("worker_a", "worker_b")
+CANONICAL_WORKERS = (*WORKERS, "worker_c", "worker_d", "worker_e")
 
 DDL = """
 CREATE TABLE run (
@@ -117,7 +118,7 @@ def _fence(conn: sqlite3.Connection, authority: Fence) -> sqlite3.Row:
 
 
 def _ledger(conn: sqlite3.Connection) -> str:
-    """Pin every authoritative round and its two applied identities in order."""
+    """Pin every authoritative round and its applied slot identities in order."""
     import hashlib
 
     fingerprint = hashlib.sha256()
@@ -138,7 +139,9 @@ class Authority:
     def create(cls, root: Path, config: RunConfig | DecoderRun) -> tuple[Authority, dict[str, str]]:
         root.mkdir(parents=True, exist_ok=False)
         authority = cls(root)
-        credentials = {node: secrets.token_hex(32) for node in ("admin", *HOSTS, *WORKERS)}
+        canonical = config.task == DECODER_TASK and config.is_canonical
+        workers = CANONICAL_WORKERS if canonical else WORKERS
+        credentials = {node: secrets.token_hex(32) for node in ("admin", *HOSTS, *workers)}
         if config.task == DECODER_TASK:
             checksum, size = config.runtime(root).publish(authority.root, HOSTS[0], 1, 0, 0)
             atomic_write_json(authority.root / "decoder_worker_config.json", config.settings)
@@ -150,6 +153,9 @@ class Authority:
             conn.execute("PRAGMA synchronous=FULL")
             conn.executescript(DDL)
             with conn:
+                if canonical:
+                    conn.execute("CREATE TABLE canonical_membership (node TEXT PRIMARY KEY REFERENCES members(node),"
+                                 " first_round INTEGER NOT NULL)")
                 conn.execute("INSERT INTO run VALUES (1, ?, ?, 1, '', NULL, 0, ?, ?, 0, 0)",
                              (_encoded(config.settings), HOSTS[0], checksum, size))
                 conn.executemany("INSERT INTO members VALUES (?, ?, ?)", (
@@ -289,17 +295,15 @@ class Authority:
                 raise Conflict("Transfer requires an active committed boundary and an eligible standby")
             _, checkpoint = self._current(run)
             config = self._config(run)
-            strategy = AGGREGATION.strategy_id
-            if config.task == DECODER_TASK:
-                from indian_ai_lab.distributed.decoder_run import STRATEGY
-
-                strategy = STRATEGY
+            canonical_run = config.task == DECODER_TASK and config.is_canonical
+            strategy = config.execution if config.task == DECODER_TASK else AGGREGATION.strategy_id
+            applied = conn.execute("SELECT count(*) FROM rounds JOIN jobs USING (round, epoch)").fetchone()[0]
             manifest = {
-                "schema_version": SCHEMA, "identity": config.identity, "membership_version": 1,
+                "schema_version": SCHEMA, "identity": config.identity, "membership_version": 2 if canonical_run else 1,
                 "source": run["host"], "target": target, "epoch": run["epoch"], "committed_round": run["committed"],
                 "model_version": run["committed"], "checkpoint_sha256": run["checksum"], "checkpoint_bytes": run["bytes"],
                 "checkpoint_committed_epoch": checkpoint["committed_epoch"], "ledger_sha256": _ledger(conn),
-                "applied_count": run["committed"] * 2, "aggregation": strategy,
+                "applied_count": applied, "aggregation": strategy,
             }
             publish(self.root / "migration" / f"epoch_{run['epoch']:04d}.json", canonical(manifest))
             conn.execute("INSERT INTO transfers VALUES (?, ?, ?, ?)",
@@ -389,8 +393,11 @@ class Authority:
             ).fetchone() is None:
                 raise PermissionError("Worker is not enrolled from this peer")
             config = self._config(run)
+            canonical = config.task == DECODER_TASK and config.is_canonical
+            if canonical and (remote or peer is not None):
+                raise PermissionError("Canonical decoder execution is restricted to local workers")
             if action == "register":
-                devices = {"cpu", "cuda"} if remote and config.task == DECODER_TASK else {"cpu"}
+                devices = {"cpu", "cuda"} if canonical or (remote and config.task == DECODER_TASK) else {"cpu"}
                 if set(payload) != {"pid", "device", "task", "schema_version"} or payload["device"] not in devices:
                     raise ValueError("Worker capabilities are incompatible")
                 integer(payload["schema_version"], SCHEMA, SCHEMA)
@@ -399,6 +406,11 @@ class Authority:
                     raise ValueError("Worker does not support the registered workload")
                 conn.execute("INSERT OR REPLACE INTO workers VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
                              (node, pid, payload["device"], config.task, SCHEMA, time.time(), run["epoch"]))
+                if canonical:
+                    step = run["committed"] + 1
+                    started = conn.execute("SELECT 1 FROM jobs WHERE round=? AND epoch=? LIMIT 1",
+                                           (step, run["epoch"])).fetchone() is not None
+                    conn.execute("INSERT OR IGNORE INTO canonical_membership VALUES (?,?)", (node, step + started))
                 _event(conn, "worker_registered", worker=node, pid=pid, device=payload["device"], epoch=fence.epoch)
                 result = {"identity": config.identity} if config.task == DECODER_TASK else {"config": config.settings}
                 return {"epoch": fence.epoch, **result}
@@ -408,7 +420,7 @@ class Authority:
             conn.execute("UPDATE workers SET last_seen = ? WHERE node = ?", (time.time(), node))
             if action == "disconnect":
                 conn.execute("UPDATE workers SET connected = 0 WHERE node = ?", (node,))
-                if remote:
+                if remote or canonical:
                     conn.execute("UPDATE jobs SET expiry=0 WHERE node=? AND epoch=? AND update_id IS NULL",
                                  (node, run["epoch"]))
                 _event(conn, "worker_disconnected", worker=node)
@@ -438,7 +450,14 @@ class Authority:
         if run["paused"] or step > config.rounds:
             return {"job": None, "finished": step > config.rounds}
         now = time.time()
-        candidates = (WORKERS.index(node),) if slots is None else slots
+        canonical = config.task == DECODER_TASK and config.is_canonical
+        if canonical:
+            if conn.execute("SELECT first_round FROM canonical_membership WHERE node=?", (node,)).fetchone()[0] > step:
+                return {"job": None, "finished": False}
+            size = len(config.ranges(step))
+            candidates = tuple((CANONICAL_WORKERS.index(node) + offset) % size for offset in range(size))
+        else:
+            candidates = (WORKERS.index(node),) if slots is None else slots
         if slots is not None and (config.task not in {"linear_fp64", DECODER_TASK} or not private
                                   or any(slot not in (0, 1) for slot in slots)):
             raise ValueError("Flexible slots require a supported Connect workload")
@@ -446,8 +465,9 @@ class Authority:
                                                        (step, run["epoch"]))}
         available = [slot for slot in candidates if slot not in jobs or
                      (jobs[slot]["update_id"] is None and jobs[slot]["expiry"] <= now)]
-        if not available or (slots is not None and any(job["node"] == node and job["update_id"] is None
-                                                      and job["expiry"] > now for job in jobs.values())):
+        if not available or ((canonical or slots is not None) and any(
+            job["node"] == node and job["update_id"] is None and job["expiry"] > now for job in jobs.values()
+        )):
             return {"job": None, "finished": False}
         slot = available[0]
         job = jobs.get(slot)
@@ -492,7 +512,7 @@ class Authority:
         if payload["epoch"] != run["epoch"]:
             raise Conflict("Stale leadership epoch")
         step = integer(payload["round"], 1, config.rounds)
-        slot = integer(payload["slot"], 0, 1)
+        slot = integer(payload["slot"], 0, len(config.ranges(step)) - 1)
         attempt = integer(payload["attempt"], 1, 8)
         job = conn.execute("SELECT * FROM jobs WHERE round = ? AND epoch = ? AND slot = ?",
                            (step, run["epoch"], slot)).fetchone()
@@ -545,6 +565,8 @@ class Authority:
             if artifact != payload["artifact"]:
                 raise ValueError("Staged gradient receipt mismatch")
             data = {"artifact": artifact, "count": count, "loss_sum": loss, "start_ns": start_ns, "end_ns": end_ns}
+            if config.is_canonical:
+                data["window"] = config.ranges(step)[slot][0]
             if connect_metrics is not None:
                 data["connect"] = connect_metrics
         else:
@@ -567,7 +589,7 @@ class Authority:
             jobs = conn.execute("""
                 SELECT * FROM jobs WHERE round = ? AND epoch = ? AND update_id IS NOT NULL ORDER BY slot
             """, (step, run["epoch"])).fetchall()
-            if len(jobs) != 2:
+            if [job["slot"] for job in jobs] != list(range(len(config.ranges(step)))):
                 return False
             previous, checkpoint = self._current(run)
             if config.task == DECODER_TASK:
@@ -627,7 +649,7 @@ class Authority:
                 "workers": [{**dict(item), "connected": bool(item["connected"] and item["epoch"] == run["epoch"]
                              and time.time() - item["last_seen"] < 15)}
                             for item in conn.execute("SELECT * FROM workers ORDER BY node")],
-                "membership_version": 1,
+                "membership_version": 2 if config.task == DECODER_TASK and config.is_canonical else 1,
                 "current_work": dict(progress), "last_round": dict(latest) if latest else None,
                 "last_event": {"sequence": notable["sequence"], "kind": notable["kind"], **json.loads(notable["payload"])}
                 if notable else None,

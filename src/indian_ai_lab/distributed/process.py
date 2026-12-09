@@ -243,23 +243,34 @@ def _binary_limits(root: Path) -> Limits:
     return Limits(**load_json_config(path)) if path.is_file() else Limits()
 
 
-def work_decoder(root: Path, node: str, token: str, *, one_job: bool, replay: bool) -> None:
+def work_decoder(root: Path, node: str, token: str, *, one_job: bool, replay: bool, device: str = "cpu",
+                 cache_weights: bool = False) -> None:
     check_memory(DECODER_PREFLIGHT, DECODER_CEILING)
     _torch_threads()
+    import torch
     from safetensors.torch import load_file, save_file
 
     from indian_ai_lab.distributed.decoder_run import DecoderRun, gradient_sums, inspect_tensors
+    from indian_ai_lab.hardware.memory_budget import check_resource_budget
+    from indian_ai_lab.hardware.resource_monitor import sample_resource_usage
     from indian_ai_lab.storage.manifest import compute_sha256
     from indian_ai_lab.training.language_model import tensors_for_split
     from indian_ai_lab.utils.validation import load_json_config
 
     config = DecoderRun.parse(load_json_config(root / "decoder_worker_config.json"))
+    target_device = torch.device(device)
+    if device == "cuda":
+        if not config.is_canonical or not torch.cuda.is_available():
+            raise ValueError("CUDA requires a local canonical run and a compatible installed runtime")
+        check_resource_budget(sample_resource_usage(target_device, root), config.lm.resources, device)
     task, model, dataset = config.load_compute(root)
+    model.to(target_device)
     data = tensors_for_split(dataset, task.tokenizer, config.lm.context_length, "train")
     budget = TransferBudget(_binary_limits(root))
     until = time.monotonic() + MAX_PROCESS_SECONDS
     registered = None
     last_error = None
+    loaded_checkpoint = None
     try:
         while time.monotonic() < until:
             check_memory(DECODER_FLOOR, DECODER_CEILING)
@@ -270,7 +281,7 @@ def work_decoder(root: Path, node: str, token: str, *, one_job: bool, replay: bo
                 port, epoch = endpoint["port"], endpoint["epoch"]
                 if registered != (port, epoch):
                     result = request(port, node, token, "register",
-                                     {"pid": os.getpid(), "device": "cpu", "task": DECODER_TASK, "schema_version": SCHEMA})
+                                     {"pid": os.getpid(), "device": device, "task": DECODER_TASK, "schema_version": SCHEMA})
                     if result != {"epoch": epoch, "identity": config.identity}:
                         raise Conflict("Coordinator returned an incompatible run identity")
                     registered = (port, epoch)
@@ -282,19 +293,25 @@ def work_decoder(root: Path, node: str, token: str, *, one_job: bool, replay: bo
                     continue
                 reference = {key: job[key] for key in (*JOB_KEYS, "checkpoint_sha256")}
                 reference["identity"] = config.identity
-                with socket.create_connection((HOST, port), timeout=2) as stream:
-                    _send_request(stream, node, token, "tensor_model", reference)
-                    reply = decode(recv_frame(stream, budget.limits.timeout_seconds))
-                    if reply.get("status") != "download":
-                        _result(reply)
-                        raise ValueError("Expected binary model download")
-                    artifact = Artifact(**reply["artifact"])
-                    with receive(stream, root / "incoming", artifact, budget,
-                                 lambda path: inspect_tensors(path, model.state_dict())) as path:
-                        model.load_state_dict(load_file(path), strict=True)
+                if not cache_weights or loaded_checkpoint != job["checkpoint_sha256"]:
+                    with socket.create_connection((HOST, port), timeout=2) as stream:
+                        _send_request(stream, node, token, "tensor_model", reference)
+                        reply = decode(recv_frame(stream, budget.limits.timeout_seconds))
+                        if reply.get("status") != "download":
+                            _result(reply)
+                            raise ValueError("Expected binary model download")
+                        artifact = Artifact(**reply["artifact"])
+                        with receive(stream, root / "incoming", artifact, budget,
+                                     lambda path: inspect_tensors(path, model.state_dict())) as path:
+                            model.load_state_dict(load_file(path), strict=True)
+                    loaded_checkpoint = job["checkpoint_sha256"]
                 x, y = config.batch(data, job["round"], job["slot"])
-                if job["count"] != config.count(job["round"], job["slot"]):
-                    raise ValueError("Invalid coordinator target count")
+                if (job["count"] != config.count(job["round"], job["slot"])
+                        or job["start"] != config.ranges(job["round"])[job["slot"]][0]):
+                    raise ValueError("Invalid coordinator window or target count")
+                if device == "cuda":
+                    check_resource_budget(sample_resource_usage(target_device, root), config.lm.resources, device)
+                x, y = x.to(target_device), y.to(target_device)
                 started_ns = time.perf_counter_ns()
                 gradients, loss, count = gradient_sums(model, x, y, task.tokenizer.pad_id)
                 ended_ns = time.perf_counter_ns()
@@ -424,6 +441,8 @@ def main() -> int:
     parser.add_argument("root", type=Path)
     parser.add_argument("node")
     parser.add_argument("--task", default="linear_fp64")
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--cache-weights", action="store_true")
     parser.add_argument("--halt-at", type=int, default=1000)
     parser.add_argument("--crash", choices=("before_commit", "after_commit"), default="")
     parser.add_argument("--one-job", action="store_true")
@@ -431,13 +450,16 @@ def main() -> int:
     parser.add_argument("--replay", action="store_true")
     args = parser.parse_args()
     token = os.environ.pop("RUDRA_SHARED_NODE_TOKEN", "")
-    if not is_hash(token) or not 0 <= args.delay <= 10:
+    if not is_hash(token) or not 0 <= args.delay <= 10 or (
+        (args.device != "cpu" or args.cache_weights) and (args.role != "worker" or args.task != DECODER_TASK)
+    ):
         return 2
     try:
         if args.role == "host":
             serve(args.root, args.node, token, args.halt_at, args.crash)
         elif args.task == DECODER_TASK:
-            work_decoder(args.root, args.node, token, one_job=args.one_job, replay=args.replay)
+            work_decoder(args.root, args.node, token, one_job=args.one_job, replay=args.replay, device=args.device,
+                         cache_weights=args.cache_weights)
         else:
             work(args.root, args.node, token, args.task, one_job=args.one_job, delay=args.delay, replay=args.replay)
     except ResourcePause:

@@ -53,7 +53,7 @@ class DecoderPilot:
         lm = config.lm
         model = lm.model
         expected = DecoderConfig(vocab_size=model.vocab_size, max_sequence_length=32, **PRESETS["debug"])
-        if model != expected or lm.context_length != 32 or model.parameter_count != 22_624:
+        if config.is_canonical or model != expected or lm.context_length != 32 or model.parameter_count != 22_624:
             raise ValueError("Connect only admits the registered 22,624-parameter debug Transformer.")
         if (lm.dataset_fingerprint, lm.tokenizer_fingerprint) != (FIXTURE_DATASET, FIXTURE_TOKENIZER):
             raise ValueError("Connect only admits the pinned non-sensitive debug corpus and tokenizer.")

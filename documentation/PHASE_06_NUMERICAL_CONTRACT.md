@@ -29,3 +29,17 @@ Seed 101 still fails. Fixing micro-batch shape removes dependence on worker batc
 ```
 
 Use the approved CPU `initial` decoder configuration with dropout disabled and its pinned dataset and tokenizer. The output includes per-tensor absolute, relative L2 and tolerance-ratio errors at every round, losses, clipping norms, AdamW moments, step counters and cursor progression.
+
+## Continuation II persistent candidate
+
+The schema-2 local run binds `decoder_fp32_single_window_v1`, the window plan and valid-target counts into its assignment fingerprint. Each slot identifies one absolute document-window offset. The per-window gradient artifact, token count and attempt remain in the ledger even when a different worker completes the slot. A round commits only with every slot present. The coordinator loads artifacts in ascending slot order, accumulates in FP64, divides once, casts to FP32, clips globally and steps the existing AdamW and scheduler. The checkpoint cursor records the next absolute window. The default canonical plan partitions the historical window coverage into separate slots without changing which windows belong to each round. An explicit `windows_per_round` uses a different plan and fingerprint.
+
+New workers become eligible at the next round if the current round already assigned work. An authenticated local worker may reclaim an expired window. Disconnect expires only pending assignments and accepted windows remain stable. Registered local workers can share up to five slots. Schema-1 Connect and the fixed-slot CLI keep their original schedule. Connect rejects the canonical contract and its physical admission gate remains closed.
+
+The verification harness requires exact CPU equality for same-weight named gradients, parameter and optimizer trajectories, scheduler state and RNG. It compares the independent pooled FP64 trajectory as a diagnostic and uses a candidate-only gradient criterion of `atol=3e-6, rtol=1e-3` for same-weight CUDA means. It uses one real authenticated loopback worker process and rotates the authority instance while an accepted round is pending. The original pooled FP32 criterion remains the official gate.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/verify_canonical_decoder.py --config runs/decoder_inputs/config.json --output runs/canonical_101 --seed 101
+```
+
+Use `--cache-weights` for one verified checkpoint of in-process weight reuse. The canonical harness records application bytes including the loopback binary protocol. This option still claims and submits each authenticated window independently.

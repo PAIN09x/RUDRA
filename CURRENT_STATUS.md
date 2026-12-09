@@ -21,6 +21,7 @@
 - **Advanced sprint founder review:** `PARTIAL`. Local native CPU and CUDA each committed three debug rounds and passed read-only ledger verification. Private CPU CI passed on the verified sprint source. Full WebGPU training, remote native packaging, adaptive scheduling, cross-host authority, three-to-five worker simulation, and broader foundation evaluation remain open. [Founder report](reports/advanced_sprint/ADVANCED_SPRINT_FINAL_REPORT.md).
 - **Continuation II authorization:** `AUTHORIZED` for remaining local advanced-sprint work under the same physical acceptance and original 705K gates.
 - **Continuation II verified milestones:** Intel WebGPU passed the debug RoPE masked attention forward and Q/K/V backward comparisons. The pinned 705K scratch checkpoint was evaluated across its three corpus splits, bounded code and arithmetic probes, and a repeatable greedy completion.
+- **Continuation II canonical execution:** Schema-2 local runs persist one gradient per window. Actual 705K loopback CPU runs for seeds 101, 202 and 303 matched the independent CPU reference exactly through an authority restart. The original pooled FP32 gate remains `FAIL`. The 705K CUDA runs reached the existing RAM guards. [Numerical contract](documentation/PHASE_06_NUMERICAL_CONTRACT.md#continuation-ii-persistent-candidate).
 - **Beyond Phase 10 readiness:** `NOT AUTHORIZED`.
 
 ## Historical Phase 01 baseline
