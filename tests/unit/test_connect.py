@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from indian_ai_lab.connect.gateway import Gateway, GatewayLink
+from indian_ai_lab.connect.internet import LocalPilotLink
 from indian_ai_lab.connect.native import HTTPSWorker, Rejected
 from indian_ai_lab.connect.network import TailscaleIngress
 from indian_ai_lab.connect.protocol import JOB_FIELDS, Policy
@@ -360,6 +361,83 @@ def test_gateway_separates_routes_and_relays_approved_worker(pilot, connect_tls,
                 agent.join(timeout=5)
             gateway.shutdown()
             server.join()
+
+
+def test_temporary_gateway_public_routes_and_exact_origin(pilot):
+    origin = "https://verified-name.trycloudflare.com"
+    key = secrets.token_hex(32)
+    with Gateway(0, None, key, pilot.config.run_id, participant_only=True) as gateway:
+        with service(pilot) as worker:
+            listener = threading.Thread(target=gateway.serve_forever, kwargs={"poll_interval": 0.02})
+            listener.start()
+
+            def request(path, body=None, host="verified-name.trycloudflare.com", **extra):
+                client = http.client.HTTPConnection("127.0.0.1", gateway.server_port, timeout=3)
+                headers = {"Host": host, "Content-Type": "application/json", "Origin": origin, **extra}
+                try:
+                    client.request("GET" if body is None else "POST", path, body, headers)
+                    reply = client.getresponse()
+                    return reply.status, reply.read()
+                finally:
+                    client.close()
+
+            link = None
+            relay = None
+            try:
+                assert request("/")[0] == 403
+                gateway.origin = origin
+                link = worker.gate = LocalPilotLink(gateway)
+                relay = threading.Thread(target=link.run, args=(worker.origin,))
+                relay.start()
+                deadline = time.monotonic() + 3
+                while not link.ready(worker.origin) and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                status, page = request("/")
+                assert status == 200 and b"RUDRA Connect" in page
+                assert key.encode() not in page and link.local_key.encode() not in page
+                assert request("/theme.css")[0] == 200
+                status, info = request("/api/v1/info")
+                assert status == 200 and json.loads(info)["workload"] == "linear_fp64"
+                assert request("/", host="wrong.trycloudflare.com")[0] == 403
+                for path in ("/api/studio", "/api/connect", "/checkpoints/step_000024/model.safetensors",
+                             "/.env", "/relay/v1/pull"):
+                    assert request(path, **{"Authorization": f"Bearer {key}", "X-Rudra-Run": pilot.config.run_id})[0] == 404
+                assert request("/api/v1/native", b"{}")[0] == 404
+                assert request("/api/v1/device", b"{}", Origin="https://other.trycloudflare.com")[0] == 403
+                assert request("/api/v1/device", b"{")[0] == 400
+                assert request("/api/v1/device", b"x" * 70_000)[0] == 400
+                assert request("/api/v1/worker/claim", b"{}")[0] in {400, 403}
+                codes = {request("/api/v1/redeem", b"{}")[0] for _ in range(40)}
+                assert 429 in codes
+            finally:
+                if link and relay:
+                    link.stop.set()
+                    relay.join(4)
+                gateway.shutdown()
+                listener.join(4)
+
+
+def test_retiring_remote_invitations_preserves_local_access_and_device_identity(pilot):
+    peer, secret, peer_token, _ = enroll(pilot, audience="peer")
+    pilot.change(peer, True)
+    pilot.invites.rename(peer, "Remote research PC")
+    local_id, _, local_token, _ = enroll(pilot, node="worker_b")
+    pilot.change(local_id, True)
+
+    pilot.invites.retire_remote()
+    assert pilot.invites.device(local_token, "local", worker=True)["id"] == local_id
+    with pytest.raises(PermissionError):
+        pilot.invites.device(peer_token, "peer", worker=True)
+    with pytest.raises(PermissionError):
+        pilot.invites.redeem(secret, secrets.token_hex(32), "peer")
+    row = next(row for row in pilot.snapshot()["devices"] if row["id"] == peer)
+    assert (row["device_id"], row["label"], row["status"]) == (peer, "Remote research PC", "revoked")
+    pending, old_link = pilot.invites.create({**INVITE, "audience": "peer"})
+    pilot.invites.retire_remote()
+    _, replacement = pilot.invites.create({**INVITE, "audience": "peer"})
+    with pytest.raises(PermissionError):
+        pilot.invites.redeem(old_link, secrets.token_hex(32), "peer")
+    assert pilot.invites.redeem(replacement, secrets.token_hex(32), "peer")["id"] != pending
 
 
 def test_connect_worker_listener_recovers_after_memory_pressure(pilot, monkeypatch):
