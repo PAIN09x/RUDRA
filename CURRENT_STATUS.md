@@ -11,6 +11,7 @@
 - **Phase 05.3 Authorization:** `AUTHORIZED` by the founder on 2026-12-08 for the outbound gateway, enrollment, live compute monitoring and a bounded local ARJUN experiment. External gateway exposure still requires the approved infrastructure.
 - **Phase 05.4 Authorization:** `AUTHORIZED` by the founder on 2026-12-09. The founder approved the official application-local Cloudflare executable and temporary public participant tunnel for the FP64 fixture.
 - **Phase 06 Authorization:** `AUTHORIZED` by the founder on 2026-12-09 for scratch distributed Transformer training and a bounded debug pilot after local correctness and transport verification. The original 705K pooled FP32 gate remains failed.
+- **Phase 06 implementation:** Connect, Gateway, Studio and browser workers support the scratch 22,624-parameter debug Transformer. The local Chrome run committed 266 valid tokens over five rounds and verified exact checkpoint replay. Installed PyTorch CPU and CUDA each committed three local Connect rounds. See the [Phase 06 review](reports/phase06/PHASE_06_FINAL_REPORT.md).
 - **Phase 07+ Authorization:** `NOT AUTHORIZED`
 
 ## Historical Phase 01 baseline
@@ -106,4 +107,4 @@
 
 ## Next gate
 
-- Phase 06 starts with local debug Transformer verification. The physical 705K run requires a passing original gate or explicit founder acceptance of a measured replacement contract. Durable physical handoff remains later work.
+- The Phase 06 physical debug pilot requires five committed rounds with verified contributions from both consenting laptops. Physical 705K requires a passing original gate or explicit founder acceptance of a measured replacement contract. Durable physical handoff remains later work.

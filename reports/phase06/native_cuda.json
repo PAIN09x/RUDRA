@@ -1,0 +1,138 @@
+{
+  "device": "cuda",
+  "workload": "causal_decoder_fp32",
+  "rounds": 3,
+  "valid_tokens": 159,
+  "traffic_bytes": 869750,
+  "checkpoint": "68f32f5f8635154976335cca7450be3bc2803ad61ea76c6a6ad9033a1e98b24a",
+  "measurements": [
+    {
+      "round": 1,
+      "valid_tokens": 28,
+      "compute_ms": 695.4635,
+      "download_ms": 361.8350999895483,
+      "upload_ms": 442.68159999046475,
+      "gradient_bytes": 91176,
+      "resources": {
+        "process_rss_mb": 758.61,
+        "system_ram_available_mb": 587.8,
+        "system_ram_total_mb": 7975.3,
+        "system_ram_percent_used": 92.6,
+        "disk_free_mb": 157327.4,
+        "vram_free_mb": 3253.3,
+        "vram_total_mb": 4095.75,
+        "peak_vram_allocated_mb": 16.574,
+        "peak_vram_reserved_mb": 22.0,
+        "gpu_temperature_c": 59.0,
+        "gpu_utilization_percent": 1.0
+      }
+    },
+    {
+      "round": 1,
+      "valid_tokens": 32,
+      "compute_ms": 10.0737,
+      "download_ms": 0.00100000761449337,
+      "upload_ms": 409.241799992742,
+      "gradient_bytes": 91176,
+      "resources": {
+        "process_rss_mb": 684.86,
+        "system_ram_available_mb": 815.6,
+        "system_ram_total_mb": 7975.3,
+        "system_ram_percent_used": 89.8,
+        "disk_free_mb": 157326.8,
+        "vram_free_mb": 3253.3,
+        "vram_total_mb": 4095.75,
+        "peak_vram_allocated_mb": 16.617,
+        "peak_vram_reserved_mb": 22.0,
+        "gpu_temperature_c": 59.0,
+        "gpu_utilization_percent": 1.0
+      }
+    },
+    {
+      "round": 2,
+      "valid_tokens": 1,
+      "compute_ms": 11.0809,
+      "download_ms": 366.77250001230277,
+      "upload_ms": 357.1964000002481,
+      "gradient_bytes": 91176,
+      "resources": {
+        "process_rss_mb": 688.96,
+        "system_ram_available_mb": 1142.0,
+        "system_ram_total_mb": 7975.3,
+        "system_ram_percent_used": 85.7,
+        "disk_free_mb": 157326.0,
+        "vram_free_mb": 3253.3,
+        "vram_total_mb": 4095.75,
+        "peak_vram_allocated_mb": 16.617,
+        "peak_vram_reserved_mb": 22.0,
+        "gpu_temperature_c": 59.0,
+        "gpu_utilization_percent": 0.0
+      }
+    },
+    {
+      "round": 2,
+      "valid_tokens": 41,
+      "compute_ms": 55.3517,
+      "download_ms": 0.000600004568696022,
+      "upload_ms": 347.63929998734966,
+      "gradient_bytes": 91176,
+      "resources": {
+        "process_rss_mb": 706.3,
+        "system_ram_available_mb": 1036.5,
+        "system_ram_total_mb": 7975.3,
+        "system_ram_percent_used": 87.0,
+        "disk_free_mb": 157325.9,
+        "vram_free_mb": 3253.3,
+        "vram_total_mb": 4095.75,
+        "peak_vram_allocated_mb": 16.876,
+        "peak_vram_reserved_mb": 22.0,
+        "gpu_temperature_c": 59.0,
+        "gpu_utilization_percent": 0.0
+      }
+    },
+    {
+      "round": 3,
+      "valid_tokens": 32,
+      "compute_ms": 12.9328,
+      "download_ms": 423.26300000422634,
+      "upload_ms": 561.5680000046268,
+      "gradient_bytes": 91176,
+      "resources": {
+        "process_rss_mb": 706.93,
+        "system_ram_available_mb": 1051.4,
+        "system_ram_total_mb": 7975.3,
+        "system_ram_percent_used": 86.8,
+        "disk_free_mb": 157325.1,
+        "vram_free_mb": 3253.3,
+        "vram_total_mb": 4095.75,
+        "peak_vram_allocated_mb": 16.617,
+        "peak_vram_reserved_mb": 22.0,
+        "gpu_temperature_c": 59.0,
+        "gpu_utilization_percent": 1.0
+      }
+    },
+    {
+      "round": 3,
+      "valid_tokens": 25,
+      "compute_ms": 10.7286,
+      "download_ms": 0.000700005330145359,
+      "upload_ms": 406.7505999992136,
+      "gradient_bytes": 91176,
+      "resources": {
+        "process_rss_mb": 706.86,
+        "system_ram_available_mb": 1044.1,
+        "system_ram_total_mb": 7975.3,
+        "system_ram_percent_used": 86.9,
+        "disk_free_mb": 157324.9,
+        "vram_free_mb": 3253.3,
+        "vram_total_mb": 4095.75,
+        "peak_vram_allocated_mb": 16.617,
+        "peak_vram_reserved_mb": 22.0,
+        "gpu_temperature_c": 59.0,
+        "gpu_utilization_percent": 0.0
+      }
+    }
+  ],
+  "elapsed_ms": 14918.194700003369,
+  "process_tree_rss_mib_at_completion": 707.04296875
+}

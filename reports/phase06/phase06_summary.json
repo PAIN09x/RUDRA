@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "phase": "06",
+  "date": "2026-12-09",
+  "base_commit": "9be590291185a78ca586c0a96eaf1802d77d19fa",
+  "implementation_commit": "7a07c7cbe9c1c52c7cfc63d75dd87df42d6b1810",
+  "purpose": "Scratch distributed causal language-model training",
+  "gates": {
+    "M01": {
+      "status": "PASS",
+      "evidence": "Verified the stored three-round 705K comparison and eight-round evidence across seeds 101, 202 and 303."
+    },
+    "M02": {
+      "status": "PASS",
+      "evidence": "Immutable initial generation, pinned partitions, summed masked loss and canonical named reductions are used by the existing authority."
+    },
+    "M03": {
+      "status": "FAIL",
+      "evidence": "Original 705K pooled FP32 state tolerance remains atol=2e-5 and rtol=0.001. Reproduced final weight maximum was 5.929451435804367e-5."
+    },
+    "M04": {
+      "status": "PASS",
+      "evidence": "The five-round local debug run matched accepted-gradient checkpoint replay exactly and passed independent partition-matched and pooled PyTorch criteria."
+    },
+    "T01": {
+      "status": "PASS",
+      "evidence": "Connect uses the existing SQLite authority, persistent Transformer optimizer and immutable generations."
+    },
+    "T02": {
+      "status": "PASS",
+      "evidence": "Two real Chrome Web Workers computed full forward and backward passes and committed five updates each."
+    },
+    "T03": {
+      "status": "PASS",
+      "evidence": "Independent PyTorch checks verified masked valid-token counts and slot-ordered gradient-sum reduction."
+    },
+    "T04": {
+      "status": "PASS",
+      "evidence": "Restart with accepted updates pending committed exactly once. Model, optimizer, scheduler, RNG and data cursor verified."
+    },
+    "N01": {
+      "status": "PASS",
+      "evidence": "Versioned, scoped SafeTensors transport with binary chunks and per-chunk and full digests."
+    },
+    "N02": {
+      "status": "PASS",
+      "evidence": "Actual Transformer tensor transfer passed through the local TLS Gateway. Public readiness was verified."
+    },
+    "N03": {
+      "status": "PASS",
+      "evidence": "Interrupted gradient staging was cleaned up and the same slot was reassigned. Overlapping, corrupted and stale submissions were rejected."
+    },
+    "B01": {
+      "status": "PASS",
+      "evidence": "Installed PyTorch CPU worker completed three real Connect rounds and 159 valid tokens."
+    },
+    "B02": {
+      "status": "PASS",
+      "evidence": "Installed PyTorch CUDA worker completed three real Connect rounds and 159 valid tokens."
+    },
+    "B03": {
+      "status": "PASS",
+      "evidence": "Production browser code matched debug Transformer block activations, logits, loss and named gradients on a masked PyTorch fixture."
+    },
+    "B04": {
+      "status": "PASS",
+      "evidence": "Browser workers committed ten Transformer gradient updates over five local rounds."
+    },
+    "B05": {
+      "status": "PASS",
+      "evidence": "Actual WebGPU debug QKV projection forward and backward matched PyTorch on Intel hardware. Full browser training runs on CPU."
+    },
+    "D01": {
+      "status": "PASS",
+      "evidence": "A single native worker completed both slots of every debug round in the CPU and CUDA experiments."
+    },
+    "D02": {
+      "status": "PASS",
+      "evidence": "A compatible enrolled worker joined at the following committed boundary in the targeted regression."
+    },
+    "D03": {
+      "status": "PASS",
+      "evidence": "The regression verified interrupted uploads, lease reassignment, stale-attempt rejection and duplicate receipts."
+    },
+    "P01": {
+      "status": "BLOCKED",
+      "evidence": "The physically separate participants must both enroll and consent for the WAN debug pilot."
+    },
+    "P02": {
+      "status": "BLOCKED",
+      "evidence": "The original 705K FP32 tolerance remains failed and no replacement contract has founder approval."
+    },
+    "P03": {
+      "status": "BLOCKED",
+      "evidence": "Requires the five matching physical-laptop contribution records from the debug WAN ledger."
+    },
+    "W01": {
+      "status": "PASS",
+      "evidence": "Existing White Emerald interface retained and captured in Chrome."
+    },
+    "W02": {
+      "status": "PASS",
+      "evidence": "Studio differentiates valid tokens from FP64 fixture samples and charts measured training and validation loss, throughput and coordinator update time."
+    },
+    "Q01": {
+      "status": "PASS",
+      "evidence": "175 Windows pytest tests passed in 349.96 seconds. Ruff and pip check passed."
+    },
+    "Q02": {
+      "status": "PASS",
+      "evidence": "Targeted browser math, persistent recovery and TLS transport tests passed."
+    },
+    "Q03": {
+      "status": "PASS",
+      "evidence": "CPU and CUDA workload preflight and sampled RAM and CUDA peaks were recorded. Existing low-memory recovery checks passed."
+    },
+    "Q04": {
+      "status": "PASS",
+      "evidence": "Private remote commit identity and CPU CI verified for the implementation commit."
+    },
+    "Q05": {
+      "status": "PASS",
+      "evidence": "Built the local review ZIP and verified its member list, ZIP integrity and per-file SHA-256 manifest."
+    }
+  },
+  "local_browser": {
+    "physical_computers": 1,
+    "rounds": 5,
+    "committed_updates": 10,
+    "valid_tokens": 266,
+    "fixed_slot_tokens": {
+      "worker_a": 109,
+      "worker_b": 157
+    },
+    "checkpoint": "470e201ef506aecc3096364c246056229a5aac32ae00d2b7586fb77803b9d05e",
+    "training_loss": 5.884518252438894,
+    "validation_loss": 5.9071375416443415
+  },
+  "local_native": {
+    "cpu_rounds": 3,
+    "cuda_rounds": 3,
+    "valid_tokens_per_run": 159
+  },
+  "local_qa": {
+    "pytest_passed": 175,
+    "pytest_seconds": 349.96,
+    "ruff": "PASS",
+    "pip_check": "PASS"
+  },
+  "ci": {
+    "visibility": "private",
+    "url": "https://github.com/PAIN09x/RUDRA/actions/runs/48245690455",
+    "conclusion": "success"
+  }
+}

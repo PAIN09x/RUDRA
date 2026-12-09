@@ -1,0 +1,2536 @@
+{
+  "schema": 1,
+  "workload": "causal_decoder_fp32",
+  "parameters": 22624,
+  "tolerances": {
+    "grad_atol": 3e-05,
+    "state_atol": 2e-05,
+    "rtol": 0.001
+  },
+  "checkpoint": "68f32f5f8635154976335cca7450be3bc2803ad61ea76c6a6ad9033a1e98b24a",
+  "valid_tokens": 159,
+  "devices": {
+    "device_1": {
+      "committed_updates": 6,
+      "valid_tokens": 159,
+      "compute_ms": 795.6312000000001,
+      "transfer_ms": 3047.904900071444,
+      "route": "local",
+      "upload_bytes": 589389,
+      "download_bytes": 280361
+    }
+  },
+  "first_assignment_to_final_commit_seconds": 7.8236143589019775,
+  "valid_tokens_per_second": 20.32308760452697,
+  "max_state_criterion_ratios": {
+    "partition_matched": 0.01600377254527377,
+    "pooled": 0.02063132828201788
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "valid_tokens": 60,
+      "checkpoint": "0e464bba4009827b0f0fbcb0b660daab8c6a7f71a8b0847769288f3eb19fc27e",
+      "workers": [
+        {
+          "device": "device_1",
+          "route": "local",
+          "slot": 0,
+          "count": 28,
+          "loss_sum_delta": 1.52587890625e-05,
+          "gradient": {
+            "max_abs": 2.0265579223632812e-06,
+            "scale_ratio": 0.014448785109223344,
+            "tensors": {
+              "blocks.0.attention_norm.weight": {
+                "max_abs": 2.2351741790771484e-08,
+                "scale_ratio": 0.000510250085884529,
+                "reference_l2": 0.13355200142372983,
+                "actual_l2": 0.1335520032503153,
+                "relative_l2": 3.629568645784452e-07
+              },
+              "blocks.0.attention_out.weight": {
+                "max_abs": 3.5762786865234375e-07,
+                "scale_ratio": 0.0035108833133645264,
+                "reference_l2": 5.826545315646864,
+                "actual_l2": 5.826545420839895,
+                "relative_l2": 3.532392900688988e-07
+              },
+              "blocks.0.down.weight": {
+                "max_abs": 5.774199962615967e-08,
+                "scale_ratio": 0.0010987566223373047,
+                "reference_l2": 1.4523790005955788,
+                "actual_l2": 1.4523790210808458,
+                "relative_l2": 3.548841929899666e-07
+              },
+              "blocks.0.ff_norm.weight": {
+                "max_abs": 1.0244548320770264e-08,
+                "scale_ratio": 0.0002409713578920382,
+                "reference_l2": 0.047139688377847294,
+                "actual_l2": 0.04713969174587722,
+                "relative_l2": 4.534209727245581e-07
+              },
+              "blocks.0.gate_up.weight": {
+                "max_abs": 5.820766091346741e-08,
+                "scale_ratio": 0.0016513808871329073,
+                "reference_l2": 2.130052363571914,
+                "actual_l2": 2.13005229599765,
+                "relative_l2": 3.599314178164883e-07
+              },
+              "blocks.0.qkv.weight": {
+                "max_abs": 5.364418029785156e-07,
+                "scale_ratio": 0.005883702565773917,
+                "reference_l2": 6.479197438867228,
+                "actual_l2": 6.479197728739087,
+                "relative_l2": 4.017824061936955e-07
+              },
+              "embedding.weight": {
+                "max_abs": 2.0265579223632812e-06,
+                "scale_ratio": 0.014448785109223344,
+                "reference_l2": 42.94191055970517,
+                "actual_l2": 42.94191037106178,
+                "relative_l2": 2.152634886693002e-07
+              },
+              "norm.weight": {
+                "max_abs": 1.043081283569336e-07,
+                "scale_ratio": 0.0008665303806713633,
+                "reference_l2": 0.5843662399540379,
+                "actual_l2": 0.5843661906394585,
+                "relative_l2": 3.1913641928200873e-07
+              }
+            }
+          },
+          "compute_ms": 695.4635,
+          "gradient_bytes": 91176,
+          "backend": "torch_cuda",
+          "serialize_ms": 0.8028,
+          "transfer_ms": 638.2684999844059,
+          "version": 0
+        },
+        {
+          "device": "device_1",
+          "route": "local",
+          "slot": 1,
+          "count": 32,
+          "loss_sum_delta": 0.0,
+          "gradient": {
+            "max_abs": 2.6226043701171875e-06,
+            "scale_ratio": 0.009393336262050335,
+            "tensors": {
+              "blocks.0.attention_norm.weight": {
+                "max_abs": 2.0489096641540527e-08,
+                "scale_ratio": 0.0003646459645236418,
+                "reference_l2": 0.16989074170823176,
+                "actual_l2": 0.16989075786676688,
+                "relative_l2": 2.6823154522910733e-07
+              },
+              "blocks.0.attention_out.weight": {
+                "max_abs": 3.5762786865234375e-07,
+                "scale_ratio": 0.0036373781249617416,
+                "reference_l2": 6.4027621335783165,
+                "actual_l2": 6.402762267248923,
+                "relative_l2": 3.3600627934573466e-07
+              },
+              "blocks.0.down.weight": {
+                "max_abs": 8.940696716308594e-08,
+                "scale_ratio": 0.001227853522273022,
+                "reference_l2": 1.5059601984812392,
+                "actual_l2": 1.5059601184298674,
+                "relative_l2": 3.7384801961707276e-07
+              },
+              "blocks.0.ff_norm.weight": {
+                "max_abs": 1.210719347000122e-08,
+                "scale_ratio": 0.0002748747206023216,
+                "reference_l2": 0.060447862240309756,
+                "actual_l2": 0.06044784742794611,
+                "relative_l2": 3.762453701014452e-07
+              },
+              "blocks.0.gate_up.weight": {
+                "max_abs": 7.82310962677002e-08,
+                "scale_ratio": 0.001997330153565975,
+                "reference_l2": 2.189502065218981,
+                "actual_l2": 2.189501899408362,
+                "relative_l2": 3.839847231359898e-07
+              },
+              "blocks.0.qkv.weight": {
+                "max_abs": 3.725290298461914e-07,
+                "scale_ratio": 0.004141786277073404,
+                "reference_l2": 6.614752126949058,
+                "actual_l2": 6.614752321409301,
+                "relative_l2": 3.8161330238740105e-07
+              },
+              "embedding.weight": {
+                "max_abs": 2.6226043701171875e-06,
+                "scale_ratio": 0.009393336262050335,
+                "reference_l2": 47.212678787217556,
+                "actual_l2": 47.21267861416208,
+                "relative_l2": 2.237101332147754e-07
+              },
+              "norm.weight": {
+                "max_abs": 5.960464477539063e-08,
+                "scale_ratio": 0.0011453311773598188,
+                "reference_l2": 0.7194936498889081,
+                "actual_l2": 0.7194936446382236,
+                "relative_l2": 2.253256347887565e-07
+              }
+            }
+          },
+          "compute_ms": 10.0737,
+          "gradient_bytes": 91176,
+          "backend": "torch_cuda",
+          "serialize_ms": 0.6137,
+          "transfer_ms": 316.0241000005044,
+          "version": 0
+        }
+      ],
+      "loss": 5.977197265625,
+      "validation_loss": 5.956861006475128,
+      "exact_accepted_replay": {
+        "model": true,
+        "moments": true,
+        "optimizer": true,
+        "scheduler": true,
+        "rng": true,
+        "tokens": true,
+        "cursor": true
+      },
+      "coordinator_ms": 440.73969998862594,
+      "aggregate_gradient": {
+        "max_abs": 4.470348358154297e-08,
+        "scale_ratio": 0.00090725745723896,
+        "tensors": {
+          "blocks.0.attention_norm.weight": {
+            "max_abs": 4.656612873077393e-10,
+            "scale_ratio": 1.4670413889604935e-05,
+            "reference_l2": 0.003728845689546423,
+            "actual_l2": 0.0037288459765545496,
+            "relative_l2": 2.9084258663463143e-07
+          },
+          "blocks.0.attention_out.weight": {
+            "max_abs": 6.51925802230835e-09,
+            "scale_ratio": 0.00019195254992635644,
+            "reference_l2": 0.15371574627949977,
+            "actual_l2": 0.1537157508269809,
+            "relative_l2": 3.3343591127097975e-07
+          },
+          "blocks.0.down.weight": {
+            "max_abs": 1.6298145055770874e-09,
+            "scale_ratio": 5.080887995284373e-05,
+            "reference_l2": 0.03607604985230505,
+            "actual_l2": 0.03607604882016531,
+            "relative_l2": 3.4940851510352216e-07
+          },
+          "blocks.0.ff_norm.weight": {
+            "max_abs": 2.6193447411060333e-10,
+            "scale_ratio": 8.712160214651125e-06,
+            "reference_l2": 0.0012558490584691894,
+            "actual_l2": 0.0012558487934745725,
+            "relative_l2": 4.6984255898008503e-07
+          },
+          "blocks.0.gate_up.weight": {
+            "max_abs": 1.280568540096283e-09,
+            "scale_ratio": 4.1944362374622134e-05,
+            "reference_l2": 0.05280872956551508,
+            "actual_l2": 0.05280872686340337,
+            "relative_l2": 3.465743145803123e-07
+          },
+          "blocks.0.qkv.weight": {
+            "max_abs": 9.313225746154785e-09,
+            "scale_ratio": 0.0002955109255718776,
+            "reference_l2": 0.16346666992794603,
+            "actual_l2": 0.16346668001919554,
+            "relative_l2": 3.556564178610052e-07
+          },
+          "embedding.weight": {
+            "max_abs": 4.470348358154297e-08,
+            "scale_ratio": 0.00090725745723896,
+            "reference_l2": 1.146907872215203,
+            "actual_l2": 1.1469078697987376,
+            "relative_l2": 2.0046952532834464e-07
+          },
+          "norm.weight": {
+            "max_abs": 1.3969838619232178e-09,
+            "scale_ratio": 4.481644789165072e-05,
+            "reference_l2": 0.016856613512045582,
+            "actual_l2": 0.016856613624507247,
+            "relative_l2": 2.445507545168216e-07
+          }
+        }
+      },
+      "partition_matched": {
+        "weights": {
+          "max_abs": 6.575137376785278e-07,
+          "scale_ratio": 0.01600377254527377,
+          "tensors": {
+            "embedding.weight": {
+              "max_abs": 5.327165126800537e-07,
+              "scale_ratio": 0.011556909119429455,
+              "reference_l2": 2.2377823071939367,
+              "actual_l2": 2.237782310126472,
+              "relative_l2": 2.5126083877427267e-07
+            },
+            "blocks.0.attention_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 5.66678613606135,
+              "actual_l2": 5.66678613606135,
+              "relative_l2": 0.0
+            },
+            "blocks.0.ff_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 5.651237929220609,
+              "actual_l2": 5.651237929220609,
+              "relative_l2": 0.0
+            },
+            "blocks.0.qkv.weight": {
+              "max_abs": 3.187451511621475e-07,
+              "scale_ratio": 0.01488053572439929,
+              "reference_l2": 1.1449587467641242,
+              "actual_l2": 1.1449587458242971,
+              "relative_l2": 3.0144625959422905e-07
+            },
+            "blocks.0.attention_out.weight": {
+              "max_abs": 3.725290298461914e-09,
+              "scale_ratio": 9.803439931390351e-05,
+              "reference_l2": 0.6691723836758812,
+              "actual_l2": 0.6691723827230471,
+              "relative_l2": 2.4444981035092395e-08
+            },
+            "blocks.0.gate_up.weight": {
+              "max_abs": 6.575137376785278e-07,
+              "scale_ratio": 0.01600377254527377,
+              "reference_l2": 1.3205789647772557,
+              "actual_l2": 1.3205789770448781,
+              "relative_l2": 5.001439629025157e-07
+            },
+            "blocks.0.down.weight": {
+              "max_abs": 1.0896474123001099e-07,
+              "scale_ratio": 0.0044430519539872615,
+              "reference_l2": 0.9155274214469938,
+              "actual_l2": 0.9155274237512014,
+              "relative_l2": 1.227834745303712e-07
+            },
+            "norm.weight": {
+              "max_abs": 5.960464477539063e-08,
+              "scale_ratio": 5.8666010070424255e-05,
+              "reference_l2": 5.64840645392276,
+              "actual_l2": 5.648406443412503,
+              "relative_l2": 1.0552470906904338e-08
+            }
+          }
+        },
+        "moments": {
+          "max_abs": 4.190951585769653e-09,
+          "scale_ratio": 0.00016684199610048878,
+          "tensors": {
+            "opt.embedding.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.embedding.weight.exp_avg": {
+              "max_abs": 4.190951585769653e-09,
+              "scale_ratio": 0.00016684199610048878,
+              "reference_l2": 0.097981963961925,
+              "actual_l2": 0.09798196375958376,
+              "relative_l2": 2.029164545433432e-07
+            },
+            "opt.embedding.weight.exp_avg_sq": {
+              "max_abs": 4.092726157978177e-12,
+              "scale_ratio": 2.0460949681554847e-07,
+              "reference_l2": 5.382351334389128e-05,
+              "actual_l2": 5.3823513660363324e-05,
+              "relative_l2": 2.7257666486459516e-07
+            },
+            "opt.blocks.0.attention_norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.attention_norm.weight.exp_avg": {
+              "max_abs": 4.3655745685100555e-11,
+              "scale_ratio": 2.1666693423396004e-06,
+              "reference_l2": 0.00031856056178300625,
+              "actual_l2": 0.00031856059406545526,
+              "relative_l2": 2.9999916935773467e-07
+            },
+            "opt.blocks.0.attention_norm.weight.exp_avg_sq": {
+              "max_abs": 1.1102230246251565e-15,
+              "scale_ratio": 5.551114508735832e-11,
+              "reference_l2": 3.459711928940847e-09,
+              "actual_l2": 3.4597126030774194e-09,
+              "relative_l2": 4.00825770510426e-07
+            },
+            "opt.blocks.0.ff_norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.ff_norm.weight.exp_avg": {
+              "max_abs": 2.1827872842550278e-11,
+              "scale_ratio": 1.0910888922897735e-06,
+              "reference_l2": 0.00010728896325277043,
+              "actual_l2": 0.00010728894003292437,
+              "relative_l2": 4.6763713667985015e-07
+            },
+            "opt.blocks.0.ff_norm.weight.exp_avg_sq": {
+              "max_abs": 1.8041124150158794e-16,
+              "scale_ratio": 9.020562005008833e-12,
+              "reference_l2": 3.1465821108776413e-10,
+              "actual_l2": 3.1465803308604687e-10,
+              "relative_l2": 7.836322751656306e-07
+            },
+            "opt.blocks.0.qkv.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.qkv.weight.exp_avg": {
+              "max_abs": 8.149072527885437e-10,
+              "scale_ratio": 3.8069556310213896e-05,
+              "reference_l2": 0.013965189091109212,
+              "actual_l2": 0.013965189917854162,
+              "relative_l2": 3.551448054821885e-07
+            },
+            "opt.blocks.0.qkv.weight.exp_avg_sq": {
+              "max_abs": 2.5579538487363607e-13,
+              "scale_ratio": 1.2789568982429002e-08,
+              "reference_l2": 1.61852010356241e-06,
+              "actual_l2": 1.6185202514336056e-06,
+              "relative_l2": 3.465174905772274e-07
+            },
+            "opt.blocks.0.attention_out.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.attention_out.weight.exp_avg": {
+              "max_abs": 5.529727786779404e-10,
+              "scale_ratio": 2.7188403219629206e-05,
+              "reference_l2": 0.013132153937664237,
+              "actual_l2": 0.013132154294553944,
+              "relative_l2": 3.345804535782296e-07
+            },
+            "opt.blocks.0.attention_out.weight.exp_avg_sq": {
+              "max_abs": 1.1368683772161603e-13,
+              "scale_ratio": 5.6842904033992885e-09,
+              "reference_l2": 1.388601360104183e-06,
+              "actual_l2": 1.3886013949880903e-06,
+              "relative_l2": 3.457689004008384e-07
+            },
+            "opt.blocks.0.gate_up.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.gate_up.weight.exp_avg": {
+              "max_abs": 1.1641532182693481e-10,
+              "scale_ratio": 5.784539233662413e-06,
+              "reference_l2": 0.0045115245619899965,
+              "actual_l2": 0.0045115243348234114,
+              "relative_l2": 3.5010830005289306e-07
+            },
+            "opt.blocks.0.gate_up.weight.exp_avg_sq": {
+              "max_abs": 4.884981308350689e-15,
+              "scale_ratio": 2.442489900083859e-10,
+              "reference_l2": 6.292314703373873e-08,
+              "actual_l2": 6.292313850680244e-08,
+              "relative_l2": 4.462650223217506e-07
+            },
+            "opt.blocks.0.down.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.down.weight.exp_avg": {
+              "max_abs": 1.3096723705530167e-10,
+              "scale_ratio": 6.49076558406775e-06,
+              "reference_l2": 0.0030820280361771374,
+              "actual_l2": 0.003082027941021793,
+              "relative_l2": 3.521748236315382e-07
+            },
+            "opt.blocks.0.down.weight.exp_avg_sq": {
+              "max_abs": 4.884981308350689e-15,
+              "scale_ratio": 2.442490269530685e-10,
+              "reference_l2": 4.1123998735919533e-08,
+              "actual_l2": 4.1123996866488087e-08,
+              "relative_l2": 4.571134145862833e-07
+            },
+            "opt.norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.norm.weight.exp_avg": {
+              "max_abs": 1.1641532182693481e-10,
+              "scale_ratio": 5.791789781155939e-06,
+              "reference_l2": 0.0014400843421021234,
+              "actual_l2": 0.001440084386997879,
+              "relative_l2": 2.3751576645638156e-07
+            },
+            "opt.norm.weight.exp_avg_sq": {
+              "max_abs": 1.4210854715202004e-14,
+              "scale_ratio": 7.105407258566201e-10,
+              "reference_l2": 8.541783109670406e-08,
+              "actual_l2": 8.541783529826927e-08,
+              "relative_l2": 2.4226752949142463e-07
+            }
+          }
+        },
+        "update": {
+          "max_abs": 6.575137376785278e-07,
+          "scale_ratio": 0.027703271846813517,
+          "tensors": {
+            "embedding.weight": {
+              "max_abs": 5.327165126800537e-07,
+              "scale_ratio": 0.022573482375860977,
+              "reference_l2": 0.44335130893440355,
+              "actual_l2": 0.4433513052770552,
+              "relative_l2": 1.2682749409637479e-06
+            },
+            "blocks.0.attention_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.022624176067255808,
+              "actual_l2": 0.022624176067255808,
+              "relative_l2": 0.0
+            },
+            "blocks.0.ff_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.022621229707184883,
+              "actual_l2": 0.022621229707184883,
+              "relative_l2": 0.0
+            },
+            "blocks.0.qkv.weight": {
+              "max_abs": 3.189779818058014e-07,
+              "scale_ratio": 0.013686267757332015,
+              "reference_l2": 0.22147319657584474,
+              "actual_l2": 0.2214732029763464,
+              "relative_l2": 1.5593635564041156e-06
+            },
+            "blocks.0.attention_out.weight": {
+              "max_abs": 3.725290298461914e-09,
+              "scale_ratio": 0.00015524867346723028,
+              "reference_l2": 0.1279981498263253,
+              "actual_l2": 0.12799814920073063,
+              "relative_l2": 1.2733109875326375e-07
+            },
+            "blocks.0.gate_up.weight": {
+              "max_abs": 6.575137376785278e-07,
+              "scale_ratio": 0.027703271846813517,
+              "reference_l2": 0.2559710880261211,
+              "actual_l2": 0.25597107847009376,
+              "relative_l2": 2.5803154878970003e-06
+            },
+            "blocks.0.down.weight": {
+              "max_abs": 1.0896474123001099e-07,
+              "scale_ratio": 0.004574318695460857,
+              "reference_l2": 0.18099638780945024,
+              "actual_l2": 0.18099638523570477,
+              "relative_l2": 6.213854866083602e-07
+            },
+            "norm.weight": {
+              "max_abs": 5.960464477539063e-08,
+              "scale_ratio": 0.002483489019948675,
+              "reference_l2": 0.022627305153659714,
+              "actual_l2": 0.02262731569146339,
+              "relative_l2": 2.634191052386556e-06
+            }
+          }
+        }
+      },
+      "pooled": {
+        "weights": {
+          "max_abs": 5.923211574554443e-07,
+          "scale_ratio": 0.02063132828201788,
+          "tensors": {
+            "embedding.weight": {
+              "max_abs": 5.923211574554443e-07,
+              "scale_ratio": 0.012850006476160811,
+              "reference_l2": 2.2377823059986968,
+              "actual_l2": 2.237782310126472,
+              "relative_l2": 2.7546273121356513e-07
+            },
+            "blocks.0.attention_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 5.66678613606135,
+              "actual_l2": 5.66678613606135,
+              "relative_l2": 0.0
+            },
+            "blocks.0.ff_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 5.651237929220609,
+              "actual_l2": 5.651237929220609,
+              "relative_l2": 0.0
+            },
+            "blocks.0.qkv.weight": {
+              "max_abs": 5.192123353481293e-07,
+              "scale_ratio": 0.02063132828201788,
+              "reference_l2": 1.1449587448183574,
+              "actual_l2": 1.1449587458242971,
+              "relative_l2": 4.902126981755026e-07
+            },
+            "blocks.0.attention_out.weight": {
+              "max_abs": 3.725290298461914e-09,
+              "scale_ratio": 9.803439931390351e-05,
+              "reference_l2": 0.6691723840429712,
+              "actual_l2": 0.6691723827230471,
+              "relative_l2": 2.732588972819655e-08
+            },
+            "blocks.0.gate_up.weight": {
+              "max_abs": 5.830079317092896e-07,
+              "scale_ratio": 0.014190288166416213,
+              "reference_l2": 1.3205789666353063,
+              "actual_l2": 1.3205789770448781,
+              "relative_l2": 4.4673896084238176e-07
+            },
+            "blocks.0.down.weight": {
+              "max_abs": 1.8812716007232666e-07,
+              "scale_ratio": 0.007670817287167102,
+              "reference_l2": 0.9155274247770133,
+              "actual_l2": 0.9155274237512014,
+              "relative_l2": 2.0723446147215935e-07
+            },
+            "norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 5.648406443412503,
+              "actual_l2": 5.648406443412503,
+              "relative_l2": 0.0
+            }
+          }
+        },
+        "moments": {
+          "max_abs": 4.190951585769653e-09,
+          "scale_ratio": 0.0001929643267429721,
+          "tensors": {
+            "opt.embedding.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.embedding.weight.exp_avg": {
+              "max_abs": 4.190951585769653e-09,
+              "scale_ratio": 0.0001929643267429721,
+              "reference_l2": 0.09798197061293332,
+              "actual_l2": 0.09798196375958376,
+              "relative_l2": 2.7751646694484493e-07
+            },
+            "opt.embedding.weight.exp_avg_sq": {
+              "max_abs": 7.275957614183426e-12,
+              "scale_ratio": 3.6346339821975914e-07,
+              "reference_l2": 5.382352063836772e-05,
+              "actual_l2": 5.3823513660363324e-05,
+              "relative_l2": 3.837112113752492e-07
+            },
+            "opt.blocks.0.attention_norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.attention_norm.weight.exp_avg": {
+              "max_abs": 5.820766091346741e-11,
+              "scale_ratio": 2.890293312217854e-06,
+              "reference_l2": 0.00031856059948116535,
+              "actual_l2": 0.00031856059406545526,
+              "relative_l2": 4.63836543577574e-07
+            },
+            "opt.blocks.0.attention_norm.weight.exp_avg_sq": {
+              "max_abs": 1.5543122344752192e-15,
+              "scale_ratio": 7.771560312230338e-11,
+              "reference_l2": 3.459712253508897e-09,
+              "actual_l2": 3.4597126030774194e-09,
+              "relative_l2": 6.546204216771999e-07
+            },
+            "opt.blocks.0.ff_norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.ff_norm.weight.exp_avg": {
+              "max_abs": 1.4551915228366852e-11,
+              "scale_ratio": 7.273357752827427e-07,
+              "reference_l2": 0.00010728896161144303,
+              "actual_l2": 0.00010728894003292437,
+              "relative_l2": 4.1047867525436576e-07
+            },
+            "opt.blocks.0.ff_norm.weight.exp_avg_sq": {
+              "max_abs": 1.1102230246251565e-16,
+              "scale_ratio": 5.551115080005455e-12,
+              "reference_l2": 3.146581627012844e-10,
+              "actual_l2": 3.1465803308604687e-10,
+              "relative_l2": 5.769002040976366e-07
+            },
+            "opt.blocks.0.qkv.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.qkv.weight.exp_avg": {
+              "max_abs": 9.89530235528946e-10,
+              "scale_ratio": 4.7792099238701294e-05,
+              "reference_l2": 0.013965190301087877,
+              "actual_l2": 0.013965189917854162,
+              "relative_l2": 4.464581464363608e-07
+            },
+            "opt.blocks.0.qkv.weight.exp_avg_sq": {
+              "max_abs": 3.410605131648481e-13,
+              "scale_ratio": 1.7052725113756467e-08,
+              "reference_l2": 1.6185202379824812e-06,
+              "actual_l2": 1.6185202514336056e-06,
+              "relative_l2": 5.386895677458458e-07
+            },
+            "opt.blocks.0.attention_out.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.attention_out.weight.exp_avg": {
+              "max_abs": 8.149072527885437e-10,
+              "scale_ratio": 3.9482165935653306e-05,
+              "reference_l2": 0.01313215442697527,
+              "actual_l2": 0.013132154294553944,
+              "relative_l2": 4.0152565400140706e-07
+            },
+            "opt.blocks.0.attention_out.weight.exp_avg_sq": {
+              "max_abs": 2.5579538487363607e-13,
+              "scale_ratio": 1.2789569759546551e-08,
+              "reference_l2": 1.3886013822457489e-06,
+              "actual_l2": 1.3886013949880903e-06,
+              "relative_l2": 4.943060331344227e-07
+            },
+            "opt.blocks.0.gate_up.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.gate_up.weight.exp_avg": {
+              "max_abs": 1.7462298274040222e-10,
+              "scale_ratio": 8.704262050099188e-06,
+              "reference_l2": 0.004511524831189501,
+              "actual_l2": 0.0045115243348234114,
+              "relative_l2": 4.5848860432702353e-07
+            },
+            "opt.blocks.0.gate_up.weight.exp_avg_sq": {
+              "max_abs": 7.993605777301127e-15,
+              "scale_ratio": 3.9968009034260073e-10,
+              "reference_l2": 6.292315393457956e-08,
+              "actual_l2": 6.292313850680244e-08,
+              "relative_l2": 6.284728720858813e-07
+            },
+            "opt.blocks.0.down.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.down.weight.exp_avg": {
+              "max_abs": 1.4551915228366852e-10,
+              "scale_ratio": 7.226148811781748e-06,
+              "reference_l2": 0.003082028163233112,
+              "actual_l2": 0.003082027941021793,
+              "relative_l2": 4.3721680582788926e-07
+            },
+            "opt.blocks.0.down.weight.exp_avg_sq": {
+              "max_abs": 4.884981308350689e-15,
+              "scale_ratio": 2.4424901113612667e-10,
+              "reference_l2": 4.1124000812139304e-08,
+              "actual_l2": 4.1123996866488087e-08,
+              "relative_l2": 5.811491768157751e-07
+            },
+            "opt.norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 1.0,
+              "actual_l2": 1.0,
+              "relative_l2": 0.0
+            },
+            "opt.norm.weight.exp_avg": {
+              "max_abs": 2.473825588822365e-10,
+              "scale_ratio": 1.22557287213593e-05,
+              "reference_l2": 0.0014400843891847342,
+              "actual_l2": 0.001440084386997879,
+              "relative_l2": 3.0046166120595397e-07
+            },
+            "opt.norm.weight.exp_avg_sq": {
+              "max_abs": 1.0658141036401503e-14,
+              "scale_ratio": 5.329058213882839e-10,
+              "reference_l2": 8.541784150113512e-08,
+              "actual_l2": 8.541783529826927e-08,
+              "relative_l2": 2.3881907576364604e-07
+            }
+          }
+        },
+        "update": {
+          "max_abs": 5.923211574554443e-07,
+          "scale_ratio": 0.025099123304671428,
+          "tensors": {
+            "embedding.weight": {
+              "max_abs": 5.923211574554443e-07,
+              "scale_ratio": 0.025099123304671428,
+              "reference_l2": 0.44335130970873904,
+              "actual_l2": 0.4433513052770552,
+              "relative_l2": 1.3904523428736298e-06
+            },
+            "blocks.0.attention_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.022624176067255808,
+              "actual_l2": 0.022624176067255808,
+              "relative_l2": 0.0
+            },
+            "blocks.0.ff_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.022621229707184883,
+              "actual_l2": 0.022621229707184883,
+              "relative_l2": 0.0
+            },
+            "blocks.0.qkv.weight": {
+              "max_abs": 5.192123353481293e-07,
+              "scale_ratio": 0.022312382497640795,
+              "reference_l2": 0.22147319738159063,
+              "actual_l2": 0.2214732029763464,
+              "relative_l2": 2.53426760615017e-06
+            },
+            "blocks.0.attention_out.weight": {
+              "max_abs": 3.725290298461914e-09,
+              "scale_ratio": 0.00015524867346723028,
+              "reference_l2": 0.1279981499572782,
+              "actual_l2": 0.12799814920073063,
+              "relative_l2": 1.4267392520814333e-07
+            },
+            "blocks.0.gate_up.weight": {
+              "max_abs": 5.830079317092896e-07,
+              "scale_ratio": 0.024564168012367132,
+              "reference_l2": 0.2559710881735438,
+              "actual_l2": 0.25597107847009376,
+              "relative_l2": 2.3047956820978104e-06
+            },
+            "blocks.0.down.weight": {
+              "max_abs": 1.8812716007232666e-07,
+              "scale_ratio": 0.007897640177608262,
+              "reference_l2": 0.1809963817106793,
+              "actual_l2": 0.18099638523570477,
+              "relative_l2": 1.0483160076971201e-06
+            },
+            "norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.02262731569146339,
+              "actual_l2": 0.02262731569146339,
+              "relative_l2": 0.0
+            }
+          }
+        }
+      },
+      "validation_loss_delta": {
+        "partition_matched": 1.35033531911688e-07,
+        "pooled": 0.0
+      }
+    },
+    {
+      "round": 2,
+      "valid_tokens": 42,
+      "checkpoint": "9132545ddd126457bda5428099659c46521f9fba4cd154794e6d05b0739f8e8a",
+      "workers": [
+        {
+          "device": "device_1",
+          "route": "local",
+          "slot": 0,
+          "count": 1,
+          "loss_sum_delta": 4.76837158203125e-07,
+          "gradient": {
+            "max_abs": 2.384185791015625e-06,
+            "scale_ratio": 0.004961933387513598,
+            "tensors": {
+              "blocks.0.attention_norm.weight": {
+                "max_abs": 1.210719347000122e-08,
+                "scale_ratio": 0.0002830517595249419,
+                "reference_l2": 0.056950478869911655,
+                "actual_l2": 0.05695046496706762,
+                "relative_l2": 4.097122661218326e-07
+              },
+              "blocks.0.attention_out.weight": {
+                "max_abs": 1.0132789611816406e-06,
+                "scale_ratio": 0.0012690868590763207,
+                "reference_l2": 3.4063383827688876,
+                "actual_l2": 3.406337080669831,
+                "relative_l2": 6.845795932568496e-07
+              },
+              "blocks.0.down.weight": {
+                "max_abs": 1.043081283569336e-07,
+                "scale_ratio": 0.0008434682144401586,
+                "reference_l2": 0.23491424167317906,
+                "actual_l2": 0.2349141869330453,
+                "relative_l2": 6.371933218324011e-07
+              },
+              "blocks.0.ff_norm.weight": {
+                "max_abs": 1.775333657860756e-09,
+                "scale_ratio": 5.8415117216452584e-05,
+                "reference_l2": 0.0054872346928372465,
+                "actual_l2": 0.005487233769398522,
+                "relative_l2": 6.468549045869864e-07
+              },
+              "blocks.0.gate_up.weight": {
+                "max_abs": 2.2817403078079224e-08,
+                "scale_ratio": 0.000659600768014581,
+                "reference_l2": 0.38474879469033807,
+                "actual_l2": 0.38474873521460606,
+                "relative_l2": 4.53923667348517e-07
+              },
+              "blocks.0.qkv.weight": {
+                "max_abs": 2.086162567138672e-07,
+                "scale_ratio": 0.0024339454028510957,
+                "reference_l2": 2.1853331274866736,
+                "actual_l2": 2.1853321782876076,
+                "relative_l2": 7.285140050276236e-07
+              },
+              "embedding.weight": {
+                "max_abs": 2.384185791015625e-06,
+                "scale_ratio": 0.004961933387513598,
+                "reference_l2": 6.662880808884444,
+                "actual_l2": 6.662879916720841,
+                "relative_l2": 4.4325825892822947e-07
+              },
+              "norm.weight": {
+                "max_abs": 4.470348358154297e-08,
+                "scale_ratio": 0.000648482087601837,
+                "reference_l2": 0.11715176132123002,
+                "actual_l2": 0.11715174474199068,
+                "relative_l2": 4.0677934116785635e-07
+              }
+            }
+          },
+          "compute_ms": 11.0809,
+          "gradient_bytes": 91176,
+          "backend": "torch_cuda",
+          "serialize_ms": 0.6967,
+          "transfer_ms": 641.1332000279799,
+          "version": 1
+        },
+        {
+          "device": "device_1",
+          "route": "local",
+          "slot": 1,
+          "count": 41,
+          "loss_sum_delta": 0.0,
+          "gradient": {
+            "max_abs": 2.384185791015625e-06,
+            "scale_ratio": 0.01747212380886708,
+            "tensors": {
+              "blocks.0.attention_norm.weight": {
+                "max_abs": 6.332993507385254e-08,
+                "scale_ratio": 0.0008675912949784436,
+                "reference_l2": 0.33268041019065786,
+                "actual_l2": 0.33268038068363726,
+                "relative_l2": 2.828110555529486e-07
+              },
+              "blocks.0.attention_out.weight": {
+                "max_abs": 3.5762786865234375e-07,
+                "scale_ratio": 0.009250785548345183,
+                "reference_l2": 10.176283942126174,
+                "actual_l2": 10.176284261616374,
+                "relative_l2": 3.347165788281496e-07
+              },
+              "blocks.0.down.weight": {
+                "max_abs": 1.341104507446289e-07,
+                "scale_ratio": 0.0024992269027820403,
+                "reference_l2": 2.003438661889366,
+                "actual_l2": 2.003438631487158,
+                "relative_l2": 3.9781050457289467e-07
+              },
+              "blocks.0.ff_norm.weight": {
+                "max_abs": 9.313225746154785e-09,
+                "scale_ratio": 0.00023075380193102312,
+                "reference_l2": 0.07431908287504625,
+                "actual_l2": 0.07431907918818334,
+                "relative_l2": 3.2180423391469805e-07
+              },
+              "blocks.0.gate_up.weight": {
+                "max_abs": 8.940696716308594e-08,
+                "scale_ratio": 0.0018155224169385785,
+                "reference_l2": 2.7058386022633685,
+                "actual_l2": 2.70583848900261,
+                "relative_l2": 4.0054992929842805e-07
+              },
+              "blocks.0.qkv.weight": {
+                "max_abs": 7.152557373046875e-07,
+                "scale_ratio": 0.008323492107511698,
+                "reference_l2": 12.322152741492053,
+                "actual_l2": 12.322152414260469,
+                "relative_l2": 3.5028080799596416e-07
+              },
+              "embedding.weight": {
+                "max_abs": 2.384185791015625e-06,
+                "scale_ratio": 0.01747212380886708,
+                "reference_l2": 55.79911630355926,
+                "actual_l2": 55.799116595656486,
+                "relative_l2": 2.5455070666373627e-07
+              },
+              "norm.weight": {
+                "max_abs": 1.0058283805847168e-07,
+                "scale_ratio": 0.001996326423997006,
+                "reference_l2": 0.8340224380321454,
+                "actual_l2": 0.8340224668052159,
+                "relative_l2": 2.837908008552147e-07
+              }
+            }
+          },
+          "compute_ms": 55.3517,
+          "gradient_bytes": 91176,
+          "backend": "torch_cuda",
+          "serialize_ms": 0.9309,
+          "transfer_ms": 251.79350000689737,
+          "version": 1
+        }
+      ],
+      "loss": 5.893823464711507,
+      "validation_loss": 5.9501909576686085,
+      "exact_accepted_replay": {
+        "model": true,
+        "moments": true,
+        "optimizer": true,
+        "scheduler": true,
+        "rng": true,
+        "tokens": true,
+        "cursor": true
+      },
+      "coordinator_ms": 554.617000016151,
+      "aggregate_gradient": {
+        "max_abs": 7.450580596923828e-08,
+        "scale_ratio": 0.0012716203670359446,
+        "tensors": {
+          "blocks.0.attention_norm.weight": {
+            "max_abs": 1.5133991837501526e-09,
+            "scale_ratio": 4.880254092048045e-05,
+            "reference_l2": 0.008320790613076648,
+            "actual_l2": 0.00832078968528953,
+            "relative_l2": 2.8284465247747713e-07
+          },
+          "blocks.0.attention_out.weight": {
+            "max_abs": 2.60770320892334e-08,
+            "scale_ratio": 0.00042742012265023553,
+            "reference_l2": 0.2733299041015103,
+            "actual_l2": 0.2733298938566787,
+            "relative_l2": 3.6760710526131054e-07
+          },
+          "blocks.0.down.weight": {
+            "max_abs": 3.259629011154175e-09,
+            "scale_ratio": 9.470224873238685e-05,
+            "reference_l2": 0.04872979533409218,
+            "actual_l2": 0.048729794629285936,
+            "relative_l2": 4.0028847883465603e-07
+          },
+          "blocks.0.ff_norm.weight": {
+            "max_abs": 2.1827872842550278e-10,
+            "scale_ratio": 7.217288054802281e-06,
+            "reference_l2": 0.0018079470641004839,
+            "actual_l2": 0.0018079469609223354,
+            "relative_l2": 3.275866518726958e-07
+          },
+          "blocks.0.gate_up.weight": {
+            "max_abs": 2.0954757928848267e-09,
+            "scale_ratio": 6.61869773025675e-05,
+            "reference_l2": 0.0668564382498114,
+            "actual_l2": 0.06685643496701336,
+            "relative_l2": 3.9105691987336646e-07
+          },
+          "blocks.0.qkv.weight": {
+            "max_abs": 1.4901161193847656e-08,
+            "scale_ratio": 0.00037883972797931584,
+            "reference_l2": 0.3021226949622317,
+            "actual_l2": 0.3021226820486213,
+            "relative_l2": 3.6301280365904835e-07
+          },
+          "embedding.weight": {
+            "max_abs": 7.450580596923828e-08,
+            "scale_ratio": 0.0012716203670359446,
+            "reference_l2": 1.3558486406237615,
+            "actual_l2": 1.3558486427575895,
+            "relative_l2": 2.6082554115602777e-07
+          },
+          "norm.weight": {
+            "max_abs": 2.444721758365631e-09,
+            "scale_ratio": 7.798106263581709e-05,
+            "reference_l2": 0.020858869773013586,
+            "actual_l2": 0.020858869940176033,
+            "relative_l2": 2.602891379867019e-07
+          }
+        }
+      },
+      "partition_matched": {
+        "weights": {
+          "max_abs": 6.593763828277588e-07,
+          "scale_ratio": 0.015273009574536436,
+          "tensors": {
+            "embedding.weight": {
+              "max_abs": 5.345791578292847e-07,
+              "scale_ratio": 0.011045079988284549,
+              "reference_l2": 2.2899790599711145,
+              "actual_l2": 2.2899790630317662,
+              "relative_l2": 2.5818513931458275e-07
+            },
+            "blocks.0.attention_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 5.670499094298674,
+              "actual_l2": 5.670499094298674,
+              "relative_l2": 0.0
+            },
+            "blocks.0.ff_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 5.654823858445797,
+              "actual_l2": 5.654823858445797,
+              "relative_l2": 0.0
+            },
+            "blocks.0.qkv.weight": {
+              "max_abs": 3.189779818058014e-07,
+              "scale_ratio": 0.015273009574536436,
+              "reference_l2": 1.168708098632057,
+              "actual_l2": 1.1687080981008744,
+              "relative_l2": 3.2824033963670275e-07
+            },
+            "blocks.0.attention_out.weight": {
+              "max_abs": 2.1420419216156006e-08,
+              "scale_ratio": 0.0007679392355988279,
+              "reference_l2": 0.6847230765014937,
+              "actual_l2": 0.6847230763993013,
+              "relative_l2": 8.758731264282283e-08
+            },
+            "blocks.0.gate_up.weight": {
+              "max_abs": 6.593763828277588e-07,
+              "scale_ratio": 0.01519607819064593,
+              "reference_l2": 1.3477340819818615,
+              "actual_l2": 1.3477340944367475,
+              "relative_l2": 5.091618083624458e-07
+            },
+            "blocks.0.down.weight": {
+              "max_abs": 1.0943040251731873e-07,
+              "scale_ratio": 0.004078597881544048,
+              "reference_l2": 0.9360759517973768,
+              "actual_l2": 0.9360759585682031,
+              "relative_l2": 2.003035058561591e-07
+            },
+            "norm.weight": {
+              "max_abs": 5.960464477539063e-08,
+              "scale_ratio": 5.860496969252197e-05,
+              "reference_l2": 5.648935245093831,
+              "actual_l2": 5.6489352345733925,
+              "relative_l2": 1.0551483100670694e-08
+            }
+          }
+        },
+        "moments": {
+          "max_abs": 5.587935447692871e-09,
+          "scale_ratio": 0.0002321797766710557,
+          "tensors": {
+            "opt.embedding.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.embedding.weight.exp_avg": {
+              "max_abs": 5.587935447692871e-09,
+              "scale_ratio": 0.0002321797766710557,
+              "reference_l2": 0.1443011297187039,
+              "actual_l2": 0.1443011293441048,
+              "relative_l2": 2.271141539962027e-07
+            },
+            "opt.embedding.weight.exp_avg_sq": {
+              "max_abs": 7.275957614183426e-12,
+              "scale_ratio": 3.636997514687788e-07,
+              "reference_l2": 8.386430257411985e-05,
+              "actual_l2": 8.386430203361201e-05,
+              "relative_l2": 3.1214757116409604e-07
+            },
+            "opt.blocks.0.attention_norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.attention_norm.weight.exp_avg": {
+              "max_abs": 1.1641532182693481e-10,
+              "scale_ratio": 5.793164099184134e-06,
+              "reference_l2": 0.0006974885262261202,
+              "actual_l2": 0.000697488490931817,
+              "relative_l2": 3.0037806337356097e-07
+            },
+            "opt.blocks.0.attention_norm.weight.exp_avg_sq": {
+              "max_abs": 2.6645352591003757e-15,
+              "scale_ratio": 1.332266823662523e-10,
+              "reference_l2": 1.6802261201472895e-08,
+              "actual_l2": 1.6802257896017666e-08,
+              "relative_l2": 2.4687565597123637e-07
+            },
+            "opt.blocks.0.ff_norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.ff_norm.weight.exp_avg": {
+              "max_abs": 6.45741238258779e-11,
+              "scale_ratio": 3.2263877157005375e-06,
+              "reference_l2": 0.0001531791884994818,
+              "actual_l2": 0.0001531791670474867,
+              "relative_l2": 6.616138676177814e-07
+            },
+            "opt.blocks.0.ff_norm.weight.exp_avg_sq": {
+              "max_abs": 2.220446049250313e-16,
+              "scale_ratio": 1.1102230127266875e-11,
+              "reference_l2": 6.925493065954241e-10,
+              "actual_l2": 6.925492030058778e-10,
+              "relative_l2": 6.198209252963411e-07
+            },
+            "opt.blocks.0.qkv.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.qkv.weight.exp_avg": {
+              "max_abs": 1.3969838619232178e-09,
+              "scale_ratio": 5.6009712223899864e-05,
+              "reference_l2": 0.028544395127596496,
+              "actual_l2": 0.028544394638372217,
+              "relative_l2": 3.3103723263871774e-07
+            },
+            "opt.blocks.0.qkv.weight.exp_avg_sq": {
+              "max_abs": 6.821210263296962e-13,
+              "scale_ratio": 3.4102815176546675e-08,
+              "reference_l2": 5.07260512710429e-06,
+              "actual_l2": 5.072605447165789e-06,
+              "relative_l2": 3.6124660900953507e-07
+            },
+            "opt.blocks.0.attention_out.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.attention_out.weight.exp_avg": {
+              "max_abs": 1.6298145055770874e-09,
+              "scale_ratio": 7.410492688012238e-05,
+              "reference_l2": 0.02599456403217785,
+              "actual_l2": 0.02599456272872172,
+              "relative_l2": 3.281009379635245e-07
+            },
+            "opt.blocks.0.attention_out.weight.exp_avg_sq": {
+              "max_abs": 7.958078640513122e-13,
+              "scale_ratio": 3.978875312397818e-08,
+              "reference_l2": 3.4016523029465805e-06,
+              "actual_l2": 3.4016517097171998e-06,
+              "relative_l2": 5.237164868706996e-07
+            },
+            "opt.blocks.0.gate_up.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.gate_up.weight.exp_avg": {
+              "max_abs": 9.422365110367537e-10,
+              "scale_ratio": 4.7033303556889764e-05,
+              "reference_l2": 0.006658071518648753,
+              "actual_l2": 0.006658071324042213,
+              "relative_l2": 4.84140395534418e-07
+            },
+            "opt.blocks.0.gate_up.weight.exp_avg_sq": {
+              "max_abs": 1.176836406102666e-14,
+              "scale_ratio": 5.884181834847135e-10,
+              "reference_l2": 1.1950423131962423e-07,
+              "actual_l2": 1.1950421629419238e-07,
+              "relative_l2": 4.4924793979464504e-07
+            },
+            "opt.blocks.0.down.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.down.weight.exp_avg": {
+              "max_abs": 1.0477378964424133e-09,
+              "scale_ratio": 5.1810066164445654e-05,
+              "reference_l2": 0.0046586888245514,
+              "actual_l2": 0.0046586887709420466,
+              "relative_l2": 6.445850107337407e-07
+            },
+            "opt.blocks.0.down.weight.exp_avg_sq": {
+              "max_abs": 1.5987211554602254e-14,
+              "scale_ratio": 7.993599208301471e-10,
+              "reference_l2": 8.362748250160067e-08,
+              "actual_l2": 8.362747281487163e-08,
+              "relative_l2": 6.319658327537526e-07
+            },
+            "opt.norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.norm.weight.exp_avg": {
+              "max_abs": 2.3283064365386963e-10,
+              "scale_ratio": 1.1278941870155939e-05,
+              "reference_l2": 0.001866681553096881,
+              "actual_l2": 0.001866681668882504,
+              "relative_l2": 2.8772713368944567e-07
+            },
+            "opt.norm.weight.exp_avg_sq": {
+              "max_abs": 1.4210854715202004e-14,
+              "scale_ratio": 7.105411297701545e-10,
+              "reference_l2": 1.186201682816703e-07,
+              "actual_l2": 1.1862017554663945e-07,
+              "relative_l2": 2.492681105508162e-07
+            }
+          }
+        },
+        "update": {
+          "max_abs": 1.1641532182693481e-07,
+          "scale_ratio": 0.005417913703529477,
+          "tensors": {
+            "embedding.weight": {
+              "max_abs": 8.568167686462402e-08,
+              "scale_ratio": 0.003855427748796192,
+              "reference_l2": 0.2972024821797133,
+              "actual_l2": 0.29720248808353394,
+              "relative_l2": 5.599830045359166e-07
+            },
+            "blocks.0.attention_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.013105434872300785,
+              "actual_l2": 0.013105434872300785,
+              "relative_l2": 0.0
+            },
+            "blocks.0.ff_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.012275747317745101,
+              "actual_l2": 0.012275747317745101,
+              "relative_l2": 0.0
+            },
+            "blocks.0.qkv.weight": {
+              "max_abs": 8.847564458847046e-08,
+              "scale_ratio": 0.004388153421749839,
+              "reference_l2": 0.12547935549558853,
+              "actual_l2": 0.12547935526355403,
+              "relative_l2": 1.2456150598963575e-06
+            },
+            "blocks.0.attention_out.weight": {
+              "max_abs": 2.1420419216156006e-08,
+              "scale_ratio": 0.0010188317630608853,
+              "reference_l2": 0.07518856029297112,
+              "actual_l2": 0.0751885605651203,
+              "relative_l2": 7.502981027617688e-07
+            },
+            "blocks.0.gate_up.weight": {
+              "max_abs": 1.1641532182693481e-07,
+              "scale_ratio": 0.005417913703529477,
+              "reference_l2": 0.14401476657053403,
+              "actual_l2": 0.14401476600945784,
+              "relative_l2": 1.2363571139146887e-06
+            },
+            "blocks.0.down.weight": {
+              "max_abs": 8.940696716308594e-08,
+              "scale_ratio": 0.004449956110639125,
+              "reference_l2": 0.10223590144295873,
+              "actual_l2": 0.10223590345405334,
+              "relative_l2": 1.4478392313181687e-06
+            },
+            "norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.012360576793881917,
+              "actual_l2": 0.012360576793881917,
+              "relative_l2": 0.0
+            }
+          }
+        }
+      },
+      "pooled": {
+        "weights": {
+          "max_abs": 5.941838026046753e-07,
+          "scale_ratio": 0.01898266638089799,
+          "tensors": {
+            "embedding.weight": {
+              "max_abs": 5.941838026046753e-07,
+              "scale_ratio": 0.012276602283402459,
+              "reference_l2": 2.2899790605058628,
+              "actual_l2": 2.2899790630317662,
+              "relative_l2": 2.79937647414847e-07
+            },
+            "blocks.0.attention_norm.weight": {
+              "max_abs": 1.1920928955078125e-07,
+              "scale_ratio": 0.00011626538614264672,
+              "reference_l2": 5.670499073164105,
+              "actual_l2": 5.670499094298674,
+              "relative_l2": 2.102271563978286e-08
+            },
+            "blocks.0.ff_norm.weight": {
+              "max_abs": 5.960464477539063e-08,
+              "scale_ratio": 5.857404422717087e-05,
+              "reference_l2": 5.65482386896094,
+              "actual_l2": 5.654823858445797,
+              "relative_l2": 1.0540495364065659e-08
+            },
+            "blocks.0.qkv.weight": {
+              "max_abs": 5.21540641784668e-07,
+              "scale_ratio": 0.01898266638089799,
+              "reference_l2": 1.1687080890729586,
+              "actual_l2": 1.1687080981008744,
+              "relative_l2": 5.12333391055947e-07
+            },
+            "blocks.0.attention_out.weight": {
+              "max_abs": 1.862645149230957e-08,
+              "scale_ratio": 0.0006610499351409533,
+              "reference_l2": 0.6847230781394816,
+              "actual_l2": 0.6847230763993013,
+              "relative_l2": 8.931642658315783e-08
+            },
+            "blocks.0.gate_up.weight": {
+              "max_abs": 5.830079317092896e-07,
+              "scale_ratio": 0.01343605678667239,
+              "reference_l2": 1.3477340837896226,
+              "actual_l2": 1.3477340944367475,
+              "relative_l2": 4.5535721857627187e-07
+            },
+            "blocks.0.down.weight": {
+              "max_abs": 1.8952414393424988e-07,
+              "scale_ratio": 0.007063705709611513,
+              "reference_l2": 0.9360759549551607,
+              "actual_l2": 0.9360759585682031,
+              "relative_l2": 2.587064045295465e-07
+            },
+            "norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 5.6489352345733925,
+              "actual_l2": 5.6489352345733925,
+              "relative_l2": 0.0
+            }
+          }
+        },
+        "moments": {
+          "max_abs": 5.587935447692871e-09,
+          "scale_ratio": 0.00023416466082982917,
+          "tensors": {
+            "opt.embedding.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.embedding.weight.exp_avg": {
+              "max_abs": 5.587935447692871e-09,
+              "scale_ratio": 0.00023416466082982917,
+              "reference_l2": 0.1443011334634061,
+              "actual_l2": 0.1443011293441048,
+              "relative_l2": 2.4938059630582746e-07
+            },
+            "opt.embedding.weight.exp_avg_sq": {
+              "max_abs": 9.094947017729282e-12,
+              "scale_ratio": 4.545979272133503e-07,
+              "reference_l2": 8.386430829898494e-05,
+              "actual_l2": 8.386430203361201e-05,
+              "relative_l2": 3.6399350769164505e-07
+            },
+            "opt.blocks.0.attention_norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.attention_norm.weight.exp_avg": {
+              "max_abs": 1.1641532182693481e-10,
+              "scale_ratio": 5.732912969309103e-06,
+              "reference_l2": 0.0006974885727138947,
+              "actual_l2": 0.000697488490931817,
+              "relative_l2": 3.36332929818736e-07
+            },
+            "opt.blocks.0.attention_norm.weight.exp_avg_sq": {
+              "max_abs": 7.105427357601002e-15,
+              "scale_ratio": 3.552712019667284e-10,
+              "reference_l2": 1.680226168352399e-08,
+              "actual_l2": 1.6802257896017666e-08,
+              "relative_l2": 4.5746340309977284e-07
+            },
+            "opt.blocks.0.ff_norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.ff_norm.weight.exp_avg": {
+              "max_abs": 4.638422979041934e-11,
+              "scale_ratio": 2.3181700231725756e-06,
+              "reference_l2": 0.00015317919667530569,
+              "actual_l2": 0.0001531791670474867,
+              "relative_l2": 5.665507260577416e-07
+            },
+            "opt.blocks.0.ff_norm.weight.exp_avg_sq": {
+              "max_abs": 2.498001805406602e-16,
+              "scale_ratio": 1.2490008823386998e-11,
+              "reference_l2": 6.925494683211792e-10,
+              "actual_l2": 6.925492030058778e-10,
+              "relative_l2": 5.703258048417789e-07
+            },
+            "opt.blocks.0.qkv.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.qkv.weight.exp_avg": {
+              "max_abs": 2.3283064365386963e-09,
+              "scale_ratio": 9.06417735525156e-05,
+              "reference_l2": 0.028544396531032388,
+              "actual_l2": 0.028544394638372217,
+              "relative_l2": 3.2649293519030624e-07
+            },
+            "opt.blocks.0.qkv.weight.exp_avg_sq": {
+              "max_abs": 1.5916157281026244e-12,
+              "scale_ratio": 7.957323540289666e-08,
+              "reference_l2": 5.0726058848396385e-06,
+              "actual_l2": 5.072605447165789e-06,
+              "relative_l2": 4.6328135557580357e-07
+            },
+            "opt.blocks.0.attention_out.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.attention_out.weight.exp_avg": {
+              "max_abs": 1.1641532182693481e-09,
+              "scale_ratio": 5.2932097352994624e-05,
+              "reference_l2": 0.02599456385056649,
+              "actual_l2": 0.02599456272872172,
+              "relative_l2": 3.1217768473103236e-07
+            },
+            "opt.blocks.0.attention_out.weight.exp_avg_sq": {
+              "max_abs": 2.8421709430404007e-13,
+              "scale_ratio": 1.4210498355828239e-08,
+              "reference_l2": 3.4016519140297023e-06,
+              "actual_l2": 3.4016517097171998e-06,
+              "relative_l2": 3.307944916215128e-07
+            },
+            "opt.blocks.0.gate_up.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.gate_up.weight.exp_avg": {
+              "max_abs": 8.949427865445614e-10,
+              "scale_ratio": 4.467255848525331e-05,
+              "reference_l2": 0.006658071679653384,
+              "actual_l2": 0.006658071324042213,
+              "relative_l2": 4.962805480939773e-07
+            },
+            "opt.blocks.0.gate_up.weight.exp_avg_sq": {
+              "max_abs": 1.7763568394002505e-14,
+              "scale_ratio": 8.881770245136112e-10,
+              "reference_l2": 1.1950422720594948e-07,
+              "actual_l2": 1.1950421629419238e-07,
+              "relative_l2": 5.349799516989122e-07
+            },
+            "opt.blocks.0.down.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.down.weight.exp_avg": {
+              "max_abs": 9.313225746154785e-10,
+              "scale_ratio": 4.605339188105955e-05,
+              "reference_l2": 0.004658688921989021,
+              "actual_l2": 0.0046586887709420466,
+              "relative_l2": 6.253331429022738e-07
+            },
+            "opt.blocks.0.down.weight.exp_avg_sq": {
+              "max_abs": 2.3092638912203256e-14,
+              "scale_ratio": 1.1546314860260802e-09,
+              "reference_l2": 8.362748377113714e-08,
+              "actual_l2": 8.362747281487163e-08,
+              "relative_l2": 6.802891276839896e-07
+            },
+            "opt.norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 2.0,
+              "actual_l2": 2.0,
+              "relative_l2": 0.0
+            },
+            "opt.norm.weight.exp_avg": {
+              "max_abs": 2.3283064365386963e-10,
+              "scale_ratio": 1.131113001200182e-05,
+              "reference_l2": 0.0018666815811199295,
+              "actual_l2": 0.001866681668882504,
+              "relative_l2": 2.888507131195937e-07
+            },
+            "opt.norm.weight.exp_avg_sq": {
+              "max_abs": 2.6645352591003757e-14,
+              "scale_ratio": 1.3322665997176057e-09,
+              "reference_l2": 1.1862017725084835e-07,
+              "actual_l2": 1.1862017554663945e-07,
+              "relative_l2": 3.6058644431427934e-07
+            }
+          }
+        },
+        "update": {
+          "max_abs": 1.1920928955078125e-07,
+          "scale_ratio": 0.005591147558435319,
+          "tensors": {
+            "embedding.weight": {
+              "max_abs": 4.516914486885071e-08,
+              "scale_ratio": 0.0021608349093267644,
+              "reference_l2": 0.2972024823011153,
+              "actual_l2": 0.29720248808353394,
+              "relative_l2": 5.425721366177773e-07
+            },
+            "blocks.0.attention_norm.weight": {
+              "max_abs": 1.1920928955078125e-07,
+              "scale_ratio": 0.005591147558435319,
+              "reference_l2": 0.013105422855006347,
+              "actual_l2": 0.013105434872300785,
+              "relative_l2": 9.0961803270043e-06
+            },
+            "blocks.0.ff_norm.weight": {
+              "max_abs": 5.960464477539063e-08,
+              "scale_ratio": 0.0027609412512563662,
+              "reference_l2": 0.012275755030641409,
+              "actual_l2": 0.012275747317745101,
+              "relative_l2": 4.855476883223229e-06
+            },
+            "blocks.0.qkv.weight": {
+              "max_abs": 8.568167686462402e-08,
+              "scale_ratio": 0.003903983315991217,
+              "reference_l2": 0.12547935876200303,
+              "actual_l2": 0.12547935526355403,
+              "relative_l2": 1.5733652072312573e-06
+            },
+            "blocks.0.attention_out.weight": {
+              "max_abs": 1.862645149230957e-08,
+              "scale_ratio": 0.0008389754966836457,
+              "reference_l2": 0.07518856025248111,
+              "actual_l2": 0.0751885605651203,
+              "relative_l2": 7.633720246957027e-07
+            },
+            "blocks.0.gate_up.weight": {
+              "max_abs": 8.568167686462402e-08,
+              "scale_ratio": 0.003987590189364451,
+              "reference_l2": 0.1440147674758227,
+              "actual_l2": 0.14401476600945784,
+              "relative_l2": 1.1443570512439435e-06
+            },
+            "blocks.0.down.weight": {
+              "max_abs": 7.636845111846924e-08,
+              "scale_ratio": 0.003801006644508194,
+              "reference_l2": 0.10223590148420308,
+              "actual_l2": 0.10223590345405334,
+              "relative_l2": 1.455882559217669e-06
+            },
+            "norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.012360576793881917,
+              "actual_l2": 0.012360576793881917,
+              "relative_l2": 0.0
+            }
+          }
+        }
+      },
+      "validation_loss_delta": {
+        "partition_matched": 0.0,
+        "pooled": 0.0
+      }
+    },
+    {
+      "round": 3,
+      "valid_tokens": 57,
+      "checkpoint": "68f32f5f8635154976335cca7450be3bc2803ad61ea76c6a6ad9033a1e98b24a",
+      "workers": [
+        {
+          "device": "device_1",
+          "route": "local",
+          "slot": 0,
+          "count": 32,
+          "loss_sum_delta": 0.0,
+          "gradient": {
+            "max_abs": 2.2649765014648438e-06,
+            "scale_ratio": 0.017346478461670676,
+            "tensors": {
+              "blocks.0.attention_norm.weight": {
+                "max_abs": 2.60770320892334e-08,
+                "scale_ratio": 0.000303931431040632,
+                "reference_l2": 0.23792916172698644,
+                "actual_l2": 0.23792917396949295,
+                "relative_l2": 2.2834104852488203e-07
+              },
+              "blocks.0.attention_out.weight": {
+                "max_abs": 5.662441253662109e-07,
+                "scale_ratio": 0.00465520086300436,
+                "reference_l2": 8.144611243110868,
+                "actual_l2": 8.144611276244738,
+                "relative_l2": 3.385394242582325e-07
+              },
+              "blocks.0.down.weight": {
+                "max_abs": 1.0058283805847168e-07,
+                "scale_ratio": 0.0017143068650228577,
+                "reference_l2": 1.8320209138274952,
+                "actual_l2": 1.8320208090309409,
+                "relative_l2": 4.1929318876318353e-07
+              },
+              "blocks.0.ff_norm.weight": {
+                "max_abs": 8.381903171539307e-09,
+                "scale_ratio": 0.0002208544997839903,
+                "reference_l2": 0.05943064494838231,
+                "actual_l2": 0.059430651429161215,
+                "relative_l2": 3.708935021494834e-07
+              },
+              "blocks.0.gate_up.weight": {
+                "max_abs": 7.82310962677002e-08,
+                "scale_ratio": 0.0019379388588004075,
+                "reference_l2": 2.311177560218674,
+                "actual_l2": 2.311177450838691,
+                "relative_l2": 4.073135383724379e-07
+              },
+              "blocks.0.qkv.weight": {
+                "max_abs": 4.76837158203125e-07,
+                "scale_ratio": 0.005626744840598259,
+                "reference_l2": 9.497204164916827,
+                "actual_l2": 9.497204011504857,
+                "relative_l2": 3.2505818539625367e-07
+              },
+              "embedding.weight": {
+                "max_abs": 2.2649765014648438e-06,
+                "scale_ratio": 0.017346478461670676,
+                "reference_l2": 47.5611409919339,
+                "actual_l2": 47.561139800424385,
+                "relative_l2": 2.547150485838379e-07
+              },
+              "norm.weight": {
+                "max_abs": 8.754432201385498e-08,
+                "scale_ratio": 0.001752912225714514,
+                "reference_l2": 0.682137234580773,
+                "actual_l2": 0.6821371740843934,
+                "relative_l2": 3.3080031928389836e-07
+              }
+            }
+          },
+          "compute_ms": 12.9328,
+          "gradient_bytes": 91176,
+          "backend": "torch_cuda",
+          "serialize_ms": 0.7156,
+          "transfer_ms": 899.297000025399,
+          "version": 2
+        },
+        {
+          "device": "device_1",
+          "route": "local",
+          "slot": 1,
+          "count": 25,
+          "loss_sum_delta": 0.0,
+          "gradient": {
+            "max_abs": 1.9073486328125e-06,
+            "scale_ratio": 0.021425798318103397,
+            "tensors": {
+              "blocks.0.attention_norm.weight": {
+                "max_abs": 5.960464477539063e-08,
+                "scale_ratio": 0.00043098613643900697,
+                "reference_l2": 0.32874519274786757,
+                "actual_l2": 0.32874522890296287,
+                "relative_l2": 2.4837185819489467e-07
+              },
+              "blocks.0.attention_out.weight": {
+                "max_abs": 4.172325134277344e-07,
+                "scale_ratio": 0.003634130188125311,
+                "reference_l2": 8.661673525312027,
+                "actual_l2": 8.661674123714867,
+                "relative_l2": 3.257857142486391e-07
+              },
+              "blocks.0.down.weight": {
+                "max_abs": 1.1920928955078125e-07,
+                "scale_ratio": 0.001529888717555707,
+                "reference_l2": 1.562984009525583,
+                "actual_l2": 1.56298394377333,
+                "relative_l2": 3.9785501592234165e-07
+              },
+              "blocks.0.ff_norm.weight": {
+                "max_abs": 9.313225746154785e-09,
+                "scale_ratio": 0.0002703720747098108,
+                "reference_l2": 0.05865094158379243,
+                "actual_l2": 0.058650930502643674,
+                "relative_l2": 3.587537322249496e-07
+              },
+              "blocks.0.gate_up.weight": {
+                "max_abs": 7.450580596923828e-08,
+                "scale_ratio": 0.0012984038556245836,
+                "reference_l2": 2.083808481459616,
+                "actual_l2": 2.083808303403461,
+                "relative_l2": 4.0717086858970633e-07
+              },
+              "blocks.0.qkv.weight": {
+                "max_abs": 5.960464477539062e-07,
+                "scale_ratio": 0.00861078733294823,
+                "reference_l2": 10.729778162393817,
+                "actual_l2": 10.729778468956498,
+                "relative_l2": 2.8997082631321534e-07
+              },
+              "embedding.weight": {
+                "max_abs": 1.9073486328125e-06,
+                "scale_ratio": 0.021425798318103397,
+                "reference_l2": 42.52868978517926,
+                "actual_l2": 42.52868890367548,
+                "relative_l2": 2.5258717699436627e-07
+              },
+              "norm.weight": {
+                "max_abs": 2.086162567138672e-07,
+                "scale_ratio": 0.0015214097843541852,
+                "reference_l2": 0.5807462662526555,
+                "actual_l2": 0.5807462122227723,
+                "relative_l2": 5.085004930279726e-07
+              }
+            }
+          },
+          "compute_ms": 10.7286,
+          "gradient_bytes": 91176,
+          "backend": "torch_cuda",
+          "serialize_ms": 0.9369,
+          "transfer_ms": 301.38860002625734,
+          "version": 2
+        }
+      ],
+      "loss": 5.98178421823602,
+      "validation_loss": 5.9452336066592055,
+      "exact_accepted_replay": {
+        "model": true,
+        "moments": true,
+        "optimizer": true,
+        "scheduler": true,
+        "rng": true,
+        "tokens": true,
+        "cursor": true
+      },
+      "coordinator_ms": 462.38010001252405,
+      "aggregate_gradient": {
+        "max_abs": 5.21540641784668e-08,
+        "scale_ratio": 0.001013874492957383,
+        "tensors": {
+          "blocks.0.attention_norm.weight": {
+            "max_abs": 9.313225746154785e-10,
+            "scale_ratio": 2.698756885271647e-05,
+            "reference_l2": 0.00875912692697163,
+            "actual_l2": 0.008759127831981798,
+            "relative_l2": 1.8637430227911907e-07
+          },
+          "blocks.0.attention_out.weight": {
+            "max_abs": 1.1175870895385742e-08,
+            "scale_ratio": 0.0002792539209854549,
+            "reference_l2": 0.25180226675758954,
+            "actual_l2": 0.25180227392013754,
+            "relative_l2": 2.8796928199741014e-07
+          },
+          "blocks.0.down.weight": {
+            "max_abs": 2.6775524020195007e-09,
+            "scale_ratio": 8.440762193433427e-05,
+            "reference_l2": 0.04960980710701702,
+            "actual_l2": 0.049609804263167225,
+            "relative_l2": 3.5535875387972593e-07
+          },
+          "blocks.0.ff_norm.weight": {
+            "max_abs": 2.9103830456733704e-10,
+            "scale_ratio": 9.661011426119331e-06,
+            "reference_l2": 0.0016529344804223777,
+            "actual_l2": 0.0016529344078015727,
+            "relative_l2": 3.641843235279754e-07
+          },
+          "blocks.0.gate_up.weight": {
+            "max_abs": 2.0954757928848267e-09,
+            "scale_ratio": 6.528190952338685e-05,
+            "reference_l2": 0.06259623775264386,
+            "actual_l2": 0.06259623338060046,
+            "relative_l2": 3.6261105473231107e-07
+          },
+          "blocks.0.qkv.weight": {
+            "max_abs": 1.0244548320770264e-08,
+            "scale_ratio": 0.00027645705502083394,
+            "reference_l2": 0.29647648620891576,
+            "actual_l2": 0.2964764868178619,
+            "relative_l2": 2.7701256747390256e-07
+          },
+          "embedding.weight": {
+            "max_abs": 5.21540641784668e-08,
+            "scale_ratio": 0.001013874492957383,
+            "reference_l2": 1.322282022746738,
+            "actual_l2": 1.3222819890445272,
+            "relative_l2": 2.1966403379658916e-07
+          },
+          "norm.weight": {
+            "max_abs": 2.7939677238464355e-09,
+            "scale_ratio": 7.321466636430895e-05,
+            "reference_l2": 0.017675798835335113,
+            "actual_l2": 0.017675797256984205,
+            "relative_l2": 3.376973684965628e-07
+          }
+        }
+      },
+      "partition_matched": {
+        "weights": {
+          "max_abs": 6.593763828277588e-07,
+          "scale_ratio": 0.015209501055308224,
+          "tensors": {
+            "embedding.weight": {
+              "max_abs": 5.271285772323608e-07,
+              "scale_ratio": 0.01088989143649429,
+              "reference_l2": 2.309756415597088,
+              "actual_l2": 2.30975641682555,
+              "relative_l2": 2.5593291660447954e-07
+            },
+            "blocks.0.attention_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 5.67072232481028,
+              "actual_l2": 5.67072232481028,
+              "relative_l2": 0.0
+            },
+            "blocks.0.ff_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 5.656237849473517,
+              "actual_l2": 5.656237849473517,
+              "relative_l2": 0.0
+            },
+            "blocks.0.qkv.weight": {
+              "max_abs": 3.193272277712822e-07,
+              "scale_ratio": 0.014562951683869675,
+              "reference_l2": 1.1765706657399224,
+              "actual_l2": 1.1765706662334028,
+              "relative_l2": 3.3336486124536085e-07
+            },
+            "blocks.0.attention_out.weight": {
+              "max_abs": 2.2351741790771484e-08,
+              "scale_ratio": 0.0008464148251295554,
+              "reference_l2": 0.6907943228823239,
+              "actual_l2": 0.6907943224770349,
+              "relative_l2": 1.0049630249247425e-07
+            },
+            "blocks.0.gate_up.weight": {
+              "max_abs": 6.593763828277588e-07,
+              "scale_ratio": 0.015209501055308224,
+              "reference_l2": 1.3579636861499742,
+              "actual_l2": 1.357963698962569,
+              "relative_l2": 5.093777418356438e-07
+            },
+            "blocks.0.down.weight": {
+              "max_abs": 1.0989606380462646e-07,
+              "scale_ratio": 0.0039394336145690085,
+              "reference_l2": 0.9428983431390484,
+              "actual_l2": 0.9428983484268512,
+              "relative_l2": 2.1596724458360681e-07
+            },
+            "norm.weight": {
+              "max_abs": 5.960464477539063e-08,
+              "scale_ratio": 5.857852534973265e-05,
+              "reference_l2": 5.647876967979348,
+              "actual_l2": 5.647876957452093,
+              "relative_l2": 1.0553460196339137e-08
+            }
+          }
+        },
+        "moments": {
+          "max_abs": 4.6566128730773926e-09,
+          "scale_ratio": 0.00021580196934278725,
+          "tensors": {
+            "opt.embedding.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.embedding.weight.exp_avg": {
+              "max_abs": 4.6566128730773926e-09,
+              "scale_ratio": 0.00021580196934278725,
+              "reference_l2": 0.1653260104962251,
+              "actual_l2": 0.16532600870552608,
+              "relative_l2": 2.241713847600659e-07
+            },
+            "opt.embedding.weight.exp_avg_sq": {
+              "max_abs": 6.821210263296962e-12,
+              "scale_ratio": 3.4096211278781713e-07,
+              "reference_l2": 0.0001168828021032993,
+              "actual_l2": 0.00011688279793233488,
+              "relative_l2": 2.68096301771204e-07
+            },
+            "opt.blocks.0.attention_norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.attention_norm.weight.exp_avg": {
+              "max_abs": 1.4006218407303095e-10,
+              "scale_ratio": 6.999242831925722e-06,
+              "reference_l2": 0.00096672803903784,
+              "actual_l2": 0.0009667280612411497,
+              "relative_l2": 2.9824137401224207e-07
+            },
+            "opt.blocks.0.attention_norm.weight.exp_avg_sq": {
+              "max_abs": 8.881784197001252e-15,
+              "scale_ratio": 4.440889704211842e-10,
+              "reference_l2": 2.540588113076196e-08,
+              "actual_l2": 2.5405882855538357e-08,
+              "relative_l2": 4.172954243095022e-07
+            },
+            "opt.blocks.0.ff_norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.ff_norm.weight.exp_avg": {
+              "max_abs": 4.547473508864641e-11,
+              "scale_ratio": 2.2713824281260205e-06,
+              "reference_l2": 0.00021933633664815623,
+              "actual_l2": 0.0002193363291294807,
+              "relative_l2": 5.928266942075716e-07
+            },
+            "opt.blocks.0.ff_norm.weight.exp_avg_sq": {
+              "max_abs": 4.996003610813204e-16,
+              "scale_ratio": 2.498001784454897e-11,
+              "reference_l2": 1.021855168409818e-09,
+              "actual_l2": 1.0218550774974745e-09,
+              "relative_l2": 7.541783377230293e-07
+            },
+            "opt.blocks.0.qkv.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.qkv.weight.exp_avg": {
+              "max_abs": 1.862645149230957e-09,
+              "scale_ratio": 7.363962624402108e-05,
+              "reference_l2": 0.03359716134500199,
+              "actual_l2": 0.03359716093944544,
+              "relative_l2": 3.239753560459445e-07
+            },
+            "opt.blocks.0.qkv.weight.exp_avg_sq": {
+              "max_abs": 7.958078640513122e-13,
+              "scale_ratio": 3.97879936299237e-08,
+              "reference_l2": 6.833628360351962e-06,
+              "actual_l2": 6.8336285305697025e-06,
+              "relative_l2": 3.500211661451299e-07
+            },
+            "opt.blocks.0.attention_out.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.attention_out.weight.exp_avg": {
+              "max_abs": 2.3283064365386963e-09,
+              "scale_ratio": 0.00010581939596792071,
+              "reference_l2": 0.029763642869428213,
+              "actual_l2": 0.029763641422470764,
+              "relative_l2": 3.3958809877582894e-07
+            },
+            "opt.blocks.0.attention_out.weight.exp_avg_sq": {
+              "max_abs": 7.958078640513122e-13,
+              "scale_ratio": 3.9788736231264123e-08,
+              "reference_l2": 4.800834018401786e-06,
+              "actual_l2": 4.800833675737291e-06,
+              "relative_l2": 4.406264234829172e-07
+            },
+            "opt.blocks.0.gate_up.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.gate_up.weight.exp_avg": {
+              "max_abs": 1.673470251262188e-09,
+              "scale_ratio": 8.314171687630832e-05,
+              "reference_l2": 0.00783016438400706,
+              "actual_l2": 0.0078301642569741,
+              "relative_l2": 5.705758634010436e-07
+            },
+            "opt.blocks.0.gate_up.weight.exp_avg_sq": {
+              "max_abs": 3.4638958368304884e-14,
+              "scale_ratio": 1.7319477005356978e-09,
+              "reference_l2": 1.5653902426927538e-07,
+              "actual_l2": 1.565390089776614e-07,
+              "relative_l2": 4.953594211889603e-07
+            },
+            "opt.blocks.0.down.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.down.weight.exp_avg": {
+              "max_abs": 1.2150849215686321e-09,
+              "scale_ratio": 6.055150629323292e-05,
+              "reference_l2": 0.005867285984005687,
+              "actual_l2": 0.005867285709957974,
+              "relative_l2": 6.163194331441943e-07
+            },
+            "opt.blocks.0.down.weight.exp_avg_sq": {
+              "max_abs": 1.5987211554602254e-14,
+              "scale_ratio": 7.993598181834482e-10,
+              "reference_l2": 1.2558097905423872e-07,
+              "actual_l2": 1.2558096893051255e-07,
+              "relative_l2": 4.910994247242591e-07
+            },
+            "opt.norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.norm.weight.exp_avg": {
+              "max_abs": 2.3283064365386963e-10,
+              "scale_ratio": 1.1041372219124795e-05,
+              "reference_l2": 0.0022021612454492024,
+              "actual_l2": 0.0022021611235585902,
+              "relative_l2": 2.5785388632050537e-07
+            },
+            "opt.norm.weight.exp_avg_sq": {
+              "max_abs": 3.552713678800501e-14,
+              "scale_ratio": 1.7763521544591982e-09,
+              "reference_l2": 1.4440637541398617e-07,
+              "actual_l2": 1.444063681991973e-07,
+              "relative_l2": 3.4131069000773155e-07
+            }
+          }
+        },
+        "update": {
+          "max_abs": 1.5832483768463135e-08,
+          "scale_ratio": 0.0007865174446784032,
+          "tensors": {
+            "embedding.weight": {
+              "max_abs": 1.4901161193847656e-08,
+              "scale_ratio": 0.0007065609066046913,
+              "reference_l2": 0.10125754017438597,
+              "actual_l2": 0.10125753851817015,
+              "relative_l2": 5.513842155961437e-07
+            },
+            "blocks.0.attention_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.00442344721260906,
+              "actual_l2": 0.00442344721260906,
+              "relative_l2": 0.0
+            },
+            "blocks.0.ff_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.004797873167718672,
+              "actual_l2": 0.004797873167718672,
+              "relative_l2": 0.0
+            },
+            "blocks.0.qkv.weight": {
+              "max_abs": 9.313225746154785e-09,
+              "scale_ratio": 0.000455763617886018,
+              "reference_l2": 0.04283498029301782,
+              "actual_l2": 0.04283498081203955,
+              "relative_l2": 1.0120367807408049e-06
+            },
+            "blocks.0.attention_out.weight": {
+              "max_abs": 4.6566128730773926e-09,
+              "scale_ratio": 0.00022825503860169778,
+              "reference_l2": 0.025433458512775398,
+              "actual_l2": 0.02543345745705898,
+              "relative_l2": 8.024929039847078e-07
+            },
+            "blocks.0.gate_up.weight": {
+              "max_abs": 9.313225746154785e-09,
+              "scale_ratio": 0.000451604677144637,
+              "reference_l2": 0.04987507282864421,
+              "actual_l2": 0.0498750733660077,
+              "relative_l2": 9.924094505102647e-07
+            },
+            "blocks.0.down.weight": {
+              "max_abs": 1.5832483768463135e-08,
+              "scale_ratio": 0.0007865174446784032,
+              "reference_l2": 0.03531286500233747,
+              "actual_l2": 0.035312864386030055,
+              "relative_l2": 1.2613870738250936e-06
+            },
+            "norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.004170596613208423,
+              "actual_l2": 0.004170596613208423,
+              "relative_l2": 0.0
+            }
+          }
+        }
+      },
+      "pooled": {
+        "weights": {
+          "max_abs": 5.848705768585205e-07,
+          "scale_ratio": 0.018284082539878784,
+          "tensors": {
+            "embedding.weight": {
+              "max_abs": 5.848705768585205e-07,
+              "scale_ratio": 0.012082791484268976,
+              "reference_l2": 2.309756416682032,
+              "actual_l2": 2.30975641682555,
+              "relative_l2": 2.763449221851782e-07
+            },
+            "blocks.0.attention_norm.weight": {
+              "max_abs": 1.1920928955078125e-07,
+              "scale_ratio": 0.00011633049650404988,
+              "reference_l2": 5.670722324828929,
+              "actual_l2": 5.67072232481028,
+              "relative_l2": 2.9729439106095183e-08
+            },
+            "blocks.0.ff_norm.weight": {
+              "max_abs": 5.960464477539063e-08,
+              "scale_ratio": 5.8521817359550476e-05,
+              "reference_l2": 5.656237859995602,
+              "actual_l2": 5.656237849473517,
+              "relative_l2": 1.053786036774574e-08
+            },
+            "blocks.0.qkv.weight": {
+              "max_abs": 5.224719643592834e-07,
+              "scale_ratio": 0.018284082539878784,
+              "reference_l2": 1.176570655339135,
+              "actual_l2": 1.1765706662334028,
+              "relative_l2": 5.19318894133128e-07
+            },
+            "blocks.0.attention_out.weight": {
+              "max_abs": 2.421438694000244e-08,
+              "scale_ratio": 0.0006853028182144278,
+              "reference_l2": 0.6907943246054274,
+              "actual_l2": 0.6907943224770349,
+              "relative_l2": 1.0424668201880878e-07
+            },
+            "blocks.0.gate_up.weight": {
+              "max_abs": 5.830079317092896e-07,
+              "scale_ratio": 0.013447924983971963,
+              "reference_l2": 1.3579636890486053,
+              "actual_l2": 1.357963698962569,
+              "relative_l2": 4.564936353247552e-07
+            },
+            "blocks.0.down.weight": {
+              "max_abs": 1.8998980522155762e-07,
+              "scale_ratio": 0.006810473036467911,
+              "reference_l2": 0.942898346484083,
+              "actual_l2": 0.9428983484268512,
+              "relative_l2": 2.6978120936759405e-07
+            },
+            "norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 5.647876957452093,
+              "actual_l2": 5.647876957452093,
+              "relative_l2": 0.0
+            }
+          }
+        },
+        "moments": {
+          "max_abs": 5.587935447692871e-09,
+          "scale_ratio": 0.0002556633917559149,
+          "tensors": {
+            "opt.embedding.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.embedding.weight.exp_avg": {
+              "max_abs": 5.587935447692871e-09,
+              "scale_ratio": 0.0002556633917559149,
+              "reference_l2": 0.1653260113495618,
+              "actual_l2": 0.16532600870552608,
+              "relative_l2": 2.5302541146585283e-07
+            },
+            "opt.embedding.weight.exp_avg_sq": {
+              "max_abs": 9.094947017729282e-12,
+              "scale_ratio": 4.5459807618373777e-07,
+              "reference_l2": 0.0001168828037515276,
+              "actual_l2": 0.00011688279793233488,
+              "relative_l2": 3.25591810508523e-07
+            },
+            "opt.blocks.0.attention_norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.attention_norm.weight.exp_avg": {
+              "max_abs": 1.1641532182693481e-10,
+              "scale_ratio": 5.7425939430264076e-06,
+              "reference_l2": 0.0009667280837055699,
+              "actual_l2": 0.0009667280612411497,
+              "relative_l2": 2.885999235198775e-07
+            },
+            "opt.blocks.0.attention_norm.weight.exp_avg_sq": {
+              "max_abs": 7.105427357601002e-15,
+              "scale_ratio": 3.5527120210981186e-10,
+              "reference_l2": 2.5405883996811277e-08,
+              "actual_l2": 2.5405882855538357e-08,
+              "relative_l2": 3.460684892966535e-07
+            },
+            "opt.blocks.0.ff_norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.ff_norm.weight.exp_avg": {
+              "max_abs": 3.092281986027956e-11,
+              "scale_ratio": 1.5445400500030567e-06,
+              "reference_l2": 0.00021933632635133497,
+              "actual_l2": 0.0002193363291294807,
+              "relative_l2": 3.9041112492470805e-07
+            },
+            "opt.blocks.0.ff_norm.weight.exp_avg_sq": {
+              "max_abs": 4.3021142204224816e-16,
+              "scale_ratio": 2.1510570921694872e-11,
+              "reference_l2": 1.0218551299394405e-09,
+              "actual_l2": 1.0218550774974745e-09,
+              "relative_l2": 5.825223922490806e-07
+            },
+            "opt.blocks.0.qkv.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.qkv.weight.exp_avg": {
+              "max_abs": 1.862645149230957e-09,
+              "scale_ratio": 7.710203376822505e-05,
+              "reference_l2": 0.03359716210732508,
+              "actual_l2": 0.03359716093944544,
+              "relative_l2": 3.2202155952458255e-07
+            },
+            "opt.blocks.0.qkv.weight.exp_avg_sq": {
+              "max_abs": 1.5916157281026244e-12,
+              "scale_ratio": 7.95728762944388e-08,
+              "reference_l2": 6.833628663846244e-06,
+              "actual_l2": 6.8336285305697025e-06,
+              "relative_l2": 4.2664505154725874e-07
+            },
+            "opt.blocks.0.attention_out.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.attention_out.weight.exp_avg": {
+              "max_abs": 1.6298145055770874e-09,
+              "scale_ratio": 7.310840417919253e-05,
+              "reference_l2": 0.029763642780918722,
+              "actual_l2": 0.029763641422470764,
+              "relative_l2": 3.4173134373333347e-07
+            },
+            "opt.blocks.0.attention_out.weight.exp_avg_sq": {
+              "max_abs": 3.410605131648481e-13,
+              "scale_ratio": 1.7052477705028713e-08,
+              "reference_l2": 4.800834040800259e-06,
+              "actual_l2": 4.800833675737291e-06,
+              "relative_l2": 3.448394562056075e-07
+            },
+            "opt.blocks.0.gate_up.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.gate_up.weight.exp_avg": {
+              "max_abs": 1.469743438065052e-09,
+              "scale_ratio": 7.283968124584915e-05,
+              "reference_l2": 0.00783016444267289,
+              "actual_l2": 0.0078301642569741,
+              "relative_l2": 5.744504141210685e-07
+            },
+            "opt.blocks.0.gate_up.weight.exp_avg_sq": {
+              "max_abs": 2.930988785010413e-14,
+              "scale_ratio": 1.4654942081451999e-09,
+              "reference_l2": 1.5653901816029207e-07,
+              "actual_l2": 1.565390089776614e-07,
+              "relative_l2": 5.462950828246714e-07
+            },
+            "opt.blocks.0.down.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.blocks.0.down.weight.exp_avg": {
+              "max_abs": 9.458744898438454e-10,
+              "scale_ratio": 4.713590373487323e-05,
+              "reference_l2": 0.005867285762685535,
+              "actual_l2": 0.005867285709957974,
+              "relative_l2": 5.915982329160947e-07
+            },
+            "opt.blocks.0.down.weight.exp_avg_sq": {
+              "max_abs": 2.1316282072803006e-14,
+              "scale_ratio": 1.0658125812734325e-09,
+              "reference_l2": 1.2558097248729646e-07,
+              "actual_l2": 1.2558096893051255e-07,
+              "relative_l2": 5.421103459904673e-07
+            },
+            "opt.norm.weight.step": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 3.0,
+              "actual_l2": 3.0,
+              "relative_l2": 0.0
+            },
+            "opt.norm.weight.exp_avg": {
+              "max_abs": 2.3283064365386963e-10,
+              "scale_ratio": 1.133821535427026e-05,
+              "reference_l2": 0.0022021610998412904,
+              "actual_l2": 0.0022021611235585902,
+              "relative_l2": 2.9263708164292533e-07
+            },
+            "opt.norm.weight.exp_avg_sq": {
+              "max_abs": 2.6645352591003757e-14,
+              "scale_ratio": 1.332266578913246e-09,
+              "reference_l2": 1.444063749411256e-07,
+              "actual_l2": 1.444063681991973e-07,
+              "relative_l2": 3.2565961427541773e-07
+            }
+          }
+        },
+        "update": {
+          "max_abs": 1.1920928955078125e-07,
+          "scale_ratio": 0.005760131091367429,
+          "tensors": {
+            "embedding.weight": {
+              "max_abs": 2.1420419216156006e-08,
+              "scale_ratio": 0.0010124809414879612,
+              "reference_l2": 0.1012575400996176,
+              "actual_l2": 0.10125753851817015,
+              "relative_l2": 6.261328885479286e-07
+            },
+            "blocks.0.attention_norm.weight": {
+              "max_abs": 1.1920928955078125e-07,
+              "scale_ratio": 0.005760131091367429,
+              "reference_l2": 0.004423465956600382,
+              "actual_l2": 0.00442344721260906,
+              "relative_l2": 2.6949295127479305e-05
+            },
+            "blocks.0.ff_norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.004797873167718672,
+              "actual_l2": 0.004797873167718672,
+              "relative_l2": 0.0
+            },
+            "blocks.0.qkv.weight": {
+              "max_abs": 1.6763806343078613e-08,
+              "scale_ratio": 0.0007966623572072128,
+              "reference_l2": 0.0428349802202519,
+              "actual_l2": 0.04283498081203955,
+              "relative_l2": 1.2911098383094683e-06
+            },
+            "blocks.0.attention_out.weight": {
+              "max_abs": 7.450580596923828e-09,
+              "scale_ratio": 0.00036520811177907146,
+              "reference_l2": 0.025433457697849774,
+              "actual_l2": 0.02543345745705898,
+              "relative_l2": 8.412590273942303e-07
+            },
+            "blocks.0.gate_up.weight": {
+              "max_abs": 7.450580596923828e-09,
+              "scale_ratio": 0.00036677205666103054,
+              "reference_l2": 0.049875072258555045,
+              "actual_l2": 0.0498750733660077,
+              "relative_l2": 1.021292481200808e-06
+            },
+            "blocks.0.down.weight": {
+              "max_abs": 1.5832483768463135e-08,
+              "scale_ratio": 0.0007865174446784032,
+              "reference_l2": 0.03531286399392507,
+              "actual_l2": 0.035312864386030055,
+              "relative_l2": 1.1984940102864387e-06
+            },
+            "norm.weight": {
+              "max_abs": 0.0,
+              "scale_ratio": 0.0,
+              "reference_l2": 0.004170596613208423,
+              "actual_l2": 0.004170596613208423,
+              "relative_l2": 0.0
+            }
+          }
+        }
+      },
+      "validation_loss_delta": {
+        "partition_matched": 0.0,
+        "pooled": 0.0
+      }
+    }
+  ]
+}

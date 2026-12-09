@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "workload": "causal_decoder_fp32",
+  "parameters": 22624,
+  "attempts": [
+    {
+      "run": "phase06_physical_debug_001",
+      "scheduled_slots": "fixed",
+      "planned_rounds": 5,
+      "public_https_ready": true,
+      "scheduling_resumed": false,
+      "enrolled_devices": 0,
+      "accepted_updates": 0,
+      "committed_rounds": 0,
+      "committed_updates": 0,
+      "valid_tokens": 0,
+      "reason": "Both invitations expired before redemption and the pilot was shut down."
+    }
+  ],
+  "physical_criteria": {
+    "two_laptop_compute": "BLOCKED",
+    "five_joint_transformer_rounds": "BLOCKED",
+    "physical_705k": "BLOCKED"
+  }
+}

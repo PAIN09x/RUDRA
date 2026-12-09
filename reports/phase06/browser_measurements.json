@@ -1,0 +1,632 @@
+{
+  "run": "phase06_browser_ace26dba91",
+  "chrome": "158.0.8127.108",
+  "physical_computers": 1,
+  "route": "loopback",
+  "elapsed_ms": 11649.457300000002,
+  "workers": [
+    {
+      "valid_tokens": 157,
+      "compute_ms": 170.5,
+      "transfer_ms": 5650.5999999940395,
+      "serialize_ms": 5.799999982118607,
+      "committed": 5,
+      "upload_bytes": 502428,
+      "download_bytes": 467915,
+      "history": [
+        {
+          "round": 1,
+          "accepted": 1,
+          "committed": 1,
+          "samples": 32,
+          "compute_ms": 37.6
+        },
+        {
+          "round": 2,
+          "accepted": 1,
+          "committed": 1,
+          "samples": 41,
+          "compute_ms": 80
+        },
+        {
+          "round": 3,
+          "accepted": 1,
+          "committed": 1,
+          "samples": 25,
+          "compute_ms": 13.4
+        },
+        {
+          "round": 4,
+          "accepted": 1,
+          "committed": 1,
+          "samples": 41,
+          "compute_ms": 30.6
+        },
+        {
+          "round": 5,
+          "accepted": 1,
+          "committed": 1,
+          "samples": 18,
+          "compute_ms": 8.9
+        }
+      ]
+    },
+    {
+      "valid_tokens": 109,
+      "compute_ms": 116.39999999999999,
+      "transfer_ms": 6200.4000000059605,
+      "serialize_ms": 6.199999988079071,
+      "committed": 5,
+      "upload_bytes": 503064,
+      "download_bytes": 467107,
+      "history": [
+        {
+          "round": 1,
+          "accepted": 1,
+          "committed": 1,
+          "samples": 28,
+          "compute_ms": 39.9
+        },
+        {
+          "round": 2,
+          "accepted": 1,
+          "committed": 1,
+          "samples": 1,
+          "compute_ms": 31.8
+        },
+        {
+          "round": 3,
+          "accepted": 1,
+          "committed": 1,
+          "samples": 32,
+          "compute_ms": 17.8
+        },
+        {
+          "round": 4,
+          "accepted": 1,
+          "committed": 1,
+          "samples": 16,
+          "compute_ms": 18.6
+        },
+        {
+          "round": 5,
+          "accepted": 1,
+          "committed": 1,
+          "samples": 32,
+          "compute_ms": 8.3
+        }
+      ]
+    }
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "loss": 5.977197018921422,
+      "count": 60,
+      "checksum": "95500f4cab3e3bd52bd49543107877d16149f05e11d4d572bd2102b92951cc92",
+      "committed": 1796797777.3232515,
+      "validation_loss": 5.956861006475128,
+      "coordinator_ms": 698.5983999911696
+    },
+    {
+      "round": 2,
+      "loss": 5.8938233951864,
+      "count": 42,
+      "checksum": "6bfc1e0adfdb3ecb8041af5361d4206a55429d2a334afa3949914c4b7b1125b3",
+      "committed": 1796797779.3828256,
+      "validation_loss": 5.9481818612697905,
+      "coordinator_ms": 463.31979997921735
+    },
+    {
+      "round": 3,
+      "loss": 5.981928018739737,
+      "count": 57,
+      "checksum": "310ca07a72952c84b842cfb95990fb0805adc137b8fdd7ab702e82a5277159dd",
+      "committed": 1796797781.651568,
+      "validation_loss": 5.932423414382259,
+      "coordinator_ms": 358.71190001489595
+    },
+    {
+      "round": 4,
+      "loss": 5.939053506938827,
+      "count": 57,
+      "checksum": "4d6ad2463acc7b65a7ed495e09650c45c37eb32731742de363e5b68cd4a2c214",
+      "committed": 1796797784.0827217,
+      "validation_loss": 5.916185362149129,
+      "coordinator_ms": 435.527199995704
+    },
+    {
+      "round": 5,
+      "loss": 5.884518252438894,
+      "count": 50,
+      "checksum": "470e201ef506aecc3096364c246056229a5aac32ae00d2b7586fb77803b9d05e",
+      "committed": 1796797786.2112658,
+      "validation_loss": 5.9071375416443415,
+      "coordinator_ms": 387.2739999787882
+    }
+  ],
+  "checkpoint": "470e201ef506aecc3096364c246056229a5aac32ae00d2b7586fb77803b9d05e",
+  "modeled_payload_bytes": 1939228,
+  "tensor_requests": [
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24668,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24668,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 17544,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 17544,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25376,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25376,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 18252,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 18252,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24668,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24668,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 17544,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 17544,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25376,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25376,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 18252,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 18252,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24668,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 17544,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24668,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25376,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 17544,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 18252,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25376,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 18252,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24668,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24668,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 17544,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 17544,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25376,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25376,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 18252,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 18252,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24668,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24668,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 24672,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_get",
+      "bytes": 17544,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_get",
+      "bytes": 17544,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25376,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25376,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 25380,
+      "duration_ms": -1
+    },
+    {
+      "worker": 2,
+      "operation": "tensor_put",
+      "bytes": 18252,
+      "duration_ms": -1
+    },
+    {
+      "worker": 1,
+      "operation": "tensor_put",
+      "bytes": 18252,
+      "duration_ms": -1
+    }
+  ]
+}

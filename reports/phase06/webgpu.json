@@ -1,0 +1,25 @@
+{
+  "chrome": "158.0.8127.108",
+  "backend": "intel",
+  "fallback": false,
+  "forward": {
+    "absolute": 0,
+    "scaleRatio": 0
+  },
+  "inputGradient": {
+    "absolute": 0,
+    "scaleRatio": 0
+  },
+  "weightGradient": {
+    "absolute": 0,
+    "scaleRatio": 0
+  },
+  "uploadMs": 3.699999988079071,
+  "gpuMs": 0.065536,
+  "dispatchMs": 3.0999999940395355,
+  "readbackMs": 34,
+  "totalMs": 265.19999998807907,
+  "allocatedBytes": 86048,
+  "pass": true,
+  "aborted": true
+}
