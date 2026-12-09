@@ -328,7 +328,8 @@ class Handler(BaseHTTPRequestHandler):
             gate = worker.gate if worker else None
             internet = self.server.internet.status() if self.server.internet else None
             value = {"enabled": False} if worker is None else {
-                "enabled": True, **worker.pilot.snapshot(), "local_origin": worker.origin,
+                "enabled": True, **worker.pilot.snapshot(history_device=query.get("device", [None])[0]),
+                "local_origin": worker.origin,
                 "remote_origin": internet["origin"] if internet else gate.origin if gate else None,
                 "remote_ready": bool(internet["origin"]) if internet else bool(gate and gate.ready(worker.origin)),
                 "session_limits": {"browser": MAX_BROWSER_SESSION_SECONDS, "native": MAX_SESSION_SECONDS},
@@ -336,6 +337,11 @@ class Handler(BaseHTTPRequestHandler):
                 "gateway_enabled": getattr(gate, "enabled", None) if not internet else None,
                 "internet_pilot": internet,
             }
+        elif path == "/api/connect/report":
+            worker = self.server.connect
+            if worker is None:
+                raise KeyError
+            value = worker.pilot.report(query.get("device", [None])[0])
         elif path == "/api/cluster":
             value = {"cluster": None}
             cluster = self._cluster()
@@ -462,7 +468,11 @@ class Handler(BaseHTTPRequestHandler):
         if operation == "rename" and set(data) == {"id", "name"}:
             return worker.pilot.invites.rename(data["id"], data["name"])
         if operation == "renew" and set(data) == {"id"}:
-            return worker.pilot.invites.renew(data["id"])
+            return worker.pilot.renew_device(data["id"])
+        if operation == "policy" and set(data) == {"id", "duty", "seconds"}:
+            return worker.pilot.update_policy(data["id"], data["duty"], data["seconds"])
+        if operation == "disconnect" and set(data) == {"id"}:
+            return worker.pilot.disconnect_device(data["id"])
         if operation == "pause_device" and set(data) == {"id", "paused"} and type(data["paused"]) is bool:
             return worker.pilot.pause_device(data["id"], data["paused"])
         if operation == "pause_run" and set(data) == {"paused"} and type(data["paused"]) is bool:

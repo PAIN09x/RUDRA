@@ -38,7 +38,7 @@ class EnrollmentDenied(PermissionError):
 
 
 def enrollment_duration(row: sqlite3.Row) -> int:
-    return max(ENROLLMENT_SECONDS, row["seconds"] + 300)
+    return max(ENROLLMENT_SECONDS, (row["offered_seconds"] or row["seconds"]) + 300)
 
 
 def device_name(value: object) -> str:
@@ -56,8 +56,15 @@ class Invitations:
         self.authority = Authority(root)
         with self.authority.session(write=True) as conn:
             conn.execute(DDL)
-            if "route_retired" not in {row["name"] for row in conn.execute("PRAGMA table_info(connect_invitations)")}:
-                conn.execute("ALTER TABLE connect_invitations ADD COLUMN route_retired INTEGER NOT NULL DEFAULT 0")
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(connect_invitations)")}
+            for name, declaration in {
+                "route_retired": "INTEGER NOT NULL DEFAULT 0",
+                "policy_version": "INTEGER NOT NULL DEFAULT 1",
+                "offered_duty": "INTEGER",
+                "offered_seconds": "INTEGER",
+            }.items():
+                if name not in columns:
+                    conn.execute(f"ALTER TABLE connect_invitations ADD COLUMN {name} {declaration}")
             conn.execute("""CREATE TABLE IF NOT EXISTS connect_devices (
                 id TEXT PRIMARY KEY, enrolled REAL NOT NULL, alias TEXT NOT NULL,
                 paused INTEGER NOT NULL DEFAULT 0, last_seen REAL, last_state TEXT,
@@ -190,6 +197,29 @@ class Invitations:
                          (expires, identifier))
             return {"id": identifier, "enrolled_until": expires}
 
+    def update_policy(self, identifier: str, duty: int, seconds: int) -> dict:
+        with self.authority.session(write=True) as conn:
+            self._expire(conn, time.time())
+            row = conn.execute("SELECT * FROM connect_invitations WHERE id=?", (identifier,)).fetchone()
+            if row is None or row["status"] != "approved":
+                raise ValueError("Renew the device authorization before updating its policy.")
+            policy = Policy(duty, seconds, browser=row["mode"] == "browser")
+            effective_duty = min(row["duty"], policy.duty)
+            effective_seconds = min(row["seconds"], policy.seconds)
+            increase = (effective_duty, effective_seconds) != (policy.duty, policy.seconds)
+            conn.execute("""UPDATE connect_invitations SET duty=?, seconds=?, offered_duty=?, offered_seconds=?,
+                policy_version=policy_version+1 WHERE id=?""",
+                (effective_duty, effective_seconds, policy.duty if increase else None,
+                 policy.seconds if increase else None, identifier))
+            return self._public(conn.execute("SELECT * FROM connect_invitations WHERE id=?", (identifier,)).fetchone())
+
+    def accept_policy(self, identifier: str, version: int) -> None:
+        with self.authority.session(write=True) as conn:
+            if conn.execute("""UPDATE connect_invitations SET duty=offered_duty, seconds=offered_seconds,
+                offered_duty=NULL, offered_seconds=NULL WHERE id=? AND policy_version=? AND status='approved'
+                AND enrolled_until>? AND offered_seconds IS NOT NULL""", (identifier, version, time.time())).rowcount != 1:
+                raise EnrollmentDenied("The policy changed. Review the current session limits.", "policy_changed")
+
     def change(self, identifier: str, approve: bool) -> dict:
         if not isinstance(identifier, str) or not re.fullmatch(r"[a-f0-9]{24}", identifier):
             raise ValueError("Invalid invitation identifier.")
@@ -270,6 +300,9 @@ class Invitations:
             "enrolled_until": row["enrolled_until"],
             "native_paired": row["mode"] == "native" and row["worker_hash"] is not None,
             "workload": WORKLOAD,
+            "policy_version": row["policy_version"],
+            "offered_policy": {"duty": row["offered_duty"], "seconds": row["offered_seconds"]}
+            if row["offered_seconds"] is not None else None,
             "device_id": row["id"] if row["status"] != "issued" or status == "pending" or row["route_retired"] else None,
             "route_retired": bool(row["route_retired"]),
             "reinvite_eligible": row["audience"] == "peer" and row["mode"] == "browser"

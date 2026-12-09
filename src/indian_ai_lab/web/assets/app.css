@@ -77,6 +77,10 @@ label { display: grid; gap: .3rem; font-size: .875rem; color: var(--muted); }
 #device-dialog { width: min(54rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); }
 #device-dialog section { margin-block: 1rem; }
 #device-dialog dl { font-size: .9rem; }
+.worker-dialog-heading { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
+#device-dialog .worker-live::before { content: "●"; margin-inline-end: .5rem; color: var(--muted); }
+#device-dialog .worker-live[data-connected="true"]::before { color: var(--accent-secondary); }
+#device-dialog [aria-pressed="true"] { border-color: var(--accent-secondary); background: var(--selected); }
 .chart .chart-axis { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .3rem .9rem; font-size: .75rem; }
 .chart .chart-axis span:last-child { margin-inline-start: auto; }
 .chart-plot { display: grid; grid-template-columns: 3.1rem minmax(0, 1fr); gap: .25rem; }

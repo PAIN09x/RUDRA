@@ -13,7 +13,7 @@ WORKLOAD = "linear_fp64"
 HEARTBEAT_SECONDS = 15
 MAX_SESSION_SECONDS = 240
 MAX_BROWSER_SESSION_SECONDS = 3600
-OPERATIONS = frozenset({"claim", "model", "submit", "status"})
+OPERATIONS = frozenset({"claim", "model", "submit", "status", "policy"})
 JOB_FIELDS = ("round", "epoch", "version", "slot", "attempt")
 
 

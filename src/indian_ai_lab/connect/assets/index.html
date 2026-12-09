@@ -26,6 +26,7 @@
           <p class="note">Request access to share this name with your inviter. Compute requires separate consent.</p>
           <button id="enroll">Request access</button>
         </div>
+        <p id="invitation-expiry" class="note" hidden></p>
         <button id="refresh" hidden>Check approval</button>
         <div id="browser" hidden>
           <p>Compute gradients for a small linear model on one browser worker. Keep this tab visible to participate.</p>
@@ -33,10 +34,14 @@
             <input id="duty" type="range" min="10" max="100" value="25">
           </label>
           <p class="note">This sets the rest interval between assignments. Actual CPU use varies.</p>
-          <label>Session duration
+          <label>Selected compute session
             <select id="seconds" required aria-describedby="session-policy"></select>
           </label>
           <p id="session-policy" class="note"></p>
+          <label class="consent" id="policy-offer" hidden><input id="policy-consent" type="checkbox">
+            <span id="policy-offer-text"></span>
+          </label>
+          <p id="gateway-warning" class="note" role="status" hidden></p>
           <label class="consent"><input id="consent" type="checkbox">
             I agree to contribute compute while this tab is visible and connected.
           </label>
@@ -57,8 +62,12 @@
             <div><dt>Request latency</dt><dd id="latency">Unavailable</dd></div>
             <div><dt>Session elapsed</dt><dd id="elapsed">0:00</dd></div>
             <div><dt>Session remaining</dt><dd id="remaining">—</dd></div>
+            <div><dt>Gateway remaining</dt><dd id="gateway-remaining">Unavailable</dd></div>
+            <div><dt>Worker authorization expires</dt><dd id="authorization-expiry">Unavailable</dd></div>
             <div><dt>Committed samples</dt><dd id="committed-samples">—</dd></div>
             <div><dt>Accepted updates</dt><dd id="accepted-updates">—</dd></div>
+            <div><dt>Committed updates</dt><dd id="committed-updates">—</dd></div>
+            <div><dt>Pending accepted updates</dt><dd id="pending-updates">—</dd></div>
             <div><dt>Completed assignments</dt><dd id="completed-assignments">—</dd></div>
             <div><dt>Reported CPU compute</dt><dd id="compute-total">—</dd></div>
           </dl>

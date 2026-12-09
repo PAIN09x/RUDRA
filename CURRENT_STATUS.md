@@ -90,6 +90,13 @@
 - The shared White Emerald dropdown and browser worker session dashboard passed desktop and mobile Chrome checks. The existing founder run remains at round 46. The founder confirmed the 8,192-sample participant update came from the same physical computer. Two-PC verification remains open. [Hotfix verification and screenshots](reports/phase05_4/PHASE_05_4_HOTFIX.md)
 - All 169 Windows regression tests passed. Ruff and the dependency check passed. The hotfix is ready for founder review.
 
+## Phase 05.4 remote worker monitoring
+
+- Studio Devices provides a live view of browser worker sessions, hardware capabilities, accepted and committed contributions, connection details, and sanitized JSON exports. Enrolled devices can keep their identity when the founder renews access or updates their session policy. A participant must approve policy increases before a session can use them.
+- A read-only audit of `physical_two_pc_001` confirmed 36 of 50 committed rounds, 73 accepted updates, 72 committed updates, and 503,820 committed samples. The accepted round 37 update contains 8,192 pending samples. The round 36 checkpoint matched the Python reference exactly. [Sanitized ledger evidence](reports/phase05_4/worker_monitoring_ledger.json)
+- Chrome verified a 900-second compute session and five jointly committed FP64 rounds on one workstation through public HTTPS and loopback. Both workers contributed to every round. The final model matched the reference exactly. All 171 Windows regression tests passed on the clean rerun. Ruff and the dependency check passed.
+- [Worker monitoring review](reports/phase05_4/PHASE_05_4_WORKER_MONITORING.md) · [Studio and participant setup](documentation/PHASE_05_4_INTERNET_PILOT.md)
+
 ## Next gate
 
-- Review Phase 05.4, including the targeted hotfix. Ayush was unavailable for the independent verification. Physical enrollment and five jointly committed rounds require his consent and separate internet connection. The original 705K FP32 pooled-reference tolerance, physical Transformer training, durable physical handoff, and Phase 06 and later remain gated.
+- Review Phase 05.4 worker monitoring and the targeted hotfix. Physical verification still requires two consenting computers on separate internet connections and five jointly committed rounds. The original 705K FP32 pooled-reference tolerance, physical Transformer training, durable physical handoff, and Phase 06 and later remain gated.

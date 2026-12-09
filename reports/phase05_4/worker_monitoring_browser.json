@@ -1,0 +1,236 @@
+{
+  "internet": true,
+  "run": "phase05_4_qa_7581644384",
+  "physical_computers": 1,
+  "security": {
+    "invitation_requires_readiness": true,
+    "/": 200,
+    "/api/v1/info": 200,
+    "/theme.css": 200,
+    "/dropdown.js": 200,
+    "/api/studio": 404,
+    "/api/connect": 404,
+    "/api/connect/report": 404,
+    "/api/session": 404,
+    "/control/shutdown": 404,
+    "/relay/v1/pull": 404,
+    "/.env": 404,
+    "/checkpoints/model.safetensors": 404,
+    "bad_origin": 403,
+    "bad_json": 400,
+    "oversized_body": 400,
+    "native_route": 404,
+    "used_invitation_replayed": 403,
+    "after_shutdown": 530
+  },
+  "reliability": {
+    "fifteen_minute_session_seconds": 900,
+    "policy_review_and_automatic_refresh": true,
+    "expiry_manual_resume": true,
+    "pause": true,
+    "tab_closure": true,
+    "interrupted_request_reconnected": true,
+    "identity_after_reconnect": true,
+    "alias_preserves_contribution": true,
+    "sanitized_report": true
+  },
+  "chrome": "158.0.8127.108",
+  "connection_states": [
+    "1 starting",
+    "1 dns_resolving",
+    "1 https_verifying",
+    "1 ready"
+  ],
+  "dns": {
+    "system": "error 11001",
+    "Cloudflare": "resolved",
+    "Google": "resolved",
+    "path": "public DNS fallback"
+  },
+  "tunnel_attempt": 1,
+  "tunnel_rss_at_readiness_mib": 26.19921875,
+  "viewports": {
+    "hotfix-internet-ready": {
+      "width": 1440,
+      "height": 1000,
+      "scroll": 1440,
+      "background": "rgb(245, 248, 246)"
+    },
+    "hotfix-green-dropdown": {
+      "width": 1440,
+      "height": 1000,
+      "scroll": 1440,
+      "background": "rgb(245, 248, 246)"
+    },
+    "hotfix-worker-mobile-dropdown": {
+      "width": 390,
+      "height": 844,
+      "scroll": 390,
+      "background": "rgb(245, 248, 246)"
+    },
+    "worker-gateway-warning": {
+      "width": 390,
+      "height": 844,
+      "scroll": 390,
+      "background": "rgb(245, 248, 246)"
+    },
+    "studio-remote-session": {
+      "width": 1440,
+      "height": 1000,
+      "scroll": 1440,
+      "background": "rgb(245, 248, 246)"
+    },
+    "hotfix-live-contribution": {
+      "width": 390,
+      "height": 844,
+      "scroll": 390,
+      "background": "rgb(245, 248, 246)"
+    },
+    "studio-remote-contribution": {
+      "width": 1440,
+      "height": 1000,
+      "scroll": 1440,
+      "background": "rgb(245, 248, 246)"
+    },
+    "studio-remote-connection": {
+      "width": 1440,
+      "height": 1000,
+      "scroll": 1440,
+      "background": "rgb(245, 248, 246)"
+    },
+    "studio-remote-mobile": {
+      "width": 390,
+      "height": 844,
+      "scroll": 390,
+      "background": "rgb(245, 248, 246)"
+    }
+  },
+  "public_verification_dns": "Application-local public DNS, TLS certificate identity retained",
+  "keyboard_dropdown": true,
+  "ledger": {
+    "rounds": 5,
+    "updates": 10,
+    "samples": 76801,
+    "per_update": [
+      {
+        "round": 1,
+        "slot": 0,
+        "count": 8192,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 8.3
+      },
+      {
+        "round": 1,
+        "slot": 1,
+        "count": 8192,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 4.8
+      },
+      {
+        "round": 2,
+        "slot": 0,
+        "count": 12288,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 4.6
+      },
+      {
+        "round": 2,
+        "slot": 1,
+        "count": 6144,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 2.2
+      },
+      {
+        "round": 3,
+        "slot": 0,
+        "count": 6144,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 0.1
+      },
+      {
+        "round": 3,
+        "slot": 1,
+        "count": 1025,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 0
+      },
+      {
+        "round": 4,
+        "slot": 0,
+        "count": 8192,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 0.1
+      },
+      {
+        "round": 4,
+        "slot": 1,
+        "count": 8192,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 0.2
+      },
+      {
+        "round": 5,
+        "slot": 0,
+        "count": 12288,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 0.2
+      },
+      {
+        "round": 5,
+        "slot": 1,
+        "count": 6144,
+        "gradient_max_abs_diff": 0,
+        "loss_abs_diff": 0,
+        "compute_ms": 0.2
+      }
+    ],
+    "aggregate_gradient_max_abs_diff": 2.7755575615628914e-17,
+    "parameter_max_abs_diff": 0,
+    "checkpoint_sha256": "6b1e7e096bb401511545d7448dd22c2aa330ff3a99f7f59a4cdb0d43d4e265f8",
+    "json_payload_bytes": {
+      "request_bytes": 16884,
+      "response_bytes": 27755
+    },
+    "events": {
+      "coordinator_online": 1,
+      "job_assigned": 10,
+      "scheduling_paused": 1,
+      "scheduling_resumed": 1,
+      "worker_disconnected": 8,
+      "worker_registered": 8
+    }
+  },
+  "contributions": [
+    {
+      "alias": "Participant browser QA",
+      "route": "peer",
+      "accepted": 5,
+      "committed": 5,
+      "samples": 29697,
+      "upload": 10164,
+      "download": 15667,
+      "rounds": 5
+    },
+    {
+      "alias": "Founder browser QA",
+      "route": "local",
+      "accepted": 5,
+      "committed": 5,
+      "samples": 47104,
+      "upload": 5905,
+      "download": 10236,
+      "rounds": 5
+    }
+  ],
+  "arjun_dark_dropdown": true,
+  "result": "passed"
+}

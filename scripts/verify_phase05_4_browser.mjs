@@ -173,7 +173,7 @@ try {
       evidence.public_verification_dns = "Application-local public DNS, TLS certificate identity retained";
     }
     const originHeaders = {"Origin": publicOrigin, "Content-Type": "application/json"};
-    for (const path of ["/", "/api/v1/info", "/theme.css", "/dropdown.js", "/api/studio", "/api/connect", "/api/session",
+  for (const path of ["/", "/api/v1/info", "/theme.css", "/dropdown.js", "/api/studio", "/api/connect", "/api/connect/report", "/api/session",
       "/control/shutdown", "/relay/v1/pull", "/.env", "/checkpoints/model.safetensors"]) {
       const response = await publicRequest(path, {redirect: "error", signal: AbortSignal.timeout(8000)});
       const allowed = ["/", "/api/v1/info", "/theme.css", "/dropdown.js"].includes(path);
@@ -211,7 +211,8 @@ try {
   assert.equal(await trainingSlot.textContent(), "Worker B");
   evidence.keyboard_dropdown = true;
   await select(admin, "Access route", internet ? "Approved HTTPS gateway" : "This computer");
-  await admin.getByLabel("Maximum session (seconds)").fill("3600");
+  await select(admin, "Invitation expires after", "15 minutes");
+  await select(admin, "Maximum compute session", "15 minutes");
   await admin.getByRole("button", {name: "Create invitation"}).click();
   const visibleLink = admin.getByLabel("One-time invitation link");
   await visibleLink.waitFor();
@@ -231,7 +232,8 @@ try {
   }
   for (const item of [first, second]) await api("/api/connect/approve", {id: item.id});
   for (const page of [local, remote]) await page.locator("#consent").check();
-  const duration = remote.getByRole("combobox", {name: "Session duration"});
+  const duration = remote.getByRole("combobox", {name: "Selected compute session"});
+  assert.equal(await duration.textContent(), "15 minutes");
   await duration.tap();
   assert.equal(await remote.getByRole("option").count(), 7);
   assert.equal(await duration.evaluate((item) => getComputedStyle(item).webkitTapHighlightColor), "rgba(0, 0, 0, 0)");
@@ -239,7 +241,46 @@ try {
   await remote.getByRole("option", {name: "10 minutes", exact: true}).tap();
   await remote.getByRole("button", {name: "Connect", exact: true}).tap();
   await remote.getByText("Confirm consent for the selected longer session.").waitFor();
-  await select(remote, "Session duration", "2 minutes");
+  await select(remote, "Selected compute session", "15 minutes");
+  await remote.locator("#extended-consent").check();
+  await remote.locator("#start").click();
+  const remoteRow = async () => (await snapshot()).devices.find((item) => item.id === second.id);
+  await until(async function fifteenMinuteConsent() { return (await remoteRow()).session_seconds === 900; });
+  assert((await remoteRow()).session_remaining > 880);
+  evidence.reliability.fifteen_minute_session_seconds = 900;
+  await remote.locator("#pause").click();
+  await until(async function longSessionStopped() { return !(await remoteRow()).connected; });
+  await choose("Devices");
+  await admin.locator('[data-device="' + second.id + '"]').click();
+  const details = admin.locator("#device-dialog");
+  await details.getByRole("button", {name: "Session", exact: true}).click();
+  assert.equal(await details.locator(".dropdown-trigger").count(), 1);
+  await select(admin, "Maximum compute session", "60 minutes");
+  if (internet) await details.getByText("This compute limit exceeds the remaining gateway window.").waitFor();
+  await details.getByRole("button", {name: "Update session policy"}).click();
+  await details.getByText("60 minutes at 25%", {exact: true}).waitFor();
+  await remote.locator("#policy-consent").waitFor();
+  assert.equal((await remoteRow()).seconds, 900);
+  await details.getByRole("button", {name: "Renew authorization"}).click();
+  await until(async function longerAuthorization() { return (await remoteRow()).enrolled_until > Date.now() / 1000 + 3600; });
+  await remote.locator("#policy-consent").check();
+  await select(remote, "Selected compute session", "60 minutes");
+  if (internet) await remote.getByText("This compute session exceeds the remaining gateway window.", {exact: false}).waitFor();
+  await remote.locator("#extended-consent").check();
+  await remote.getByRole("button", {name: "Resume", exact: true}).click();
+  await until(async function approvedIncrease() { return (await remoteRow()).session_seconds === 3600; });
+  await details.getByText("60 minutes", {exact: true}).first().waitFor();
+  evidence.reliability.policy_review_and_automatic_refresh = true;
+  if (internet) await capture(remote, "worker-gateway-warning");
+  await capture(admin, "studio-remote-session");
+  await details.getByRole("button", {name: "Pause worker"}).click();
+  await remote.getByText("Computation paused by the founder for this device.", {exact: true}).waitFor();
+  await details.getByRole("button", {name: "Request resume"}).click();
+  await remote.getByText("The founder requested that you resume.", {exact: false}).waitFor();
+  assert.equal((await remoteRow()).connected, false);
+  await details.getByRole("button", {name: "Renew authorization"}).click();
+  await details.getByRole("button", {name: "Close device details"}).click();
+  await select(remote, "Selected compute session", "2 minutes");
   if (!internet) await capture(remote, "worker-mobile");
 
   const connect = async (page, name = "Connect") => {
@@ -248,14 +289,13 @@ try {
     await page.getByText("Connected", {exact: true}).waitFor();
   };
   await remote.clock.install();
-  await connect(remote);
+  await connect(remote, "Resume");
   await remote.clock.fastForward(120_000);
   await remote.getByText("Session time limit reached.", {exact: false}).waitFor();
   assert.equal(await remote.locator("#remaining").textContent(), "0:00");
   evidence.reliability.expiry_manual_resume = true;
   await connect(remote, "Resume");
   await remote.getByRole("button", {name: "Pause", exact: true}).click();
-  const remoteRow = async () => (await snapshot()).devices.find((item) => item.id === second.id);
   await until(async function browserPaused() { return !(await remoteRow()).connected; });
   evidence.reliability.pause = true;
   await connect(remote, "Resume");
@@ -266,6 +306,7 @@ try {
   const participantOrigin = internet ? publicOrigin : new URL(second.link).origin;
   await remote.goto(participantOrigin);
   await remote.locator("#consent").check();
+  await select(remote, "Selected compute session", "2 minutes");
   await connect(local);
   const claimRoute = "**/api/v1/worker/claim";
   await remote.route(claimRoute, async (route) => {
@@ -290,7 +331,10 @@ try {
   assert.equal(ledger.rounds, 5);
   assert.equal(ledger.updates, 10);
   assert(ledger.parameter_max_abs_diff <= 1e-12);
-  for (const row of complete.devices) assert(row.contribution.committed > 0);
+  for (const row of complete.devices) {
+    assert.equal(row.contribution.committed, 5);
+    assert.equal(Object.keys(row.contribution.by_round).length, 5);
+  }
   evidence.ledger = ledger;
   evidence.contributions = complete.devices.map((row) => ({
     alias: row.label, route: row.audience, accepted: row.contribution.accepted, committed: row.contribution.committed,
@@ -328,10 +372,27 @@ try {
   await choose("Devices");
   await admin.getByRole("heading", {name: "Participant browser QA renamed"}).waitFor();
   if (!internet) await capture(admin, "studio-devices");
-  await admin.getByRole("button", {name: "View device details"}).first().click();
-  await admin.getByRole("heading", {name: "Daily committed samples (UTC)"}).waitFor();
-  if (!internet) await capture(admin, "studio-device-detail");
-  await admin.getByRole("button", {name: "Close device details"}).click();
+  await admin.locator('[data-device="' + second.id + '"]').click();
+  await details.getByRole("button", {name: "Contribution", exact: true}).click();
+  await details.getByRole("heading", {name: "Committed samples by round"}).waitFor();
+  await capture(admin, "studio-remote-contribution");
+  const download = admin.waitForEvent("download");
+  await details.getByRole("button", {name: "Export device JSON"}).click();
+  const report = JSON.parse(await readFile(await (await download).path(), "utf8"));
+  assert.equal(report.devices[0].contribution.samples, remoteTotals.samples);
+  assert.equal(report.devices[0].device_id, second.id);
+  assert.equal(report.round, 5);
+  assert(report.devices[0].sessions.some((session) => session.seconds === 900));
+  assert(report.devices[0].latency.length > 0);
+  evidence.reliability.sanitized_report = true;
+  await details.getByRole("button", {name: "Connection Details", exact: true}).click();
+  await details.getByRole("heading", {name: "Reported request latency"}).waitFor();
+  await capture(admin, "studio-remote-connection");
+  await details.getByRole("button", {name: "Hardware", exact: true}).click();
+  await admin.setViewportSize({width: 390, height: 844});
+  await capture(admin, "studio-remote-mobile");
+  await admin.setViewportSize({width: 1440, height: 1000});
+  await details.getByRole("button", {name: "Close device details"}).click();
   await choose("Network");
   await admin.getByRole("heading", {name: "Network throughput"}).waitFor();
   if (!internet) await capture(admin, "studio-network");

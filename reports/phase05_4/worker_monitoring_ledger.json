@@ -1,0 +1,43 @@
+{
+  "inspection": "read-only SQLite and verified committed generation",
+  "run": "physical_two_pc_001",
+  "workload": "linear_fp64",
+  "epoch": 1,
+  "committed_rounds": 36,
+  "round_limit": 50,
+  "checkpoint_sha256": "79b0cfd47e97d29a0093738f9a40d74489bfc9f746e9ecaf8156ea486ccf85d3",
+  "parameter_max_abs_difference_against_reference_at_committed_round": 0.0,
+  "enrolled_device_count": 1,
+  "coordinator_worker_slots_connected": 0,
+  "device": {
+    "audience": "peer",
+    "authorization_status_at_read": "revoked",
+    "last_compute_state": "Session expired",
+    "approved_session_seconds": 120,
+    "approved_scheduling_target_percent": 25,
+    "accepted_updates": 73,
+    "committed_updates": 72,
+    "pending_updates": 1,
+    "committed_samples": 503820,
+    "accepted_compute_ms": 13.9,
+    "committed_compute_ms": 13.8,
+    "latest_persisted_latency_ms": 354,
+    "logical_processors_browser_reported": 12,
+    "uploaded_application_bytes": 48596,
+    "downloaded_application_bytes": 146638
+  },
+  "pending_accepted_assignment": {
+    "round": 37,
+    "slot": 1,
+    "attempt": 1,
+    "samples": 8192,
+    "compute_ms": 0.1
+  },
+  "unverified_screenshot_observations": [
+    "170 ms request latency",
+    "16 GiB estimated device memory",
+    "Intel Gen12LP WebGPU adapter",
+    "reachability at screenshot instant"
+  ],
+  "physical_two_computer_verification": false
+}

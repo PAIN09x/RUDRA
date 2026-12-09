@@ -156,6 +156,111 @@ def test_pending_invitation_expiry_cannot_be_renewed(pilot):
         pilot.invites.renew(identifier)
 
 
+def test_versioned_policy_requires_consent_and_preserves_identity(pilot):
+    identifier, _, token, _ = enroll(pilot, seconds=120, duty=25)
+    pilot.change(identifier, True)
+    nonce = secrets.token_hex(32)
+
+    def send(operation, payload):
+        return pilot.worker(operation, token, "local", {"nonce": nonce, "payload": payload})
+
+    initial = {"mode": "browser", "consent": True, "seconds": 120, "duty": 25}
+    send("start", initial)
+    proposed = pilot.update_policy(identifier, 50, 900)
+    assert proposed["offered_policy"] == {"duty": 50, "seconds": 900}
+    assert proposed["seconds"] == 120
+    assert send("status", {})["policy"]["policy_version"] == 2
+    assert send("status", {})["session_remaining"] <= 120
+    send("stop", {})
+    nonce = secrets.token_hex(32)
+    request = {**initial, "seconds": 900, "duty": 50, "extended_consent": True, "policy_version": 2}
+    with pytest.raises(PermissionError):
+        send("start", request)
+    with pytest.raises(PermissionError, match="policy changed"):
+        send("start", {**request, "policy_version": 1, "policy_consent": True})
+    with pytest.raises(PermissionError, match="Explicit consent"):
+        send("start", {**request, "extended_consent": False, "policy_consent": True})
+    assert 899 < send("start", {**request, "policy_consent": True})["session_remaining"] <= 900
+    assert send("policy", {})["offered_policy"] is None
+    pilot.update_policy(identifier, 10, 300)
+    with pytest.raises(Conflict) as reduced:
+        send("claim", {})
+    assert reduced.value.code == "policy_changed"
+    pilot.pause_device(identifier, True)
+    with pytest.raises(Conflict):
+        send("start", {**initial, "duty": 10})
+    pilot.pause_device(identifier, False)
+    assert not pilot.snapshot()["devices"][0]["connected"]
+    send("start", {**initial, "duty": 10})
+    pilot.disconnect_device(identifier)
+    with pytest.raises(Conflict):
+        send("claim", {})
+    assert pilot.renew_device(identifier)["id"] == identifier
+    assert pilot.invites.device(token, "local", worker=True)["id"] == identifier
+    history = pilot.report(identifier)["devices"][0]
+    assert [session["seconds"] for session in history["sessions"]] == [120, 900, 120]
+    assert history["sessions"][-1]["reason"] == "Founder disconnected device"
+
+
+def test_live_telemetry_and_accepted_commit_accounting(pilot, monkeypatch):
+    monkeypatch.setattr("indian_ai_lab.connect.service.check_memory", lambda *_: None)
+    clients = []
+    for node in ("worker_a", "worker_b"):
+        identifier, secret, token, _ = enroll(pilot, node=node)
+        pilot.change(identifier, True)
+        nonce = secrets.token_hex(32)
+
+        def send(operation, payload, token=token, nonce=nonce):
+            return pilot.worker(operation, token, "local", {"nonce": nonce, "payload": payload})
+
+        send("start", {"mode": "browser", "consent": True, "seconds": 60, "duty": 50})
+        with pytest.raises(ValueError):
+            send("status", {"gpu_percent": 25})
+        send("status", {"logical_cpus": 12, "estimated_memory_gib": 16, "webgpu": True,
+                        "webgpu_architecture": "gen-12lp", "rtt_ms": 170})
+        pilot.record_traffic(token, "local", 24, 60)
+        clients.append((identifier, secret, token, nonce, send))
+
+    for index, (identifier, secret, token, nonce, send) in enumerate(clients):
+        job = send("claim", {})["job"]
+        payload = {field: job[field] for field in JOB_FIELDS}
+        assert pilot.browser_progress(identifier)["contribution"]["assigned_round"] == 1
+        assert pilot.browser_progress(identifier)["contribution"]["pending"] == 0
+        gradient, loss = compute(pilot.config, pilot.config.initial_state()["parameters"], job["start"], job["count"])
+        result = {**payload, "count": job["count"], "gradient_sum": gradient, "loss_sum": loss,
+                  "names": list(pilot.config.names), "start_ns": 1, "end_ns": 13900001}
+        with pytest.raises(ValueError):
+            send("submit", {**result, "count": 0})
+        send("submit", result)
+        assert send("submit", result)["duplicate"]
+        if index == 0:
+            pilot.tick()
+            report = pilot.report(identifier)
+            row = report["devices"][0]
+            counts = row["contribution"]
+            assert (counts["accepted"], counts["pending"], counts["committed"], counts["samples"]) == (1, 1, 0, 0)
+            assert counts["latest_accepted"]["round"] == 1
+            assert counts["compute_ms"] == 13.9
+            assert report["traffic_bytes"] == 84
+            assert row["latency"][0]["rtt_ms"] == 170
+            assert row["rejected"] == row["duplicates"] == 1
+            serialized = json.dumps(report)
+            assert all(value not in serialized for value in (secret, token, nonce, "webgpu_architecture"))
+    pilot.tick()
+    report = pilot.report()
+    assert report["round"] == 1
+    assert report["traffic_bytes"] == 168
+    assert sum(row["contribution"]["samples"] for row in report["devices"]) == report["history"][0]["count"]
+    assert all(row["contribution"]["committed"] == 1 and row["contribution"]["pending"] == 0 for row in report["devices"])
+    device = pilot.snapshot()["devices"][0]
+    assert device["hardware"]["estimated_memory_gib"] == 16
+    assert not device["telemetry_stale"]
+    pilot.active[device["node"]].heartbeat = time.monotonic() - 16
+    rows = {row["id"]: row for row in pilot.snapshot()["devices"]}
+    assert rows[device["id"]]["telemetry_stale"]
+    assert rows[device["id"]]["connection_error"] == "Worker heartbeat timed out"
+
+
 @pytest.mark.parametrize("scenario", ["recovery", "replacement", "public_dns_fallback"])
 def test_internet_dns_retry_and_owned_connector_cleanup(tmp_path, pilot, monkeypatch, scenario):
     monkeypatch.setattr("indian_ai_lab.connect.service.check_memory", lambda *_: None)
@@ -634,6 +739,10 @@ def test_dynamic_round_roster_and_persistent_accounting(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="backend"):
         send("worker_a", "start", {**start, "workload": "decoder"})
     send("worker_a", "start", start)
+    pilot.authority.pause(pilot.keys["admin"], True)
+    assert claim("worker_a") is None
+    assert pilot.round_sequence == 0
+    pilot.authority.pause(pilot.keys["admin"], False)
     first = claim("worker_a")
     send("worker_b", "start", start)
     assert claim("worker_b") is None

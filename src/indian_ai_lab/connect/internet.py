@@ -159,9 +159,10 @@ class UnresolvedHostname(RuntimeError):
 class LocalPilotLink(GatewayLink):
     """Reuse coordinator forwarding while keeping the relay off the public listener."""
 
-    def __init__(self, gateway: Gateway) -> None:
+    def __init__(self, gateway: Gateway, expires: float | None = None) -> None:
         super().__init__(gateway.origin, gateway.key, gateway.run_id)
         self.gateway = gateway
+        self.expires = expires
 
     def _request(self, method: str, path: str, body: bytes | None = None, **headers: str) -> tuple[int, bytes]:
         if method == "GET" and path == PULL:
@@ -193,12 +194,14 @@ class InternetPilot:
         self.attempt = 0
         self.dns: dict[str, str] = {}
         self.probes: dict[str, queue.Queue] = {}
+        self.expires: float | None = None
 
     def status(self) -> dict:
         with self.lock:
             return {"state": self.state, "message": self.message, "origin": self.origin,
                     "tunnel_rss_mib": self.tunnel_rss_mib, "edge_registered": self.edge_connected.is_set(),
-                    "hostname": self.hostname, "attempt": self.attempt, "dns": self.dns.copy()}
+                    "hostname": self.hostname, "attempt": self.attempt, "dns": self.dns.copy(),
+                    "remaining_seconds": max(0, self.expires - time.monotonic()) if self.expires is not None else None}
 
     def start(self) -> None:
         with self.lock:
@@ -211,6 +214,7 @@ class InternetPilot:
             self.attempt = 0
             self.dns = {}
             self.state = "starting"
+            self.expires = None
             self.message = "Waiting for Cloudflare and the public participant page."
             self.thread = threading.Thread(target=self._run, args=(path,), daemon=True)
             self.thread.start()
@@ -272,12 +276,14 @@ class InternetPilot:
         link.enabled = False
         with self.worker.pilot.lock:
             self.worker.gate = None
-            self.worker.pilot.disconnect_audience("peer")
+            expired = link.expires is not None and time.monotonic() >= link.expires
+            self.worker.pilot.disconnect_audience("peer", "Gateway time limit reached" if expired else "Gateway disconnected")
             self.worker.pilot.invites.retire_remote()
 
     def _run(self, path: Path) -> None:
         failure = None
-        expires = time.monotonic() + PILOT_SECONDS
+        with self.lock:
+            self.expires = expires = time.monotonic() + PILOT_SECONDS
         try:
             for attempt in range(1, TUNNEL_ATTEMPTS + 1):
                 if self.stop.is_set() or time.monotonic() >= expires:
@@ -355,7 +361,7 @@ class InternetPilot:
                 return
             self._publish("connector_registered", "Cloudflare connector registered. Checking the issued hostname.")
             gateway.origin = origin
-            link = LocalPilotLink(gateway)
+            link = LocalPilotLink(gateway, expires)
             with self.worker.pilot.lock:
                 self.worker.pilot.invites.retire_remote()
                 self.worker.gate = link

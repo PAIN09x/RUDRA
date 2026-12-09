@@ -120,7 +120,8 @@ def _gpu_sample() -> dict:
 
 
 def run_session(transport, policy: Policy, controls, report=print, *, share_hardware: bool = False,
-                share_hostname: bool = False) -> str:
+                share_hostname: bool = False, policy_version: int | None = None,
+                policy_consent: bool = False) -> str:
     """Run one explicitly authorized session with a bounded workload and timeout."""
     nonce = secrets.token_hex(32)
 
@@ -142,8 +143,12 @@ def run_session(transport, policy: Policy, controls, report=print, *, share_hard
     last_gpu = time.monotonic()
     try:
         sent = time.monotonic()
-        registration = call("start", {"mode": "native", "consent": True, **asdict(policy),
-                                      **({"telemetry": {**details, **gpu}} if details else {})})
+        request = {"mode": "native", "consent": True, **asdict(policy)}
+        if details:
+            request["telemetry"] = {**details, **gpu}
+        if policy_version is not None:
+            request.update(policy_version=policy_version, policy_consent=policy_consent)
+        registration = call("start", request)
         config = check_workload(registration["config"])
         rtt = round((time.monotonic() - sent) * 1000)
         last_status = 0.0
@@ -251,11 +256,21 @@ def main() -> int:
         enrolled = transport.call("activate", {"code": code, "worker": credential})
         del code
         transport.token = credential
-        maximum = Policy(enrolled["duty"], enrolled["seconds"])
         print(f"Paired as {enrolled['label']}. CPU workers use one compute thread.", flush=True)
         share_hardware = input("Share device-wide CPU, RAM and GPU readings with the coordinator? [y/N] ").lower() == "y"
         share_hostname = share_hardware and input("Also share your Windows hostname? [y/N] ").lower() == "y"
         while True:
+            try:
+                authorized = transport.call("worker/policy", {"nonce": secrets.token_hex(32), "payload": {}})
+            except Rejected as error:
+                if error.status not in {400, 404}:
+                    raise
+                authorized = enrolled
+            offer = authorized.get("offered_policy")
+            accepted = bool(offer and input(f"Approve an increase to {offer['seconds']} seconds and a "
+                                           f"{offer['duty']}% scheduling target? [y/N] ").lower() == "y")
+            limits = offer if accepted else authorized
+            maximum = Policy(limits["duty"], limits["seconds"])
             print("Scheduling target controls rest intervals. Actual CPU use varies.", flush=True)
             duty = int(input(f"Scheduling target (10–{maximum.duty}, Enter for maximum): ") or maximum.duty)
             seconds = int(input(f"Session duration in seconds (30–{maximum.seconds}, Enter for maximum): ")
@@ -273,7 +288,8 @@ def main() -> int:
             try:
                 relative = run_session(transport, policy, _windows_controls,
                                        lambda message: print(message, flush=True), share_hardware=share_hardware,
-                                       share_hostname=share_hostname)
+                                       share_hostname=share_hostname, policy_version=authorized.get("policy_version"),
+                                       policy_consent=accepted)
             except ssl.SSLCertVerificationError:
                 raise
             except (OSError, Rejected, http.client.HTTPException) as error:

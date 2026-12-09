@@ -623,6 +623,24 @@ function workerPanel(content, data, hosts = false) {
   content.append(controls);
 }
 
+const sessionChoices = [30, 60, 120, 240, 300, 600, 900, 1200, 1800, 3600];
+const durationLabel = (seconds) => seconds % 60 ? seconds + " seconds" :
+  seconds / 60 + (seconds === 60 ? " minute" : " minutes");
+
+function durationChoices(select, choices, maximum, chosen) {
+  select.replaceChildren(...[...new Set([...choices, chosen])].sort((a, b) => a - b)
+    .filter((seconds) => seconds <= maximum).map((seconds) => new Option(durationLabel(seconds), seconds)));
+  select.value = chosen <= maximum ? chosen : maximum;
+}
+
+function countdown(seconds) {
+  if (!Number.isFinite(seconds)) return "Unavailable";
+  const whole = Math.max(0, Math.ceil(seconds));
+  return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
+}
+
+const recordedAt = (seconds) => seconds == null ? "Unavailable" : new Date(seconds * 1000).toLocaleString();
+
 async function connectPanel(content) {
   const data = await api("/api/connect");
   if (!content.isConnected) return;
@@ -663,31 +681,46 @@ async function connectPanel(content) {
   const mode = selector(data.native_package ? [["browser", "Browser"], ["native", "Windows launcher"]]
     : [["browser", "Browser"]]);
   const workload = selector([["linear_fp64", "Linear regression (FP64)"]]);
-  const expires = number(1, 60, 15);
+  const expires = node("select");
+  durationChoices(expires, [120, 300, 600, 900, 1200, 1800, 3600], 3600, 900);
   const duty = number(10, 100, 25);
-  const seconds = number(30, data.session_limits[mode.value], 120);
-  mode.addEventListener("change", () => { seconds.max = data.session_limits[mode.value]; });
+  const seconds = node("select");
+  durationChoices(seconds, sessionChoices, data.session_limits[mode.value], 120);
   const inputs = node("div");
   inputs.className = "connect-fields";
   for (const [name, input] of [["Device name", device], ["Access route", audience], ["Training slot", slot],
-    ["Compute mode", mode], ["Permitted workload", workload], ["Link expires in minutes", expires],
-    ["Maximum scheduling target (%)", duty], ["Maximum session (seconds)", seconds]]) {
+    ["Compute mode", mode], ["Permitted workload", workload], ["Invitation expires after", expires],
+    ["Maximum scheduling target (%)", duty], ["Maximum compute session", seconds]]) {
     inputs.append(ask(name, input));
   }
-  const durationHint = node("p", "Browser session limits can include 120, 600, 1,800 or 3,600 seconds. Longer sessions require separate participant consent.");
+  const durationHint = node("p", "Invitation expiry covers enrollment and approval. Worker authorization starts after approval. Participants choose and consent to each compute session.");
   durationHint.id = "session-limit-hint";
   seconds.setAttribute("aria-describedby", durationHint.id);
+  const warning = node("p");
+  warning.setAttribute("role", "status");
+  let gatewayRemaining = data.internet_pilot?.remaining_seconds;
+  const showWarning = () => {
+    const message = audience.value === "peer" && Number.isFinite(gatewayRemaining) &&
+      Number(seconds.value) > gatewayRemaining ? "The chosen compute limit exceeds the remaining gateway window." : "";
+    if (warning.textContent !== message) warning.textContent = message;
+  };
+  mode.addEventListener("change", () => {
+    durationChoices(seconds, sessionChoices, data.session_limits[mode.value], Number(seconds.value));
+    showWarning();
+  });
+  seconds.addEventListener("change", showWarning);
+  audience.addEventListener("change", showWarning);
   const create = node("button", "Create invitation", "primary");
   create.type = "submit";
   const share = node("div");
   let sharedRemotely = false;
-  form.append(inputs, durationHint, create, share);
+  form.append(inputs, durationHint, warning, create, share);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     studioAction(async () => {
       const result = await api("/api/connect/create", {node: slot.value, label: device.value.trim(),
         mode: mode.value, audience: audience.value, workload: workload.value,
-        expires: Number(expires.value) * 60, duty: Number(duty.value), seconds: Number(seconds.value)});
+        expires: Number(expires.value), duty: Number(duty.value), seconds: Number(seconds.value)});
       sharedRemotely = new URL(result.link).protocol === "https:";
       const link = node("input");
       link.readOnly = true;
@@ -726,6 +759,8 @@ async function connectPanel(content) {
         else if (audience.value === "peer") audience.value = "local";
       }
       const pilot = snapshot.internet_pilot;
+      gatewayRemaining = pilot?.remaining_seconds;
+      showWarning();
       if (pilot) {
         internetButton(controls, pilot, (enabled) => change("internet", null, {enabled}));
       } else if (snapshot.gateway_enabled !== null) {
@@ -738,6 +773,7 @@ async function connectPanel(content) {
       list.replaceChildren();
       for (const row of snapshot.devices.filter((item) => ["issued", "pending"].includes(item.status))) {
         const item = card(row.label, row.connection_state, row.audience === "local" ? "Loopback" : "HTTPS enrollment");
+        item.append(node("p", "Invitation expires " + recordedAt(row.expires)));
         const actions = node("div", "", "actions");
         if (row.status === "pending") actions.append(action("Approve device", () => change("approve", row.id), "primary"));
         actions.append(action("Revoke", () => {
@@ -789,116 +825,272 @@ function pilotMessage(pilot) {
     dns_resolving: "DNS resolving", https_verifying: "HTTPS verifying", ready: "Ready", failed: "Failed", stopping: "Stopping"};
   const edge = pilot.edge_registered && ["dns_resolving", "https_verifying"].includes(pilot.state)
     ? "Connector registered · " : "";
-  return `${edge}${states[pilot.state]} · ${pilot.message}`;
+  const remaining = !["idle", "failed", "stopping"].includes(pilot.state) && Number.isFinite(pilot.remaining_seconds)
+    ? " Gateway remaining " + countdown(pilot.remaining_seconds) + "." : "";
+  return `${edge}${states[pilot.state]} · ${pilot.message}${remaining}`;
+}
+
+
+async function exportConnectReport(device) {
+  const query = device ? "?device=" + encodeURIComponent(device) : "";
+  const report = await api("/api/connect/report" + query);
+  const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2) + "\n"], {type: "application/json"}));
+  const link = node("a");
+  link.href = url;
+  link.download = "rudra-" + report.run + (device ? "-" + device : "") + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function devicesPanel(content, root) {
+  const heading = node("div", "", "actions");
+  heading.append(node("h2", "Remote Worker Live View"));
+  const exportRun = action("Export run JSON", () => studioAction(() => exportConnectReport()));
+  heading.append(exportRun);
   const list = node("div", "", "device-list");
-  content.append(list);
+  const summary = node("p");
   const dialog = node("dialog");
   dialog.id = "device-dialog";
-  dialog.setAttribute("aria-label", "Device details");
-  content.append(dialog);
+  dialog.setAttribute("aria-labelledby", "live-worker-name");
+  content.append(heading, summary, list, dialog);
+  const labels = ["Overview", "Hardware", "Session", "Contribution", "Connection Details"];
   let selectedId = "";
-  let sharedOrigin = null;
-  let replacement;
+  let selectedView = "Overview";
+  let snapshot;
+  let sharedOrigin;
+  let refreshing = false;
   const change = (operation, id, extras = {}) => studioAction(async () => {
     await api("/api/connect/" + operation, {id, ...extras});
-    if (dialog.open) dialog.close();
     await refreshDevices(true);
   });
-  function show(row, routeReady) {
+  function show(row) {
     selectedId = row.id;
+    selectedView = "Overview";
     sharedOrigin = null;
-    dialog.replaceChildren(node("h2", row.label));
-    const detail = deviceDetails(row);
+    const title = node("h2", row.label);
+    title.id = "live-worker-name";
+    const titleRow = node("div", "", "worker-dialog-heading");
+    const close = action("Close", () => dialog.close());
+    close.setAttribute("aria-label", "Close device details");
+    titleRow.append(title, close);
+    const live = node("p", "", "worker-live");
+    const navigation = node("div", "", "actions");
+    navigation.setAttribute("role", "group");
+    navigation.setAttribute("aria-label", "Worker details views");
+    const detail = node("section");
+    detail.setAttribute("aria-label", "Live worker details");
+    for (const label of labels) {
+      const button = action(label, () => {
+        selectedView = label;
+        render();
+      });
+      navigation.append(button);
+    }
+    const controls = node("div", "", "actions");
+    const replacement = node("div", "", "form-grid");
     const alias = node("input");
     alias.maxLength = 48;
     alias.value = row.label;
     const form = node("form", "", "form-grid");
-    const submit = node("button", "Save alias", "primary");
-    form.append(ask("Device alias", alias), submit);
+    form.append(ask("Device alias", alias), node("button", "Save alias"));
     form.onsubmit = (event) => {
       event.preventDefault();
       change("rename", row.id, {name: alias.value.trim()});
     };
-    const controls = node("div", "", "actions");
-    if (row.status === "approved") controls.append(action(row.founder_paused ? "Allow compute" : "Pause device",
-      () => change("pause_device", row.id, {paused: !row.founder_paused})));
-    if (row.renewable) controls.append(action("Renew access", () => change("renew", row.id)));
-    replacement = node("div", "", "form-grid");
-    if (routeReady && row.reinvite_eligible) {
-      const reInvite = action("Re-invite on current route", () => studioAction(async () => {
-        const {link} = await api("/api/connect/reinvite", {id: row.id});
-        sharedOrigin = new URL(link).origin;
-        reInvite.disabled = true;
-        const field = node("input");
-        field.readOnly = true;
-        field.value = link;
-        replacement.replaceChildren(ask("Replacement invitation · expires in 5 minutes", field),
-          action("Copy invitation link", () => studioAction(() => navigator.clipboard.writeText(link))));
-      }));
-      controls.append(reInvite);
+    const duration = node("select");
+    const duty = node("input");
+    duty.type = "number";
+    duty.min = 10;
+    duty.max = 100;
+    duty.required = true;
+    const edit = node("form", "", "form-grid");
+    const limits = row.offered_policy || row;
+    durationChoices(duration, sessionChoices, row.max_session_seconds, limits.seconds);
+    duty.value = limits.duty;
+    edit.append(ask("Maximum compute session", duration), ask("Maximum scheduling target (%)", duty),
+      node("button", "Update session policy", "primary"));
+    const warning = node("p");
+    warning.setAttribute("role", "status");
+    edit.append(warning);
+    edit.onsubmit = (event) => {
+      event.preventDefault();
+      change("policy", row.id, {duty: Number(duty.value), seconds: Number(duration.value)});
+    };
+    const liveTime = node("p");
+    function renderClock() {
+      const current = snapshot.devices.find((item) => item.id === selectedId);
+      if (!current) return;
+      const age = Math.max(0, (Date.now() - snapshot.updated_at * 1000) / 1000);
+      const reachable = current.audience === "local" || snapshot.remote_ready;
+      const left = current.session_remaining == null || age > 12 ? null : current.session_remaining - age;
+      const gateway = snapshot.internet_pilot?.remaining_seconds;
+      const adjusted = Number.isFinite(gateway) ? Math.max(0, gateway - age) : null;
+      const gateways = current.audience === "peer" && reachable && adjusted != null && age <= 12
+        ? " · Gateway remaining " + countdown(adjusted) : "";
+      liveTime.textContent = "Session remaining " + countdown(left) + gateways;
+      const message = gateways && Number(duration.value) > adjusted
+        ? "This compute limit exceeds the remaining gateway window." : "";
+      if (warning.textContent !== message) warning.textContent = message;
+      live.dataset.connected = String(current.connected && reachable && age <= 12);
+      live.textContent = current.connection_state + (age > 12 ? " · Live data stale" : "") +
+        " · Last updated " + recordedAt(snapshot.updated_at);
     }
-    if (["pending", "approved"].includes(row.status) || row.renewable) controls.append(action("Revoke", () => {
-      if (confirm("Revoke this enrollment and disconnect the device?")) change("revoke", row.id);
-    }));
-    dialog.append(form, controls, replacement, detail, action("Close device details", () => dialog.close()));
+    function render() {
+      const current = snapshot.devices.find((item) => item.id === selectedId);
+      if (!current) return;
+      title.textContent = current.label;
+      for (const button of navigation.children) {
+        button.setAttribute("aria-pressed", String(button.textContent === selectedView));
+      }
+      deviceDetails(detail, current, snapshot, selectedView);
+      edit.hidden = selectedView !== "Session" || current.status !== "approved" || !snapshot.monitoring_version;
+      form.hidden = selectedView !== "Overview";
+      if (sharedOrigin && snapshot.remote_origin !== sharedOrigin) replacement.replaceChildren();
+      updateButton(controls, "pause", current.founder_paused ? "Request resume" : "Pause worker",
+        () => change("pause_device", current.id, {paused: !current.founder_paused}), current.status !== "approved");
+      updateButton(controls, "disconnect", "Disconnect worker", () => change("disconnect", current.id),
+        !current.connected || !snapshot.monitoring_version);
+      updateButton(controls, "renew", "Renew authorization", () => change("renew", current.id), !current.renewable);
+      updateButton(controls, "revoke", "Revoke access", () => {
+        if (confirm("Revoke this enrollment and disconnect the device?")) change("revoke", current.id);
+      }, !["pending", "approved"].includes(current.status) && !current.renewable);
+      updateButton(controls, "export", "Export device JSON", () => studioAction(() => exportConnectReport(current.id)),
+        !snapshot.monitoring_version);
+      if (snapshot.internet_pilot && snapshot.remote_ready && current.reinvite_eligible) {
+        updateButton(controls, "reinvite", "Re-invite on current route", () => studioAction(async () => {
+          const {link} = await api("/api/connect/reinvite", {id: current.id});
+          sharedOrigin = new URL(link).origin;
+          const field = node("input");
+          field.readOnly = true;
+          field.value = link;
+          replacement.replaceChildren(ask("Replacement invitation · expires in 5 minutes", field),
+            action("Copy invitation link", () => studioAction(() => navigator.clipboard.writeText(link))));
+          await refreshDevices(true);
+        }), Boolean(sharedOrigin && snapshot.remote_origin === sharedOrigin));
+      } else controls.querySelector('[data-control="reinvite"]')?.remove();
+      renderClock();
+    }
+    duration.addEventListener("change", renderClock);
+    dialog.replaceChildren(titleRow, live, liveTime, navigation, detail, edit, form, controls, replacement);
     dialog.showModal();
+    render();
+    const timer = setInterval(() => {
+      if (!dialog.open || !dialog.isConnected) clearInterval(timer);
+      else renderClock();
+    }, 1000);
+    dialog.onclose = () => {
+      clearInterval(timer);
+      list.querySelector('[data-device="' + selectedId + '"]')?.focus();
+    };
+    renderDetail = render;
+    studioAction(() => refreshDevices());
   }
-  dialog.onclose = () => list.querySelector(`[data-device="${selectedId}"]`)?.focus();
+  let renderDetail;
   async function refreshDevices(force = false) {
-    const snapshot = await api("/api/connect");
-    if (dialog.open && sharedOrigin && snapshot.remote_origin !== sharedOrigin) replacement.replaceChildren();
-    if (!root.isConnected || dialog.open || (!force && list.contains(document.activeElement))) return;
-    list.replaceChildren();
-    for (const row of (snapshot.devices || []).filter((item) => item.device_id)) {
-      const state = row.route_retired && row.status === "revoked" ? "Previous route retired" : row.connection_state;
-      const item = card(row.label, state, row.mode === "browser" ? "Browser Web Worker · FP64" : "Windows CPU · FP64");
-      item.append(node("p", `${(row.contribution.samples ?? 0).toLocaleString()} committed samples · ${row.contribution.accepted ?? 0} accepted updates`));
-      const button = action("View device details", () => show(row, snapshot.internet_pilot && snapshot.remote_ready));
-      button.dataset.device = row.id;
-      item.append(button);
-      list.append(item);
+    if (refreshing || document.hidden) return;
+    refreshing = true;
+    try {
+      snapshot = await api("/api/connect" + (dialog.open ? "?device=" + selectedId : ""));
+      snapshot.updated_at ??= Date.now() / 1000;
+      if (!root.isConnected) return;
+      exportRun.disabled = !snapshot.monitoring_version;
+      summary.textContent = snapshot.enabled
+        ? snapshot.round + " / " + snapshot.rounds + " rounds committed" +
+          (snapshot.training_complete ? " · Training complete" : "") +
+          (snapshot.internet_pilot ? " · " + pilotMessage(snapshot.internet_pilot) : "")
+        : "Start Studio with a Connect run to view workers.";
+      if (dialog.open) return renderDetail();
+      if (!force && list.contains(document.activeElement)) return;
+      list.replaceChildren();
+      for (const row of (snapshot.devices || []).filter((item) => item.device_id)) {
+        const state = row.route_retired && row.status === "revoked" ? "Previous route retired" : row.connection_state;
+        const item = card(row.label, state, row.mode === "browser" ? "Browser Web Worker · FP64" : "Windows CPU · FP64");
+        item.append(node("p", (row.contribution.samples ?? 0).toLocaleString() + " committed samples · " +
+          (row.contribution.accepted ?? 0) + " accepted updates"));
+        const button = action("View device details", () => show(row));
+        button.dataset.device = row.id;
+        item.append(button);
+        list.append(item);
+      }
+      if (!list.children.length) list.append(card("Registered devices", "No enrolled devices", "Create an invitation from Connect."));
+    } finally {
+      refreshing = false;
     }
-    if (!list.children.length) list.append(card("Registered devices", "No enrolled devices", "Create an invitation from Connect."));
   }
   await refreshDevices();
   return refreshDevices;
 }
 
-function deviceDetails(row) {
-  const detail = node("section");
-  detail.append(node("h3", "Hardware and contribution"));
-  const info = node("dl");
+function deviceDetails(target, row, snapshot, view) {
   const hardware = row.hardware || {};
-  const work = row.contribution || {};
-  fields(info, {"Device ID": row.device_id, "Telemetry source": hardware.source || "Unavailable",
-    Status: row.connection_state, "Compute backend": row.mode === "browser" ? "Browser Web Worker · FP64" : "Windows CPU · FP64",
-    Hostname: hardware.hostname || "Unavailable", "CPU model": hardware.cpu_model || "Unavailable",
-    "Logical threads": hardware.logical_cpus ?? "Unavailable", "System RAM (MiB)": hardware.ram_total_mib ?? "Unavailable",
-    "Available system RAM (MiB)": hardware.ram_available_mib ?? "Unavailable", "CPU utilization (%)": hardware.cpu_percent ?? "Unavailable",
-    "GPU model": hardware.gpu_model ?? "Unavailable", "GPU utilization (%)": hardware.gpu_percent ?? "Unavailable",
-    "Device-wide VRAM in use (MiB)": hardware.vram_used_mib ?? "Unavailable",
-    "Device-wide VRAM available (MiB)": hardware.vram_available_mib ?? "Unavailable",
-    "GPU temperature (°C)": hardware.gpu_temperature_c ?? "Unavailable",
-    "GPU VRAM allocated by worker process": "Unavailable", "Valid training tokens": "Unavailable for FP64 linear workload",
-    "Committed samples": work.samples ?? 0, "Assigned jobs": work.assigned ?? 0, "Accepted updates": work.accepted ?? 0,
-    "Pending jobs or updates": work.pending ?? 0, "Committed updates": work.committed ?? 0, "Rejected submissions": row.rejected,
-    "Duplicate receipts": row.duplicates, "Reported committed compute (ms)": work.compute_ms_reported?.toFixed(2) ?? 0,
-    "Last heartbeat": row.last_heartbeat ? new Date(row.last_heartbeat * 1000).toLocaleString() : "Unavailable",
-    "Application round-trip (ms)": hardware.rtt_ms ?? "Unavailable", "Uploaded JSON bytes": row.upload,
-    "Downloaded JSON bytes": row.download, "Current session uptime (s)": row.uptime_seconds?.toFixed(1) ?? "Offline"});
-  detail.append(info);
-  const rounds = Object.entries(work.by_round || {});
-  const accepted = Object.entries(work.accepted_by_round || {});
-  const days = Object.entries(work.daily || {});
-  cardGrid(detail, chart("Committed samples by round", rounds.map(([, count]) => count), "samples", rounds.map(([round]) => Number(round)), "Round"),
-    chart("Accepted updates by round", accepted.map(([, count]) => count), "updates", accepted.map(([round]) => Number(round)), "Round"),
-    chart("Daily committed samples (UTC)", days.map(([, count]) => count), "samples",
-      days.map(([day]) => Date.parse(day)), "Date (UTC)", (time) => new Date(time).toISOString().slice(0, 10)));
-  if (days.length) detail.append(node("p", days.map(([day, count]) => `${day} · ${count.toLocaleString()}`).join(" | ")));
-  return detail;
+  const work = row.contribution;
+  const browser = row.mode === "browser";
+  const backend = browser ? "Browser CPU · FP64 linear regression" : "Windows CPU · FP64 linear regression";
+  const latest = work.latest_accepted;
+  const yesNo = (value) => value == null ? "Unavailable" : value ? "Supported" : "Unavailable";
+  const reachability = row.connected ? "Reachable at last worker heartbeat" :
+    row.audience === "peer" && !snapshot.remote_ready ? "Gateway unavailable" : "Unconfirmed while worker is offline";
+  const fieldsByView = {
+    Overview: {"Device ID": row.device_id, Workload: backend, "Worker status": row.connection_state,
+      Coordinator: reachability, "Assigned round": work.assigned_round, "Latest accepted assignment": latest
+        ? "Round " + latest.round + ", slot " + (latest.slot + 1) + ", attempt " + latest.attempt : null,
+      "Latest reported compute (ms)": latest ? numberText(latest.compute_ms) : null,
+      "Training status": snapshot.training_complete ? "Training complete" : snapshot.paused ? "Training paused" :
+        snapshot.round + " / " + snapshot.rounds + " rounds committed"},
+    Hardware: {"Telemetry source": hardware.source, "Last telemetry update": recordedAt(row.telemetry_at),
+      "Measurement freshness": !row.hardware ? "Unavailable" : row.telemetry_stale ? "Stale · last reported values" : "Current",
+      "Logical processors": hardware.logical_cpus, "Estimated device memory (GiB)": hardware.estimated_memory_gib,
+      "Web Worker": yesNo(hardware.web_worker), "WebGPU": yesNo(hardware.webgpu),
+      "WebGPU adapter": [hardware.webgpu_vendor, hardware.webgpu_architecture].filter(Boolean).join(" / ") || null,
+      "Fallback WebGPU adapter": hardware.webgpu_fallback == null ? null : hardware.webgpu_fallback ? "Yes" : "No",
+      "WebGPU timestamp queries": yesNo(hardware.webgpu_timestamps), "WebGPU storage binding (bytes)": hardware.webgpu_max_binding_bytes,
+      ...(browser ? {} : {"Native CPU model": hardware.cpu_model, "Native GPU model": hardware.gpu_model,
+        "System RAM (MiB)": hardware.ram_total_mib, "Available system RAM (MiB)": hardware.ram_available_mib}),
+      "CPU utilization (%)": hardware.cpu_percent, "GPU utilization (%)": hardware.gpu_percent,
+      "Device-wide VRAM in use (MiB)": hardware.vram_used_mib, "GPU temperature (°C)": hardware.gpu_temperature_c},
+    Session: {"Session state": row.connected ? "Active" : row.connection_state,
+      "Invitation expiry": recordedAt(row.expires), "Worker authorization expiry": recordedAt(row.enrolled_until),
+      "Approved maximum compute session": durationLabel(row.seconds), "Approved scheduling target": row.duty + "%",
+      "Selected participant session": row.session_seconds == null ? null : durationLabel(row.session_seconds),
+      "Current scheduling target": row.session_duty == null ? null : row.session_duty + "%",
+      "Session elapsed": countdown(row.uptime_seconds), "Last session ended": row.session_reason,
+      "Global round limit": snapshot.rounds, "Policy version": row.policy_version,
+      "Awaiting participant consent": row.offered_policy ? durationLabel(row.offered_policy.seconds) +
+        " at " + row.offered_policy.duty + "%" : "No policy increase pending"},
+    Contribution: {"Accepted updates": work.accepted, "Committed updates": work.committed,
+      "Pending accepted updates": snapshot.monitoring_version ? work.pending : null,
+      "Previously accepted, uncommitted updates": work.uncommitted_previous,
+      "Committed samples": work.samples, "Assigned jobs": work.assigned, "Rejected submissions": row.rejected,
+      "Duplicate receipts": row.duplicates, "Reported CPU compute (ms)": numberText(work.compute_ms)},
+    "Connection Details": {Coordinator: reachability, "Last heartbeat": recordedAt(row.last_heartbeat),
+      "Reported request latency (ms)": hardware.rtt_ms == null ? null : hardware.rtt_ms + (row.telemetry_stale ? " · stale" : ""),
+      "Uploaded JSON bytes": row.upload, "Downloaded JSON bytes": row.download, "Connection error": row.connection_error},
+  };
+  const info = node("dl");
+  fields(info, fieldsByView[view]);
+  target.replaceChildren(info);
+  if (view === "Hardware" && browser) target.append(node("p", "Shared training runs on the browser CPU. The experimental WebGPU comparison uses a separate FP32 fixture."));
+  if (view === "Contribution") {
+    const points = work.history || [];
+    cardGrid(target, chart("Committed samples by round", points.map((point) => point.samples), "samples",
+      points.map((point) => point.round), "Round"),
+    chart("Accepted updates by round", points.map((point) => point.accepted), "updates", points.map((point) => point.round), "Round"));
+  }
+  if (view === "Session" || view === "Connection Details") {
+    const events = view === "Session"
+      ? (row.sessions || []).slice(-5).map((item) => recordedAt(item.started) + " · " + durationLabel(item.seconds) +
+        " at " + item.duty + "% · " + (item.reason || "Active"))
+      : (row.events || []).slice(-8).map((item) => recordedAt(item.recorded) + " · " + item.event);
+    const list = node("ul");
+    list.append(...events.reverse().map((event) => node("li", event)));
+    target.append(node("h3", view === "Session" ? "Recent sessions" : "Recent connection events"),
+      events.length ? list : node("p", "No recorded history."));
+    if (view === "Connection Details") {
+      const latency = row.latency || [];
+      target.append(chart("Reported request latency", latency.map((item) => item.rtt_ms),
+        "ms", latency.map((item) => item.recorded * 1000), "Local time", clockTime));
+    }
+  }
 }
 
 function networkDashboard(target, shared, local) {
