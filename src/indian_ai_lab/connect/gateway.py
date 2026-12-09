@@ -24,6 +24,8 @@ from indian_ai_lab.connect.service import (
     WorkerHandler,
     WorkerServer,
 )
+from indian_ai_lab.connect.tensors import DOWNLOAD as TENSOR_GET
+from indian_ai_lab.connect.tensors import MIME, PREFIX, TENSOR_OPERATIONS, UPLOAD, read_bounded
 from indian_ai_lab.data_factory.config import canonical, identifier
 from indian_ai_lab.distributed.artifacts import MAX_MESSAGE, decode
 
@@ -32,7 +34,9 @@ RESULT = "/relay/v1/result"
 INFO = HTTP_PREFIX + "info"
 DOWNLOAD = HTTP_PREFIX + "native"
 WRITE_ROUTES = {HTTP_PREFIX + route for route in ("redeem", "activate", "device", "pair", "native")}
-WRITE_ROUTES.update(HTTP_PREFIX + "worker/" + operation for operation in OPERATIONS | {"start", "stop"})
+WRITE_ROUTES.update(HTTP_PREFIX + "worker/" + operation for operation in OPERATIONS | TENSOR_OPERATIONS | {"start", "stop"})
+TENSOR_UPLOAD = HTTP_PREFIX + "worker/" + UPLOAD
+TENSOR_DOWNLOAD = HTTP_PREFIX + "worker/" + TENSOR_GET
 RELAY_LIMIT = 2 * MAX_MESSAGE + 512
 PACKAGE_TIMEOUT = 25
 
@@ -50,7 +54,7 @@ def https_origin(origin: str) -> str:
 @dataclass
 class Exchange:
     path: str
-    body: str
+    body: str | bytes
     token: str
     ready: threading.Event = field(default_factory=threading.Event)
     result: tuple[int, bytes] | None = None
@@ -131,22 +135,12 @@ class GatewayHandler(WorkerHandler):
         except (ConnectionError, TimeoutError, ssl.SSLEOFError):
             return
 
-    def _bounded(self, maximum: int) -> bytes:
-        sizes = self.headers.get_all("Content-Length", [])
-        if (len(sizes) != 1 or not sizes[0].isascii() or not sizes[0].isdigit()
-                or self.headers.get("Transfer-Encoding") or not 0 < int(sizes[0]) <= maximum):
-            raise ValueError
-        body = self.rfile.read(int(sizes[0]))
-        if len(body) != int(sizes[0]):
-            raise ValueError
-        return body
-
     def _relay(self, token: str, writing: bool) -> None:
         gateway = self.server
         if not hmac.compare_digest(token, gateway.key) or self.headers.get_all("X-Rudra-Run", []) != [gateway.run_id]:
             raise PermissionError
         if self.path == PULL and not writing:
-            self._send(200, canonical(gateway.pull()))
+            self._send(200, encode_pull(gateway.pull()))
             return
         if self.path != RESULT or not writing:
             raise KeyError
@@ -158,7 +152,7 @@ class GatewayHandler(WorkerHandler):
             request = gateway.pending.get(identifier)
         if request is None or request.ready.is_set():
             raise KeyError
-        payload = self._bounded(PACKAGE_LIMIT if request.path == DOWNLOAD and code == 200 else MAX_MESSAGE)
+        payload = read_bounded(self.headers, self.rfile, PACKAGE_LIMIT if request.path == DOWNLOAD and code == 200 else MAX_MESSAGE)
         gateway.complete(identifier, request, code, payload)
         self._send(200, b"{}")
 
@@ -188,10 +182,12 @@ class GatewayHandler(WorkerHandler):
             if writing:
                 if self.headers.get_all("Origin", []) != [origin]:
                     raise PermissionError
-                if self.headers.get_all("Content-Type", []) != ["application/json"]:
-                    raise ValueError
-                body = self._bounded(MAX_MESSAGE).decode("utf-8")
-                decode(body.encode("utf-8"))
+                if self.path == TENSOR_UPLOAD:
+                    body = read_bounded(self.headers, self.rfile, MAX_MESSAGE, MIME)
+                else:
+                    raw = read_bounded(self.headers, self.rfile, MAX_MESSAGE, "application/json")
+                    decode(raw)
+                    body = raw.decode("utf-8")
             if self.path == DOWNLOAD:
                 if not gateway.download.acquire(blocking=False):
                     return self._send(429, b'{"error":"A launcher download is already in progress."}')
@@ -204,7 +200,9 @@ class GatewayHandler(WorkerHandler):
             if result is None:
                 return self._send(503, b'{"error":"Coordinator unavailable. Retry after it reconnects."}')
             code, payload = result
-            mime = "application/octet-stream" if self.path == DOWNLOAD and code == 200 else "application/json"
+            mime = {DOWNLOAD: "application/octet-stream", TENSOR_DOWNLOAD: MIME}.get(
+                self.path, "application/json",
+            ) if code == 200 else "application/json"
             self._send(code, payload, mime)
         except (ConnectionError, TimeoutError, ssl.SSLEOFError):
             pass
@@ -214,6 +212,27 @@ class GatewayHandler(WorkerHandler):
             self._send(403, b'{"error":"Gateway authentication or origin check failed."}')
         except (ValueError, TypeError, RecursionError):
             self._send(400, b'{"error":"Invalid gateway message."}')
+
+
+def encode_pull(request: dict) -> bytes:
+    """Encode a binary relay upload with a bounded routing header."""
+    if request.get("path") != TENSOR_UPLOAD:
+        return canonical(request)
+    header = canonical({key: request[key] for key in ("id", "path", "token")})
+    return PREFIX.pack(len(header)) + header + request["body"]
+
+
+def decode_pull(raw: bytes) -> dict:
+    if raw.startswith(b"{"):
+        return decode(raw) if len(raw) <= MAX_MESSAGE else json.loads(raw)
+    length, = PREFIX.unpack_from(raw) if len(raw) >= PREFIX.size else (0,)
+    boundary = PREFIX.size + length
+    if not 0 < length <= 512 or not 0 < len(raw) - boundary <= MAX_MESSAGE:
+        raise ValueError("Invalid binary relay routing header.")
+    header = decode(raw[PREFIX.size:boundary])
+    if set(header) != {"id", "path", "token"} or header["path"] != TENSOR_UPLOAD:
+        raise ValueError("Invalid binary relay route.")
+    return {**header, "body": raw[boundary:]}
 
 
 class GatewayLink:
@@ -262,11 +281,14 @@ class GatewayLink:
         path = request["path"]
         if path not in WRITE_ROUTES and path != INFO:
             raise ValueError("Invalid relay path.")
-        data = request["body"].encode("utf-8")
+        data = request["body"] if path == TENSOR_UPLOAD else request["body"].encode("utf-8")
+        if not isinstance(data, bytes):
+            raise ValueError("Expected binary relay body.")
         if len(data) > MAX_MESSAGE or (path == INFO) == bool(data):
             raise ValueError("Invalid relay body.")
         headers = {"Host": urlsplit(self.origin).netloc, "X-Forwarded-Proto": "https",
-                   "X-Rudra-Local": self.local_key, "Origin": self.origin, "Content-Type": "application/json"}
+                   "X-Rudra-Local": self.local_key, "Origin": self.origin,
+                   "Content-Type": MIME if path == TENSOR_UPLOAD else "application/json"}
         if request["token"]:
             headers["Authorization"] = "Bearer " + check_token(request["token"])
         local = http.client.HTTPConnection("127.0.0.1", urlsplit(backend).port, timeout=2)
@@ -294,7 +316,7 @@ class GatewayLink:
                 try:
                     status, body = self._request("GET", PULL)
                     if status == 200:
-                        request = json.loads(body)
+                        request = decode_pull(body)
                         if request and self.enabled:
                             if request["path"] == DOWNLOAD:
                                 if download is None or not download.is_alive():

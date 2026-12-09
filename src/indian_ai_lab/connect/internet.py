@@ -24,10 +24,9 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import urlopen
 
-from indian_ai_lab.connect.gateway import INFO, PULL, RESULT, Gateway, GatewayLink
+from indian_ai_lab.connect.gateway import INFO, PULL, RESULT, Gateway, GatewayLink, encode_pull
 from indian_ai_lab.connect.protocol import VERSION, WORKLOAD
 from indian_ai_lab.connect.service import WorkerServer
-from indian_ai_lab.data_factory.config import canonical
 from indian_ai_lab.utils.validation import get_project_root
 
 CLOUDFLARED_VERSION = "2026.12.0"
@@ -89,7 +88,7 @@ class ResolvedHTTPSConnection(http.client.HTTPSConnection):
             raise
 
 
-def check_participant(origin: str, address: str | None = None) -> None:
+def check_participant(origin: str, address: str | None = None, workload: str = WORKLOAD) -> None:
     """Check both the public static page and the live coordinator response using normal TLS validation."""
     url = urlsplit(origin)
     assert url.hostname is not None
@@ -110,7 +109,7 @@ def check_participant(origin: str, address: str | None = None) -> None:
                     raise ValueError("Public origin did not serve the RUDRA participant page.")
             else:
                 info = json.loads(body)
-                if not isinstance(info, dict) or info.get("protocol") != VERSION or info.get("workload") != WORKLOAD:
+                if not isinstance(info, dict) or info.get("protocol") != VERSION or info.get("workload") != workload:
                     raise ValueError("Public origin did not reach the FP64 coordinator.")
         finally:
             with_https.close()
@@ -166,7 +165,7 @@ class LocalPilotLink(GatewayLink):
 
     def _request(self, method: str, path: str, body: bytes | None = None, **headers: str) -> tuple[int, bytes]:
         if method == "GET" and path == PULL:
-            return 200, canonical(self.gateway.pull())
+            return 200, encode_pull(self.gateway.pull())
         if method == "POST" and path == RESULT and body is not None:
             identifier = headers["X-Rudra-Exchange"]
             with self.gateway.pending_lock:
@@ -458,7 +457,11 @@ class InternetPilot:
         verified = False
         while not self.stop.is_set() and time.monotonic() < expires:
             self._check_process(process)
-            error = self._probe("https", partial(check_participant, origin, address), TimeoutError())
+            workload = self.worker.pilot.config.task
+            probe = partial(check_participant, origin, address, workload) if workload != WORKLOAD else partial(
+                check_participant, origin, address,
+            )
+            error = self._probe("https", probe, TimeoutError())
             if error is not None or not link.ready(self.worker.origin):
                 if verified:
                     deadline = min(time.monotonic() + PUBLIC_READY_SECONDS, expires)

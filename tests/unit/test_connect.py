@@ -571,7 +571,11 @@ def test_gateway_separates_routes_and_relays_approved_worker(pilot, connect_tls,
             for route in ("/api/connect", "/control/shutdown", "/api/login", "/../server.key"):
                 assert request(route)[0] == 404
             assert request("/api/v1/redeem", b"{}", Origin="https://wrong.example")[0] == 403
-            assert request("/api/v1/redeem", b" " * 32_769, Origin=origin)[0] == 400
+            # Reject the advertised size before reading the body. Sending a full
+            # TLS record while the server closes makes the assertion race Winsock.
+            assert request("/api/v1/redeem", b"{}", Origin=origin, **{
+                "Content-Type": "application/json", "Content-Length": "32769",
+            })[0] == 400
             agent.start()
             for _ in range(100):
                 if link.ready(worker.origin):
@@ -613,6 +617,92 @@ def test_gateway_separates_routes_and_relays_approved_worker(pilot, connect_tls,
                 agent.join(timeout=5)
             gateway.shutdown()
             server.join()
+
+
+def test_tensor_worker_uses_the_existing_tls_gateway(tmp_path, connect_tls, monkeypatch):
+    from dataclasses import asdict
+
+    from indian_ai_lab.connect.decoder import DecoderPilot, debug_config
+    from indian_ai_lab.connect.native_decoder import TorchDecoder
+    from indian_ai_lab.connect.tensors import CHUNK, MIME, WIRE, pack, unpack, validate_chunk
+    from indian_ai_lab.connect.tensors import reference as tensor_reference
+    from indian_ai_lab.data_factory.config import canonical
+    from indian_ai_lab.distributed.binary_transport import Artifact
+
+    monkeypatch.setattr("indian_ai_lab.connect.service.check_memory", lambda *_: None)
+    monkeypatch.setattr("indian_ai_lab.distributed.process.check_memory", lambda *_: None)
+    monkeypatch.setattr("indian_ai_lab.connect.native_decoder.check_memory", lambda *_: None)
+    config = debug_config(Path(__file__).resolve().parents[2], tmp_path / "fixture", "decoder_tls", 1)
+    pilot = Pilot(tmp_path / "decoder_tls", 18766, decoder=DecoderPilot(config), dynamic=True)
+    tls, ca = connect_tls
+    trust = ssl.create_default_context(cafile=str(ca))
+    key = secrets.token_hex(32)
+    with Gateway(0, None, key, config.run_id, tls=tls) as gateway:
+        origin = gateway.origin = f"https://127.0.0.1:{gateway.server_port}"
+        link = GatewayLink(origin, key, config.run_id, context=trust)
+        with service(pilot, link) as worker:
+            listener = threading.Thread(target=gateway.serve_forever, kwargs={"poll_interval": 0.02})
+            relay = threading.Thread(target=link.run, args=(worker.origin,))
+            listener.start()
+            relay.start()
+            try:
+                until = time.monotonic() + 4
+                while not link.ready(worker.origin) and time.monotonic() < until:
+                    time.sleep(0.03)
+                identifier, _, token, _ = enroll(pilot, audience="peer", workload=config.task, duty=100)
+                pilot.change(identifier, True)
+                client = HTTPSWorker(origin, token)
+                client.tls = trust
+                nonce = secrets.token_hex(32)
+
+                def call(operation, data):
+                    return client.call("worker/" + operation, {"nonce": nonce, "payload": data})
+
+                info = call("start", {"mode": "browser", "duty": 100, "seconds": 60, "consent": True,
+                                      "workload": config.task,
+                                      "capability": {"backend": "browser_cpu", "architecture": "scratch_decoder_v1",
+                                                     "representation": "F32", "wire": WIRE}})
+                task = TorchDecoder("cpu")
+                for slot in (0, 1):
+                    job = call("claim", {})["job"]
+                    assert job["slot"] == slot
+                    bound = tensor_reference({**job, "identity": info["identity"]})
+                    artifact = Artifact(**call("tensor_describe", bound))
+                    weights = bytearray()
+                    for offset in range(0, artifact.size_bytes, CHUNK):
+                        raw = client.request("worker/tensor_get", canonical({
+                            "nonce": nonce, "payload": {**bound, "offset": offset},
+                        }), "application/json")
+                        header, chunk = unpack(raw)
+                        validate_chunk(header, chunk, offset, artifact.size_bytes)
+                        weights.extend(chunk)
+                    assert sha256(weights) == artifact.sha256
+                    report, gradient, _ = task.compute(info["decoder"], job, bytes(weights))
+                    report.pop("serialize_ms")
+                    submission = {**bound, **report, "artifact": asdict(Artifact(len(gradient), sha256(gradient)))}
+                    assert call("tensor_begin", submission) == {"offset": 0}
+                    for offset in range(0, len(gradient), CHUNK):
+                        chunk = gradient[offset:offset + CHUNK]
+                        frame = pack({"nonce": nonce, "payload": {**bound, "offset": offset, "sha256": sha256(chunk)}}, chunk)
+                        if slot == offset == 0:
+                            with pytest.raises(Rejected) as denied:
+                                client.request("worker/tensor_put", frame, "application/json")
+                            assert denied.value.status == 400
+                        receipt = client.request("worker/tensor_put", frame, MIME)
+                        assert json.loads(receipt)["offset"] == offset + len(chunk)
+                    ack = call("tensor_finish", submission)
+                    assert call("tensor_finish", submission) == {**ack, "duplicate": True}
+                    time.sleep(0.26)
+                until = time.monotonic() + 5
+                while pilot.snapshot()["round"] == 0 and time.monotonic() < until:
+                    time.sleep(0.03)
+                assert pilot.report()["devices"][0]["contribution"]["committed"] == 2
+            finally:
+                link.stop.set()
+                relay.join(5)
+                gateway.shutdown()
+                listener.join(5)
+                pilot.close()
 
 
 def test_temporary_gateway_public_routes_and_exact_origin(pilot):
