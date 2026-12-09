@@ -44,6 +44,32 @@ CPU = torch.device("cpu")
 STRATEGY = "decoder_valid_tokens_v1"
 
 
+def ordered_parameters(model: torch.nn.Module) -> dict[str, torch.nn.Parameter]:
+    """List each trainable tensor once, including the tied embedding."""
+    return dict(sorted(model.named_parameters()))
+
+
+def gradient_sums(
+    model: ScratchDecoder, inputs: torch.Tensor, targets: torch.Tensor, pad_id: int,
+) -> tuple[dict[str, torch.Tensor], float, int]:
+    """Differentiate the fixed partition's summed masked causal loss once."""
+    count = int(targets.ne(IGNORE).sum())
+    if count <= 0 or model.training:
+        raise ValueError("The shared decoder requires valid targets and dropout disabled in evaluation mode")
+    model.zero_grad(set_to_none=True)
+    logits = model(inputs, attention_mask=inputs.ne(pad_id))
+    loss = torch.nn.functional.cross_entropy(
+        logits.flatten(0, 1), targets.flatten(), ignore_index=IGNORE, reduction="sum",
+    )
+    loss.backward()
+    gradients = {name: parameter.grad.detach().cpu().contiguous()
+                 for name, parameter in ordered_parameters(model).items()}
+    validate_finite_tensors(gradients)
+    if not math.isfinite(loss.item()):
+        raise ValueError("Nonfinite partition loss")
+    return gradients, loss.item(), count
+
+
 @lru_cache(maxsize=4)
 def parameter_layout(config: DecoderConfig) -> dict[str, torch.Tensor]:
     with torch.device("meta"):
@@ -210,7 +236,7 @@ class DecoderRuntime:
 
     @property
     def parameters(self) -> dict[str, torch.Tensor]:
-        return dict(sorted(self.model.named_parameters()))
+        return ordered_parameters(self.model)
 
     def data(self, split: str) -> tuple[torch.Tensor, torch.Tensor, int]:
         return tensors_for_split(self.dataset, self.task.tokenizer, self.config.lm.context_length, split)

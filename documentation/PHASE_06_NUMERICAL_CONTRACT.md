@@ -1,0 +1,13 @@
+# RUDRA Phase 06 numerical contract
+
+The coordinator starts from the same verified generation for both slot assignments. Each lease binds the run, leadership epoch, model version, checkpoint reference, architecture, tokenizer, corpus, batch slot and attempt. Two predetermined document-window partitions define a round. Worker changes preserve both partitions and the cursor.
+
+For valid targets in slot (i), the worker differentiates the summed cross-entropy (S_i). Padding input IDs mask attention keys, with a self fallback for invalid queries. Targets marked `-100` are excluded from the loss and weight. The worker reports `n_i` and named gradient sums. The ledger checks `n_i` against the assigned windows. Tied input and output embeddings use one parameter and receive both gradient contributions. Workers use evaluation mode with dropout disabled. RoPE buffers are reconstructed from the pinned architecture.
+
+The coordinator reads accepted updates in slot order. It accumulates the FP32 gradient sums in FP64 and divides by `n_0 + n_1` before casting to FP32. It clips the global gradient once and applies one AdamW and one scheduler step. The checkpoint includes optimizer moments and counters, learning-rate scheduler, RNG state and dataset cursor. The checkpoint reference and applied round advance in one SQLite transaction. Compare accepted-update replay, partition-matched PyTorch and pooled PyTorch independently. Same-platform exact replay establishes coordinator correctness. Cross-backend comparisons use the same mixed absolute and relative criterion for the registered debug workload.
+
+## Original 705K gate
+
+The Phase 05.1 records reproduce a seed-101 final pooled-versus-partitioned difference of `5.929451435804367e-5` over three rounds. The matching FP64 experiment measured `2.10675227263479e-13`. The original FP32 state criterion is `atol=2e-5, rtol=0.001` and remains **FAIL**. The partition-matched FP32 reference matched the coordinator model, gradients and AdamW tensors exactly. [Phase 05.1 numerical investigation](PHASE_05_1_DECODER_NUMERICS.md)
+
+The stored eight-round FP32 weight differences were `6.68428838253021e-5`, `4.19188290834427e-5` and `3.5235658288002e-5` for seeds 101, 202 and 303. Batch-shaped FP32 kernels and scaling order can produce slightly different gradients. AdamW's near-zero sensitivity amplifies those differences, and repeated steps evolve from different models. FP64 accumulation reduces reduction-order error at the coordinator. Worker-level FP32 rounding still occurs before this reduction. The original optimizer settings and tolerances continue to apply. Physical 705K training requires founder acceptance if the original gate is replaced.

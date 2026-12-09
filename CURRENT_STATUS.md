@@ -2,7 +2,7 @@
 
 - **Last Updated:** 2026-12-09
 - **Team / Platform:** `TEAM HIND` / `RUDRA` *(legacy workspace: `C:\INDIAN_AI_LAB`)*
-- **Phase 05.4 Status:** `CLOSED`. The FP64 Internet Pilot passed final physical acceptance. No later phase is authorized.
+- **Phase 05.4 Status:** `CLOSED`. The FP64 Internet Pilot passed final physical acceptance at `9be5902`.
 - **Phase 00 Status:** `COMPLETED` (`428d53afe1b507cb8ae4dc0a7d6af1bff604ea23`)
 - **Phase 01 Status:** `COMPLETED`
 - **Phase 01.1 Status:** `COMPLETED` (H01–H13 passed, implementation `5a9113d`)
@@ -10,7 +10,8 @@
 - **Phase 05.2 Authorization:** `AUTHORIZED` by the founder for RUDRA Connect onboarding and the lightweight shared training pilot. Private HTTPS exposure has a separate founder approval gate.
 - **Phase 05.3 Authorization:** `AUTHORIZED` by the founder on 2026-12-08 for the outbound gateway, enrollment, live compute monitoring and a bounded local ARJUN experiment. External gateway exposure still requires the approved infrastructure.
 - **Phase 05.4 Authorization:** `AUTHORIZED` by the founder on 2026-12-09. The founder approved the official application-local Cloudflare executable and temporary public participant tunnel for the FP64 fixture.
-- **Phase 06+ Authorization:** `NOT AUTHORIZED`
+- **Phase 06 Authorization:** `AUTHORIZED` by the founder on 2026-12-09 for scratch distributed Transformer training and a bounded debug pilot after local correctness and transport verification. The original 705K pooled FP32 gate remains failed.
+- **Phase 07+ Authorization:** `NOT AUTHORIZED`
 
 ## Historical Phase 01 baseline
 - **GitHub Repository:** `https://github.com/PAIN09x/RUDRA` (private). Phase 00 remains in history at `428d53a`. Phase 01 PR #1 merged to `main` at `2da559c`.
@@ -105,4 +106,4 @@
 
 ## Next gate
 
-- The original 705K FP32 pooled-reference tolerance, physical Transformer training and durable physical handoff remain gated. Phase 06 and later require founder authorization.
+- Phase 06 starts with local debug Transformer verification. The physical 705K run requires a passing original gate or explicit founder acceptance of a measured replacement contract. Durable physical handoff remains later work.

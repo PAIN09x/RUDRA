@@ -248,14 +248,13 @@ def work_decoder(root: Path, node: str, token: str, *, one_job: bool, replay: bo
     _torch_threads()
     from safetensors.torch import load_file, save_file
 
-    from indian_ai_lab.distributed.decoder_run import DecoderRun, inspect_tensors
+    from indian_ai_lab.distributed.decoder_run import DecoderRun, gradient_sums, inspect_tensors
     from indian_ai_lab.storage.manifest import compute_sha256
     from indian_ai_lab.training.language_model import tensors_for_split
     from indian_ai_lab.utils.validation import load_json_config
 
     config = DecoderRun.parse(load_json_config(root / "decoder_worker_config.json"))
     task, model, dataset = config.load_compute(root)
-    parameters = dict(sorted(model.named_parameters()))
     data = tensors_for_split(dataset, task.tokenizer, config.lm.context_length, "train")
     budget = TransferBudget(_binary_limits(root))
     until = time.monotonic() + MAX_PROCESS_SECONDS
@@ -296,16 +295,14 @@ def work_decoder(root: Path, node: str, token: str, *, one_job: bool, replay: bo
                 x, y = config.batch(data, job["round"], job["slot"])
                 if job["count"] != config.count(job["round"], job["slot"]):
                     raise ValueError("Invalid coordinator target count")
-                model.zero_grad(set_to_none=True)
                 started_ns = time.perf_counter_ns()
-                loss = task.loss(model, x, y)[0]
-                loss.backward()
+                gradients, loss, count = gradient_sums(model, x, y, task.tokenizer.pad_id)
                 ended_ns = time.perf_counter_ns()
                 with tempfile.TemporaryDirectory(dir=root, prefix=".worker-gradient-") as directory:
                     path = Path(directory) / "gradient.safetensors"
-                    save_file({name: tensor.grad.contiguous() for name, tensor in parameters.items()}, path)
+                    save_file(gradients, path)
                     artifact = Artifact(path.stat().st_size, compute_sha256(path))
-                    payload = {**reference, "count": job["count"], "loss_sum": loss.item(),
+                    payload = {**reference, "count": count, "loss_sum": loss,
                                "start_ns": started_ns, "end_ns": ended_ns, "artifact": asdict(artifact)}
                     try:
                         accepted = _upload(port, node, token, payload, path, artifact, budget.limits)
